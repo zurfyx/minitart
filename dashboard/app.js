@@ -154,7 +154,10 @@ function render() {
   $('machine').textContent =
     `${state.machine.name} · ${state.machine.cpus} cores · ${Math.round(state.machine.memoryBytes / GB)} GB`;
 
+  $('machine-name').textContent = state.machine.name;
   $('setup').hidden = state.app !== null || state.repos.length > 0;
+  drawCounts();
+  drawGitHubApp();
   $('drain').textContent = state.draining ? 'Resume' : 'Drain';
 
   const said = headline(state);
@@ -252,7 +255,7 @@ function render() {
     lastDone = newest;
     const open = route();
     if (open.view === 'jobs' && open.page === 1) void loadJobs();
-    if (open.view === 'jobs' || open.view === 'mac') void loadStorage();
+    if (open.view === 'jobs' || open.view === 'health') void loadStorage();
     if (open.view === 'usage') void loadCost();
   }
 
@@ -338,6 +341,57 @@ function render() {
             ),
           )
       : [empty('Nothing has happened yet.')]),
+  );
+}
+
+/**
+ * Beside a view's name in the rail, what is worth a glance: the jobs running, the repos
+ * served or that GitHub has trouble, the checks to put right.
+ */
+function drawCounts() {
+  const running = state.vms.filter((vm) => vm.status === 'running').length;
+  $('count-now').textContent = running ? `${running} running` : '';
+  const troubled = state.githubError || state.repos.some((repo) => repo.error);
+  const served = state.repos.filter((repo) => repo.state === 'watching').length;
+  const github = $('count-github');
+  github.textContent = troubled
+    ? 'trouble'
+    : served
+      ? `${served} ${served === 1 ? 'repo' : 'repos'}`
+      : '';
+  github.classList.toggle('warn', Boolean(troubled));
+  const fix = state.health.filter((check) => !check.ok && !check.optional).length;
+  const health = $('count-health');
+  health.textContent = fix ? `${fix} to fix` : '';
+  health.classList.toggle('warn', fix > 0);
+}
+
+/** The GitHub view's App: which one minitart talks to GitHub as, and how it is doing. */
+function drawGitHubApp() {
+  const app = state.app;
+  if (!app) {
+    $('github-app').replaceChildren(
+      empty($('setup').hidden ? 'No GitHub App.' : 'No GitHub App yet: create it above.'),
+    );
+    return;
+  }
+  const link = (href, text) =>
+    h('a', { class: 'aside', href, target: '_blank', rel: 'noreferrer' }, text);
+  $('github-app').replaceChildren(
+    row(
+      state.githubError ? status('fix', 'Trouble') : status('ok', 'Connected'),
+      h(
+        'span',
+        { class: 'main' },
+        h('span', {}, app.slug),
+        h(
+          'span',
+          { class: 'meta' },
+          state.githubError ?? `Asks GitHub for queued jobs every ${state.settings.pollSeconds} s`,
+        ),
+      ),
+      link(app.htmlUrl, 'Open on GitHub ↗'),
+    ),
   );
 }
 
@@ -721,8 +775,11 @@ $('drain').addEventListener('click', () => {
   if (state) void setDraining(!state.draining);
 });
 
-// Views: Now, Jobs and This Mac, one at a time, named in the address so that a link, the
-// back button and an installed app's reload all land where they were.
+// Views: Now, Jobs, History and Usage, and the Mac's GitHub, Health and Settings, one at a
+// time, named in the address so that a link, the back button and an installed app's reload
+// all land where they were.
+
+const VIEWS = ['now', 'jobs', 'history', 'usage', 'github', 'health', 'settings'];
 
 /** The History view's ranges, in days. */
 const HISTORY_RANGES = [1, 7, 30, 90, 365];
@@ -733,7 +790,8 @@ const JOB_RANGES = [1, 7, 30, 90];
 /** The view and, for Jobs, the page and filters, from `#jobs?page=2&repo=octo/app`. */
 function route() {
   const [name, query = ''] = location.hash.replace(/^#/, '').split('?');
-  const view = ['now', 'jobs', 'history', 'usage', 'mac'].includes(name) ? name : 'now';
+  // `#mac` was This Mac, before it became three views: its checks are Health's now.
+  const view = name === 'mac' ? 'health' : VIEWS.includes(name) ? name : 'now';
   const params = new URLSearchParams(query);
   const page = Math.max(1, Number.parseInt(params.get('page') ?? '1', 10) || 1);
   const days = Number(params.get('days'));
@@ -767,12 +825,16 @@ function showView() {
     main.hidden = main.dataset.view !== view;
   }
   for (const link of document.querySelectorAll('nav.views a')) {
-    if (link.dataset.view === view) link.setAttribute('aria-current', 'page');
-    else link.removeAttribute('aria-current');
+    if (link.dataset.view === view) {
+      link.setAttribute('aria-current', 'page');
+      $('view-name').textContent = link.querySelector('span').textContent;
+    } else link.removeAttribute('aria-current');
   }
+  glide();
+  closeMenu();
   if (view === 'jobs') void loadJobs();
-  // Jobs says what the history takes, and This Mac lists it.
-  if (view === 'jobs' || view === 'mac') void loadStorage();
+  // Jobs says what the history takes, and Health lists it.
+  if (view === 'jobs' || view === 'health') void loadStorage();
   if (view === 'usage') void loadCost();
   if (view === 'history') void loadHistory();
   // Charts drawn while hidden have no width: draw them again now that they show.
@@ -782,6 +844,47 @@ function showView() {
     drawResources();
   }
 }
+
+/**
+ * Moves the wash that marks the open view to its link. It slides there, but not the first
+ * time, when there is nowhere to slide from, nor while the rail is hidden.
+ */
+function glide() {
+  const wash = document.querySelector('.glide');
+  const open = document.querySelector("nav.views a[aria-current='page']");
+  if (!wash || !open || !open.offsetHeight) return;
+  wash.style.height = `${open.offsetHeight}px`;
+  wash.style.transform = `translateY(${open.offsetTop}px)`;
+  requestAnimationFrame(() => wash.classList.add('moves'));
+}
+new ResizeObserver(() => glide()).observe(document.querySelector('nav.views'));
+
+/** A phone's menu: the rail, slid in over the page. */
+function openMenu() {
+  document.body.classList.add('menu-open');
+  $('scrim').hidden = false;
+  $('menu').setAttribute('aria-expanded', 'true');
+  glide();
+  document.querySelector("nav.views a[aria-current='page']")?.focus();
+}
+
+function closeMenu() {
+  if (!document.body.classList.contains('menu-open')) return;
+  document.body.classList.remove('menu-open');
+  $('scrim').hidden = true;
+  $('menu').setAttribute('aria-expanded', 'false');
+}
+
+$('menu').addEventListener('click', openMenu);
+$('scrim').addEventListener('click', closeMenu);
+document.addEventListener('keydown', (event) => {
+  if (event.key !== 'Escape' || !document.body.classList.contains('menu-open')) return;
+  closeMenu();
+  $('menu').focus();
+});
+// A link to the view already open changes no address: it closes the menu all the same.
+for (const link of document.querySelectorAll('nav.views a'))
+  link.addEventListener('click', closeMenu);
 
 /** The History view's range on screen, and what was last asked for. */
 let historyData = null;
@@ -1504,16 +1607,20 @@ function tick() {
 setInterval(tick, 1000);
 
 function connect() {
-  const live = $('live');
+  // In the rail, and in a phone's bar.
+  const live = (key, word) => {
+    for (const place of document.querySelectorAll('.live'))
+      place.replaceChildren(status(key, word));
+  };
   const events = new EventSource('/api/events');
   events.onmessage = (event) => {
     state = JSON.parse(event.data);
-    live.replaceChildren(status('watching', 'Live'));
+    live('watching', 'Live');
     render();
   };
   events.onerror = () => {
     // EventSource reconnects by itself; say so meanwhile.
-    live.replaceChildren(status('fix', 'Reconnecting'));
+    live('fix', 'Reconnecting');
   };
 }
 connect();

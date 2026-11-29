@@ -18,6 +18,7 @@ inverted.
 | `--ink`, `--body`, `--muted`            | Text: names, prose, everything secondary                                        |
 | `--rule`, `--rule-strong`               | Hairlines between rows; control borders; chart grid                             |
 | `--hover`, `--code-bg`                  | Hovered controls; the log and code                                              |
+| `--scrim`                               | The page, dimmed behind a phone's menu                                          |
 | `--accent`, `--accent-ink`              | The one accent, raspberry: the primary button, focus, the point of the headline |
 | `--ok`, `--warn`, `--bad`, `--busy`     | A state, and nothing else                                                       |
 | `--viz-vm`, `--viz-other`, `--viz-free` | Charts: minitart's VMs, everything else on the Mac, room to spare               |
@@ -47,11 +48,21 @@ inverted.
   separation in both themes. Every chart has a legend and its numbers in text beside it, and
   a crosshair whose tooltip lists every series; the keyboard moves it too.
 - **Charts are not redrawn under the pointer**, so a tooltip stays where it is read.
-- **Four views, named in the address**: Now (`#now`), Jobs (`#jobs`, with its page and
-  filters: `#jobs?repo=octo/app&page=2`), Usage (`#usage?days=30`) and This Mac (`#mac`). A
-  link, the back button and an installed app's reload land where they were.
+- **Seven views, named in the address**: Now (`#now`), Jobs (`#jobs`, with its page and
+  filters: `#jobs?repo=octo/app&page=2`), History (`#history?days=7`), Usage
+  (`#usage?days=30`), and the Mac's GitHub (`#github`), Health (`#health`) and Settings
+  (`#settings`). A link, the back button and an installed app's reload land where they were;
+  `#mac`, from before This Mac was split, opens Health.
+- **The views are a rail on the left**, each with a line icon, and beside some a count worth
+  a glance (the jobs running, the repos served, the checks to fix, those in `--warn` when
+  something is wrong). The view open has a wash of the accent behind it that glides from
+  the last one, and its icon in the accent; hover is a plain `--hover`, so the two are never
+  confused. Below the views, whether the page is live, and Drain.
+- **On a phone the rail is a menu** that slides in from the left, behind a menu button in a
+  bar that names the view open and says whether it is live. Drain is only in the menu, out
+  of a thumb's way.
 - **The Jobs view is every job kept**, 50 a page, with how many there are, since when, and
-  what they take on disk. Nothing is cut for its size; This Mac's Storage says what each
+  what they take on disk. Nothing is cut for its size; Health's Storage says what each
   thing minitart and Tart keep takes.
 - **Usage is minutes first; prices are a reference**
   ([D25](decisions/D25-usage-and-list-prices.md)). Other providers' list prices are shown as
