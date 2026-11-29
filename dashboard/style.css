@@ -773,7 +773,7 @@ button {
   cursor: pointer;
 }
 
-button:hover {
+button:not(:disabled):hover {
   background: var(--hover);
 }
 
@@ -784,7 +784,7 @@ button.primary {
   font-weight: 600;
 }
 
-button.primary:hover {
+button.primary:not(:disabled):hover {
   filter: brightness(1.08);
 }
 
@@ -827,14 +827,17 @@ button.quiet:hover {
 }
 
 .setting .control {
-  display: flex;
+  /* The control, then its unit if it has one: the controls' edges line up, unit or not. */
+  display: grid;
+  grid-template-columns: auto 56px;
+  justify-content: end;
+  justify-items: end;
   align-items: center;
-  justify-content: flex-end;
   gap: 8px;
 }
 
 .setting .unit {
-  min-width: 56px;
+  justify-self: start;
   color: var(--muted);
   font-size: 13px;
 }
@@ -856,11 +859,6 @@ button.quiet:hover {
   height: 18px;
   margin: 0;
   accent-color: var(--accent);
-}
-
-/* A number without a unit sits where those with one end, so the column lines up. */
-.setting .control > :only-child {
-  margin-right: 64px;
 }
 
 .setting select {
@@ -1286,11 +1284,7 @@ h2 .legend {
   }
 
   .setting .control {
-    justify-content: flex-start;
-  }
-
-  .setting .control > :only-child {
-    margin-right: 0;
+    justify-content: start;
   }
 
   .compare .row {

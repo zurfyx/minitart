@@ -445,121 +445,169 @@
           <section aria-labelledby="settings-vms">
             <h2 id="settings-vms">VMs</h2>
             <div class="rows">
-              <label class="setting">
+              <div class="setting">
                 <span class="what">
-                  <span class="name">Linux VMs at once</span>
-                  <span class="help"
+                  <label class="name" for="set-linux">Linux VMs at once</label>
+                  <span class="help" id="set-linux-help"
                     >Up to 26, as many as the memory holds. 0 serves no Linux job.</span
                   >
                 </span>
                 <span class="control"
-                  ><input type="number" name="linux" min="0" max="26" inputmode="numeric"
+                  ><input
+                    id="set-linux"
+                    aria-describedby="set-linux-help"
+                    type="number"
+                    name="linux"
+                    min="0"
+                    max="26"
+                    inputmode="numeric"
                 /></span>
-              </label>
-              <label class="setting">
+              </div>
+              <div class="setting">
                 <span class="what">
-                  <span class="name">macOS VMs at once</span>
-                  <span class="help"
+                  <label class="name" for="set-macos">macOS VMs at once</label>
+                  <span class="help" id="set-macos-help"
                     >Up to 2, as many as macOS lets one Mac run. 0 serves no macOS job.</span
                   >
                 </span>
                 <span class="control"
-                  ><input type="number" name="macos" min="0" max="2" inputmode="numeric"
+                  ><input
+                    id="set-macos"
+                    aria-describedby="set-macos-help"
+                    type="number"
+                    name="macos"
+                    min="0"
+                    max="2"
+                    inputmode="numeric"
                 /></span>
-              </label>
-              <label class="setting">
+              </div>
+              <div class="setting">
                 <span class="what">
-                  <span class="name">CPUs per VM</span>
-                  <span class="help" id="settings-cpu-help"
-                    >Each VM shares them with the others; more makes a job faster, not more
-                    jobs.</span
+                  <label class="name" for="set-cpu">CPUs per VM</label>
+                  <span class="help" id="set-cpu-help"
+                    >Up to <span id="settings-cores">this Mac’s</span> cores, shared by the VMs
+                    running at once.</span
                   >
                 </span>
                 <span class="control"
-                  ><input type="number" name="cpu" min="1" inputmode="numeric"
+                  ><input
+                    id="set-cpu"
+                    aria-describedby="set-cpu-help"
+                    type="number"
+                    name="cpu"
+                    min="1"
+                    inputmode="numeric"
                 /></span>
-              </label>
-              <label class="setting">
+              </div>
+              <div class="setting">
                 <span class="what">
-                  <span class="name">Memory per VM</span>
-                  <span class="help"
+                  <label class="name" for="set-memory"
+                    >Memory per VM<span class="sr-only">, in GB</span></label
+                  >
+                  <span class="help" id="set-memory-help"
                     >A VM takes it as its job uses it, and a VM starts only when the Mac has it to
                     spare.</span
                   >
                 </span>
                 <span class="control"
-                  ><input type="number" name="memory" min="2" inputmode="numeric" /><span
-                    class="unit"
-                    >GB</span
-                  ></span
+                  ><input
+                    id="set-memory"
+                    aria-describedby="set-memory-help"
+                    type="number"
+                    name="memory"
+                    min="2"
+                    inputmode="numeric"
+                  /><span class="unit" aria-hidden="true">GB</span></span
                 >
-              </label>
+              </div>
             </div>
           </section>
 
           <section aria-labelledby="settings-github">
             <h2 id="settings-github">GitHub</h2>
             <div class="rows">
-              <label class="setting">
+              <div class="setting">
                 <span class="what">
-                  <span class="name">Ask GitHub every</span>
-                  <span class="help"
+                  <label class="name" for="set-poll"
+                    >Ask GitHub every<span class="sr-only">, in seconds</span></label
+                  >
+                  <span class="help" id="set-poll-help"
                     >How soon a queued job is seen. An answer that has not changed is not counted
                     against the rate limit.</span
                   >
                 </span>
                 <span class="control"
-                  ><input type="number" name="poll" min="2" max="300" inputmode="numeric" /><span
-                    class="unit"
-                    >seconds</span
-                  ></span
+                  ><input
+                    id="set-poll"
+                    aria-describedby="set-poll-help"
+                    type="number"
+                    name="poll"
+                    min="2"
+                    max="300"
+                    inputmode="numeric"
+                  /><span class="unit" aria-hidden="true">seconds</span></span
                 >
-              </label>
-              <label class="setting">
+              </div>
+              <div class="setting">
                 <span class="what">
-                  <span class="name">Delete an idle VM after</span>
-                  <span class="help">A VM no job came for is deleted, and its slot freed.</span>
+                  <label class="name" for="set-idle"
+                    >Delete an idle VM after<span class="sr-only">, in seconds</span></label
+                  >
+                  <span class="help" id="set-idle-help"
+                    >A VM no job came for is deleted, and its slot freed.</span
+                  >
                 </span>
                 <span class="control"
-                  ><input type="number" name="idle" min="30" max="3600" inputmode="numeric" /><span
-                    class="unit"
-                    >seconds</span
-                  ></span
+                  ><input
+                    id="set-idle"
+                    aria-describedby="set-idle-help"
+                    type="number"
+                    name="idle"
+                    min="30"
+                    max="3600"
+                    inputmode="numeric"
+                  /><span class="unit" aria-hidden="true">seconds</span></span
                 >
-              </label>
-              <label class="setting">
+              </div>
+              <div class="setting">
                 <span class="what">
-                  <span class="name">Serve public repos</span>
-                  <span class="help"
+                  <label class="name" for="set-public">Serve public repos</label>
+                  <span class="help" id="set-public-help"
                     >Anyone who can open a pull request could then run code in a VM on this
                     Mac.</span
                   >
                 </span>
-                <span class="control"><input type="checkbox" name="public" /></span>
-              </label>
+                <span class="control"
+                  ><input
+                    id="set-public"
+                    aria-describedby="set-public-help"
+                    type="checkbox"
+                    name="public"
+                /></span>
+              </div>
             </div>
           </section>
 
           <section aria-labelledby="settings-history">
             <h2 id="settings-history">History</h2>
             <div class="rows">
-              <label class="setting">
+              <div class="setting">
                 <span class="what">
-                  <span class="name">Keep the charts</span>
-                  <span class="help"
+                  <label class="name" for="set-keep">Keep the charts</label>
+                  <span class="help" id="set-keep-help"
                     >Each minute of CPU, memory, network and disk, about 36 MB a year. Jobs are kept
                     a year.</span
                   >
                 </span>
                 <span class="control"
-                  ><select name="keepCharts">
+                  ><select id="set-keep" aria-describedby="set-keep-help" name="keepCharts">
                     <option value="">Forever</option>
                     <option value="365">A year</option>
                     <option value="90">90 days</option>
                     <option value="30">30 days</option>
                   </select></span
                 >
-              </label>
+              </div>
             </div>
           </section>
 
