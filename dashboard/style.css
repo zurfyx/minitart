@@ -885,6 +885,10 @@ button.quiet:hover {
   font-weight: 600;
 }
 
+.stat b.warn {
+  color: var(--warn);
+}
+
 .stat small {
   color: var(--muted);
   font-size: 13px;

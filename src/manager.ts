@@ -130,8 +130,13 @@ export interface Snapshot {
   log: LogLine[];
   /** GitHub's own reason for the last failed poll, if the last poll failed. */
   githubError: string | null;
-  /** The last time GitHub was read: when, how long the reading took, and whether it worked. */
-  poll: { at: number; ms: number; ok: boolean } | null;
+  /**
+   * The last time GitHub was read: when, how long the reading took, whether the repos could
+   * be listed at all, and how many of those read failed.
+   */
+  poll: { at: number; ms: number; ok: boolean; repos: number; failed: number } | null;
+  /** Until when minitart asks GitHub nothing, because GitHub said to wait (a rate limit). */
+  githubWaitUntil: number | null;
   /** Whether minitart is letting its jobs finish and starting no more. */
   draining: boolean;
   /** Why no VM is being started, when the Mac is not set up to isolate one. */
@@ -371,8 +376,9 @@ export class Manager {
     await this.#refreshImages(now);
     // How long reading GitHub takes, apart from Tart's work before and the VMs started after.
     const reading = this.#now();
-    const read = () => {
-      this.#poll = { at: reading, ms: this.#now() - reading, ok: !this.#tickFailed };
+    const read = (repos: readonly string[], ok: boolean) => {
+      const failed = repos.filter((repo) => this.#repoErrors.has(repo)).length;
+      this.#poll = { at: reading, ms: this.#now() - reading, ok, repos: repos.length, failed };
     };
     try {
       if (now - this.#reposAt >= 60_000 || this.#repos.length === 0) {
@@ -381,7 +387,7 @@ export class Manager {
       }
     } catch (error) {
       this.#githubFailed(error);
-      read();
+      read([], false);
       this.#short = null;
       this.#changed();
       return;
@@ -394,7 +400,7 @@ export class Manager {
       if (!names.has(repo)) this.#repoErrors.delete(repo);
     }
     await Promise.all(watched.map((repo) => this.#readRepo(github, repo.fullName, now)));
-    read();
+    read([...names], true);
 
     const jobs = [...this.#jobs.values()].flat();
     for (const job of jobs) {
@@ -542,6 +548,7 @@ export class Manager {
       log: [...this.#log],
       githubError: this.#githubError,
       poll: this.#poll,
+      githubWaitUntil: this.#backoffUntil > this.#now() ? this.#backoffUntil : null,
       draining: this.#draining,
       blocked: this.#blocked(),
       shortOfMemory: this.#short,

@@ -84,6 +84,7 @@ export function demoGitHubUsage(now = Date.now()): ApiUsage {
     requests: notModified + counted,
     notModified,
     failed: 0,
+    since: now - 60 * 60_000,
     rateLimit: { limit: 5000, remaining: 5000 - counted, resetAt: reset.getTime() },
   };
 }
@@ -108,6 +109,8 @@ export function demoWorld(machine: Machine): {
   stop: () => void;
 } {
   const github = new FakeGitHub();
+  // A poll takes GitHub a moment: the GitHub view says how long.
+  github.latencyMs = () => 180 + Math.round(Math.random() * 220);
   github.repoList = [
     ...REPOS.map((fullName) => ({ fullName, private: true })),
     { fullName: 'octo/dotfiles', private: false },

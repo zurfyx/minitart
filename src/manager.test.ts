@@ -310,23 +310,37 @@ test('a failed poll keeps the queue it had, and waiting VMs with it', async () =
   assert.match(manager.snapshot().githubError ?? '', /502/);
 });
 
-test('the page is told when GitHub was last read, and whether that worked', async () => {
+test('the page is told when GitHub was last read, how long it took, and what failed', async () => {
   const { github, manager, advance } = setup();
+  github.repoList = [
+    { fullName: 'octo/app', private: true },
+    { fullName: 'octo/api', private: true },
+  ];
   assert.equal(manager.snapshot().poll, null, 'not yet read');
+  // Reading a repo takes GitHub a while: that is what the page is told.
+  const activeRuns = github.activeRuns.bind(github);
+  github.activeRuns = async (repo) => {
+    advance(150);
+    if (repo === 'octo/api') throw new GitHubError(502, 'GET failed (502)');
+    return activeRuns(repo);
+  };
   await manager.tick();
   assert.deepEqual(manager.snapshot().poll, {
     at: Date.parse('2026-11-18T10:00:00Z'),
-    ms: 0,
+    ms: 300,
     ok: true,
+    repos: 2,
+    failed: 1,
   });
+  // The repos themselves cannot be listed: nothing was read.
+  github.activeRuns = activeRuns;
   github.failure = new GitHubError(502, 'GET failed (502)');
   advance(600_000);
   await manager.tick();
-  assert.deepEqual(manager.snapshot().poll, {
-    at: Date.parse('2026-11-18T10:10:00Z'),
-    ms: 0,
-    ok: false,
-  });
+  assert.deepEqual(
+    { ...manager.snapshot().poll, at: 0 },
+    { at: 0, ms: 0, ok: false, repos: 0, failed: 0 },
+  );
 });
 
 test('a rate limit stops the polling until it resets', async () => {
@@ -339,10 +353,12 @@ test('a rate limit stops the polling until it resets', async () => {
   await manager.tick();
   await settle();
   assert.deepEqual(jobVms(tart), [], 'still backing off');
+  assert.equal(manager.snapshot().githubWaitUntil, resetAt, 'and the page is told until when');
   advance(11 * 60_000);
   await manager.tick();
   await settle();
   assert.equal(jobVms(tart).length, 1);
+  assert.equal(manager.snapshot().githubWaitUntil, null);
 });
 
 test('a VM that never boots is deleted, and the job gets another', async () => {

@@ -62,7 +62,10 @@ inverted.
 - **The GitHub view says how minitart reads GitHub**: its App, how often it asks, when it
   last did and how long reading took, the requests of the last hour (those answered "not
   modified" said apart, as they cost nothing), and the rate limit left as GitHub last
-  reported it, then the repos and whether each is served.
+  reported it, then the repos and whether each is served. The counts start again when
+  minitart does ("since 14:05" until it has run an hour). With the App on several accounts,
+  the rate limit shown is the installation with the least left. While GitHub has said to
+  wait, the view says until when.
 - **On a phone the rail is a menu** that slides in from the left, behind a menu button in a
   bar that names the view open and says whether it is live. Drain is only in the menu, out
   of a thumb's way.
