@@ -342,8 +342,8 @@ function render() {
 }
 
 /**
- * Each repo served, or with a job today: how many of its jobs ended today, how many failed
- * or were lost, and how many run now. A row opens the repo's jobs of today.
+ * Each repo with a job today, the busiest first: how many of its jobs ended today, how many
+ * failed or were lost, and how many run now. A row opens the repo's jobs of today.
  */
 function drawReposToday() {
   // GitHub ignores case in names: one row a repo, under GitHub's own spelling when known.
@@ -356,22 +356,26 @@ function drawReposToday() {
   ]) {
     spelled.set(name.toLowerCase(), name);
   }
-  const names = [...spelled.keys()].sort((a, b) => a.localeCompare(b));
+  const running = (key) =>
+    state.vms.filter((vm) => vm.repo.toLowerCase() === key && vm.status === 'running').length;
+  // A repo is here once it has a job today, ended or running; most jobs first.
+  const jobs = (key) => (today.get(key)?.jobs ?? 0) + running(key);
+  const names = [...spelled.keys()]
+    .filter((key) => jobs(key) > 0)
+    .sort((a, b) => jobs(b) - jobs(a) || a.localeCompare(b));
   $('repos-today').replaceChildren(
     ...(names.length
       ? names.map((key) => {
           const name = spelled.get(key);
           const counts = today.get(key);
-          const running = state.vms.filter(
-            (vm) => vm.repo.toLowerCase() === key && vm.status === 'running',
-          ).length;
+          const now = running(key);
           const facts = counts
             ? [
                 `${counts.jobs} ${counts.jobs === 1 ? 'job' : 'jobs'}`,
                 ...(counts.failed ? [`${counts.failed} failed`] : []),
                 ...(counts.lost ? [`${counts.lost} lost`] : []),
               ].join(' · ')
-            : 'No jobs yet';
+            : 'Its first job is running';
           return row(
             h(
               'span',
@@ -379,10 +383,10 @@ function drawReposToday() {
               h('a', { href: jobsHash({ page: 1, repo: name, result: '', jobDays: 1 }) }, name),
               h('span', { class: 'meta' }, facts),
             ),
-            h('span', { class: 'muted num' }, running ? `${running} running` : ''),
+            h('span', { class: 'muted num' }, now ? `${now} running` : ''),
           );
         })
-      : [empty('No repo is served yet.')]),
+      : [empty(state.settings.repos.length ? 'No jobs yet today.' : 'No repo is served yet.')]),
   );
 }
 
