@@ -351,7 +351,7 @@ select {
   box-shadow: 0 0 0 1px var(--rule);
 }
 
-.usage-figures {
+.figures {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 24px;
@@ -869,6 +869,7 @@ button.quiet:hover {
 
 .stat {
   display: grid;
+  align-content: start;
   gap: 2px;
   margin: 0;
 }
@@ -1250,7 +1251,7 @@ h2 .legend {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .usage-figures {
+  .figures {
     grid-template-columns: 1fr 1fr;
   }
 

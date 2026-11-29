@@ -71,7 +71,7 @@ ended before its runner said how the job ended.
 | `src/manager.ts`                                                             | The loop above, and the state the dashboard shows                                                                               |
 | `src/schedule.ts`                                                            | Which jobs are minitart's, and which VMs to start (pure)                                                                        |
 | `src/tart.ts`                                                                | The `tart` command line, and the flags that isolate a VM                                                                        |
-| `src/github/`                                                                | The REST client, and the GitHub App: its JWT, tokens and manifest                                                               |
+| `src/github/`                                                                | The REST client, and the GitHub App: its JWT, tokens and manifest; `meter.ts` counts the requests for the GitHub view           |
 | `src/server.ts`                                                              | The dashboard's HTTP server: who may ask, and the files                                                                         |
 | `src/api.ts`                                                                 | What the dashboard's API answers, apart from HTTP, for the server and the demo (D28)                                            |
 | `src/tailnet.ts`                                                             | The tailnet names Tailscale forwards to the dashboard                                                                           |

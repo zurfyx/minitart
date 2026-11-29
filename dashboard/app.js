@@ -158,6 +158,7 @@ function render() {
   $('setup').hidden = state.app !== null || state.repos.length > 0;
   drawCounts();
   drawGitHubApp();
+  drawGitHubFigures();
   $('drain').textContent = state.draining ? 'Resume' : 'Drain';
 
   const said = headline(state);
@@ -366,6 +367,44 @@ function drawCounts() {
   health.classList.toggle('warn', fix > 0);
 }
 
+/**
+ * How minitart reads GitHub: how often, when it last did and how long it took, the requests
+ * of the last hour (those answered "not modified" are free), and the rate limit left.
+ */
+function drawGitHubFigures() {
+  const { poll, githubUsage: usage, settings } = state;
+  $('gh-every').textContent = `${settings.pollSeconds}s`;
+  $('gh-last').replaceChildren(...(poll ? [clock(poll.at), ' ago'] : ['–']));
+  $('gh-took').replaceChildren(
+    poll ? (poll.ok ? `took ${poll.ms} ms` : status('fix', 'it failed')) : 'Not yet',
+  );
+  $('gh-requests').textContent = usage ? usage.requests.toLocaleString() : '–';
+  $('gh-unchanged').textContent = usage
+    ? [
+        `${usage.notModified.toLocaleString()} unchanged, not counted`,
+        ...(usage.failed ? [`${usage.failed.toLocaleString()} failed`] : []),
+      ].join(' · ')
+    : '';
+  const rate = usage?.rateLimit ?? null;
+  $('gh-rate').textContent = rate ? rate.remaining.toLocaleString() : '–';
+  $('gh-reset').textContent = rate
+    ? `of ${rate.limit.toLocaleString()}${rate.resetAt ? ` · resets ${new Date(rate.resetAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : ''}`
+    : 'Not reported yet';
+  $('gh-rate-bar').replaceChildren(
+    ...(rate
+      ? [
+          meter(
+            [
+              { value: rate.limit - rate.remaining, color: 'other' },
+              { value: rate.remaining, color: 'free' },
+            ],
+            `${(rate.limit - rate.remaining).toLocaleString()} of ${rate.limit.toLocaleString()} used`,
+          ),
+        ]
+      : []),
+  );
+}
+
 /** The GitHub view's App: which one minitart talks to GitHub as, and how it is doing. */
 function drawGitHubApp() {
   const app = state.app;
@@ -387,7 +426,8 @@ function drawGitHubApp() {
         h(
           'span',
           { class: 'meta' },
-          state.githubError ?? `Asks GitHub for queued jobs every ${state.settings.pollSeconds} s`,
+          state.githubError ??
+            `Installed on ${state.repos.length} ${state.repos.length === 1 ? 'repo' : 'repos'}`,
         ),
       ),
       link(app.htmlUrl, 'Open on GitHub ↗'),

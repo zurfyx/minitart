@@ -310,6 +310,25 @@ test('a failed poll keeps the queue it had, and waiting VMs with it', async () =
   assert.match(manager.snapshot().githubError ?? '', /502/);
 });
 
+test('the page is told when GitHub was last read, and whether that worked', async () => {
+  const { github, manager, advance } = setup();
+  assert.equal(manager.snapshot().poll, null, 'not yet read');
+  await manager.tick();
+  assert.deepEqual(manager.snapshot().poll, {
+    at: Date.parse('2026-11-18T10:00:00Z'),
+    ms: 0,
+    ok: true,
+  });
+  github.failure = new GitHubError(502, 'GET failed (502)');
+  advance(600_000);
+  await manager.tick();
+  assert.deepEqual(manager.snapshot().poll, {
+    at: Date.parse('2026-11-18T10:10:00Z'),
+    ms: 0,
+    ok: false,
+  });
+});
+
 test('a rate limit stops the polling until it resets', async () => {
   const { github, tart, manager, settle, advance } = setup();
   const resetAt = Date.parse('2026-11-18T10:10:00Z');

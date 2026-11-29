@@ -130,6 +130,8 @@ export interface Snapshot {
   log: LogLine[];
   /** GitHub's own reason for the last failed poll, if the last poll failed. */
   githubError: string | null;
+  /** The last time GitHub was read: when, how long the reading took, and whether it worked. */
+  poll: { at: number; ms: number; ok: boolean } | null;
   /** Whether minitart is letting its jobs finish and starting no more. */
   draining: boolean;
   /** Why no VM is being started, when the Mac is not set up to isolate one. */
@@ -247,6 +249,7 @@ export class Manager {
   #githubError: string | null = null;
   #backoffUntil = 0;
   #tickFailed = false;
+  #poll: Snapshot['poll'] = null;
   /** Set when a VM could not be deleted, so the next round looks for it again. */
   #sweepAt = Number.POSITIVE_INFINITY;
   /**
@@ -366,6 +369,11 @@ export class Manager {
       await this.removeOrphans();
     }
     await this.#refreshImages(now);
+    // How long reading GitHub takes, apart from Tart's work before and the VMs started after.
+    const reading = this.#now();
+    const read = () => {
+      this.#poll = { at: reading, ms: this.#now() - reading, ok: !this.#tickFailed };
+    };
     try {
       if (now - this.#reposAt >= 60_000 || this.#repos.length === 0) {
         this.#repos = await github.repos();
@@ -373,6 +381,7 @@ export class Manager {
       }
     } catch (error) {
       this.#githubFailed(error);
+      read();
       this.#short = null;
       this.#changed();
       return;
@@ -385,6 +394,7 @@ export class Manager {
       if (!names.has(repo)) this.#repoErrors.delete(repo);
     }
     await Promise.all(watched.map((repo) => this.#readRepo(github, repo.fullName, now)));
+    read();
 
     const jobs = [...this.#jobs.values()].flat();
     for (const job of jobs) {
@@ -531,6 +541,7 @@ export class Manager {
       images: { ...this.#images },
       log: [...this.#log],
       githubError: this.#githubError,
+      poll: this.#poll,
       draining: this.#draining,
       blocked: this.#blocked(),
       shortOfMemory: this.#short,

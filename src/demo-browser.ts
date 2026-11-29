@@ -4,7 +4,7 @@
 // tests run them in Node, built as the page gets them.
 
 import { createApi, type Api } from './api.ts';
-import { DEMO_APP, demoSettings, demoWorld } from './demo.ts';
+import { DEMO_APP, demoGitHubUsage, demoSettings, demoWorld } from './demo.ts';
 import { MemoryHistory } from './history.ts';
 import { Manager } from './manager.ts';
 import { STEP_MS } from './resources.ts';
@@ -39,6 +39,7 @@ export async function startDemo(machine = DEMO_MAC): Promise<Demo> {
     manager,
     github: () => demo.github,
     app: () => DEMO_APP,
+    githubUsage: demoGitHubUsage,
     health: () => [],
     resources: () => resources.view(),
     history,

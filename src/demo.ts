@@ -2,6 +2,7 @@
 // at it without a GitHub App or a VM. Nothing here touches the network or Tart.
 
 import type { AppCredentials } from './github/app.ts';
+import type { ApiUsage } from './github/meter.ts';
 import type { DoneView, VmView } from './manager.ts';
 import { POINTS, STEP_MS, type ResourcePoint, type ResourcesView } from './resources.ts';
 import { SERIES, type MinuteSample } from './samples.ts';
@@ -67,6 +68,25 @@ export const DEMO_APP: AppCredentials = {
   pem: '',
   htmlUrl: 'https://github.com/zurfyx/minitart#set-it-up',
 };
+
+/**
+ * What the demo's App asked of GitHub in the last hour, made up as minitart's would be: a
+ * few requests a repo every poll, nearly all answered "not modified" and so not counted.
+ */
+export function demoGitHubUsage(now = Date.now()): ApiUsage {
+  const minute = new Date(now).getMinutes();
+  const notModified = 11_900 + ((minute * 37) % 400);
+  const counted = 420 + ((minute * 13) % 180);
+  const reset = new Date(now);
+  reset.setMinutes(0, 0, 0);
+  reset.setHours(reset.getHours() + 1);
+  return {
+    requests: notModified + counted,
+    notModified,
+    failed: 0,
+    rateLimit: { limit: 5000, remaining: 5000 - counted, resetAt: reset.getTime() },
+  };
+}
 
 /** The demo's settings: its repos served, and a Mac with a price, for the Usage view. */
 export function demoSettings(machine: Machine): Settings {

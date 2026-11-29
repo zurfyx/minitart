@@ -55,10 +55,14 @@ inverted.
   (`#settings`). A link, the back button and an installed app's reload land where they were;
   `#mac`, from before This Mac was split, opens Health.
 - **The views are a rail on the left**, each with a line icon, and beside some a count worth
-  a glance (the jobs running, the repos served, the checks to fix; `! trouble` and `! 2 to
-fix` in `--warn` when something is wrong). The view open has a wash of the accent behind it that glides from
+  a glance: the jobs running, the repos served, and `! trouble` or `! 2 to fix` in `--warn`
+  when something is wrong. The view open has a wash of the accent behind it that glides from
   the last one, and its icon in the accent; hover is a plain `--hover`, so the two are never
   confused. Below the views, whether the page is live, and Drain.
+- **The GitHub view says how minitart reads GitHub**: its App, how often it asks, when it
+  last did and how long reading took, the requests of the last hour (those answered "not
+  modified" said apart, as they cost nothing), and the rate limit left as GitHub last
+  reported it, then the repos and whether each is served.
 - **On a phone the rail is a menu** that slides in from the left, behind a menu button in a
   bar that names the view open and says whether it is live. Drain is only in the menu, out
   of a thumb's way.

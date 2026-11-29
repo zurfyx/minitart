@@ -4,6 +4,7 @@
 
 import type { Check } from './doctor.ts';
 import type { AppCredentials } from './github/app.ts';
+import type { ApiUsage } from './github/meter.ts';
 import type { GitHub } from './github/types.ts';
 import type { Manager } from './manager.ts';
 import { KEEP_MS, localDay, type History } from './history.ts';
@@ -19,6 +20,8 @@ export interface ApiDeps {
   github: () => GitHub | null;
   app: () => AppCredentials | null;
   health: () => Check[];
+  /** What minitart asked of GitHub in the last hour, and the rate limit left (meter.ts). */
+  githubUsage?: () => ApiUsage | null;
   /** The Mac's CPU, memory and disk over the last hour, for the charts (D23). */
   resources?: () => ResourcesView | null;
   /** Every job that ran, for the Jobs view (D24). */
@@ -61,6 +64,7 @@ export function createApi(deps: ApiDeps): Api {
     health: deps.health(),
     app: appView(deps.app()),
     machine: { name: deps.machineName(), ...deps.machine },
+    githubUsage: deps.githubUsage?.() ?? null,
     // For the menu bar app (D26): which minitart this is, and where else it is served.
     version: VERSION,
     tailnet: (deps.tailnet?.() ?? [])
