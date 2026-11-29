@@ -158,6 +158,7 @@ function render() {
   $('setup').hidden = state.app !== null || state.repos.length > 0;
   drawCounts();
   drawGitHubApp();
+  drawGitHubFigures();
   $('drain').textContent = state.draining ? 'Resume' : 'Drain';
 
   const said = headline(state);
@@ -366,6 +367,63 @@ function drawCounts() {
   health.classList.toggle('warn', fix > 0);
 }
 
+/**
+ * How minitart reads GitHub: how often, when it last did and how long it took, the requests
+ * of the last hour (those answered "not modified" are free), and the rate limit left.
+ */
+function drawGitHubFigures() {
+  const { poll, githubUsage: usage, githubWaitUntil: waitUntil, settings } = state;
+  // Until there is an App, nothing is asked of GitHub.
+  $('github-figures').hidden = !state.app;
+  const time = (at) => new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  const took = (ms) => (ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(1)} s`);
+  $('gh-every').textContent = `${settings.pollSeconds}s`;
+  $('gh-last').replaceChildren(...(poll ? [clock(poll.at), ' ago'] : ['–']));
+  $('gh-took').replaceChildren(
+    waitUntil
+      ? status('fix', `GitHub said to wait: until ${time(waitUntil)}`)
+      : !poll
+        ? 'Not yet'
+        : !poll.ok
+          ? status('fix', 'It failed')
+          : poll.failed
+            ? status('fix', `${poll.failed} of ${poll.repos} repos failed`)
+            : `took ${took(poll.ms)}`,
+  );
+  // The last hour, or since minitart started if that is less.
+  $('gh-requests-title').textContent =
+    usage && usage.since > Date.now() - 59 * 60_000
+      ? `Requests since ${time(usage.since)}`
+      : 'Requests, the last hour';
+  $('gh-requests').textContent = usage ? usage.requests.toLocaleString() : '–';
+  $('gh-unchanged').textContent = usage
+    ? [
+        `${usage.notModified.toLocaleString()} unchanged, not counted`,
+        ...(usage.failed ? [`${usage.failed.toLocaleString()} failed`] : []),
+      ].join(' · ')
+    : '';
+  const rate = usage?.rateLimit ?? null;
+  $('gh-rate').textContent = rate ? rate.remaining.toLocaleString() : '–';
+  // Under a tenth left, it is worth a look: jobs stop being seen when it runs out.
+  $('gh-rate').classList.toggle('warn', Boolean(rate && rate.remaining < rate.limit / 10));
+  $('gh-reset').textContent = rate
+    ? `of ${rate.limit.toLocaleString()}${rate.resetAt ? ` · resets ${new Date(rate.resetAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : ''}`
+    : 'Not reported yet';
+  $('gh-rate-bar').replaceChildren(
+    ...(rate
+      ? [
+          meter(
+            [
+              { value: rate.limit - rate.remaining, color: 'other' },
+              { value: rate.remaining, color: 'free' },
+            ].filter((part) => part.value > 0),
+            `${(rate.limit - rate.remaining).toLocaleString()} of ${rate.limit.toLocaleString()} used`,
+          ),
+        ]
+      : []),
+  );
+}
+
 /** The GitHub view's App: which one minitart talks to GitHub as, and how it is doing. */
 function drawGitHubApp() {
   const app = state.app;
@@ -387,7 +445,8 @@ function drawGitHubApp() {
         h(
           'span',
           { class: 'meta' },
-          state.githubError ?? `Asks GitHub for queued jobs every ${state.settings.pollSeconds} s`,
+          state.githubError ??
+            `Installed on ${state.repos.length} ${state.repos.length === 1 ? 'repo' : 'repos'}`,
         ),
       ),
       link(app.htmlUrl, 'Open on GitHub ↗'),

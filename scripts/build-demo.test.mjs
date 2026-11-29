@@ -73,9 +73,11 @@ test('the demo runs its made-up Mac for minutes on the stand-ins, and none is ca
   t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'], now: Date.now() });
   const { startDemo, demoEvents, demoFetch } = await built('src/demo-browser.js');
 
-  const starting = startDemo();
-  await pass(t, 1000);
-  const demo = await starting;
+  // Starting reads GitHub once, which takes the made-up GitHub a moment of the mocked clock.
+  let demo = null;
+  const starting = startDemo().then((started) => (demo = started));
+  for (let second = 0; !demo && second < 30; second++) await pass(t, 1000);
+  await starting;
   const kept = demo.history.stats();
   // Ten minutes: VMs are cloned, take jobs, end, and are kept, with the charts' minutes.
   let most = 0;

@@ -7,10 +7,11 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, statSync } from 'node:fs';
-import { DEMO_APP, demoSettings, demoWorld } from './demo.ts';
+import { DEMO_APP, demoGitHubUsage, demoSettings, demoWorld } from './demo.ts';
 import { applyFixes, blockedBy, firewallInstalled, runChecks, type Check } from './doctor.ts';
 import { AppAuth, appIdentity, parseAppCredentials, type AppCredentials } from './github/app.ts';
 import { GitHubClient } from './github/client.ts';
+import { ApiMeter, type ApiUsage } from './github/meter.ts';
 import type { GitHub } from './github/types.ts';
 import { Home } from './home.ts';
 import { buildImage, latestRunner, UPSTREAM, type BuiltImage } from './image.ts';
@@ -167,6 +168,8 @@ interface Host {
   tart: Tart;
   /** The GitHub App, once it exists. */
   app: () => AppCredentials | null;
+  /** What was asked of GitHub in the last hour, and the rate limit left. */
+  githubUsage: () => ApiUsage | null;
   /** GitHub, through the App. */
   github: () => GitHub | null;
   /** Keeps the App the dashboard's setup created, and uses it from then on. */
@@ -227,8 +230,11 @@ function thisMac(options: {
   const home = new Home();
   const tart = new TartCli();
   let app = loadApp(home);
+  // Every request to GitHub, the App's own for its tokens too, is counted for the GitHub view.
+  const meter = new ApiMeter();
+  const metered = meter.wrap(fetch);
   const connect = (credentials: AppCredentials) =>
-    new GitHubClient(new AppAuth(credentials, fetch, Date.now, options.warn));
+    new GitHubClient(new AppAuth(credentials, metered, Date.now, options.warn), metered);
   let github: GitHub | null = app ? connect(app) : null;
   // An App can be renamed on GitHub, which changes its address: the saved one is refreshed.
   const refreshApp = async () => {
@@ -300,6 +306,7 @@ function thisMac(options: {
   return {
     tart,
     app: () => app,
+    githubUsage: () => meter.usage(),
     github: () => github,
     saveApp: (created) => {
       home.writeJson('app.json', created);
@@ -357,6 +364,7 @@ function demoMac(running: Started): Host {
   return {
     tart: demo.tart,
     app: () => DEMO_APP,
+    githubUsage: demoGitHubUsage,
     github: () => demo.github,
     saveApp: () => {},
     settings: demoSettings(machine),
@@ -477,6 +485,7 @@ async function start(flags: { port: number; network: Network; demo: boolean }): 
     app: host.app,
     saveApp: host.saveApp,
     health: host.health,
+    githubUsage: host.githubUsage,
     resources: () => charts.view(),
     history,
     vmLogFile: host.vmLogFile,

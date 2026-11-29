@@ -278,7 +278,7 @@
           </nav>
         </section>
 
-        <section class="usage-figures" aria-label="This range">
+        <section class="figures" aria-label="This range">
           <p class="stat">
             <span>Minutes run</span><b class="num" id="cost-minutes"></b>
             <span class="sub num" id="cost-split"></span>
@@ -378,6 +378,24 @@
         <section>
           <h2>The GitHub App</h2>
           <div id="github-app" class="rows"></div>
+        </section>
+
+        <section class="figures" id="github-figures" aria-label="Reading GitHub">
+          <p class="stat"><span>Asks every</span><b class="num" id="gh-every"></b></p>
+          <p class="stat">
+            <span>Last asked</span><b class="num" id="gh-last"></b>
+            <span class="sub num" id="gh-took"></span>
+          </p>
+          <p class="stat">
+            <span id="gh-requests-title">Requests, the last hour</span
+            ><b class="num" id="gh-requests"></b>
+            <span class="sub num" id="gh-unchanged"></span>
+          </p>
+          <p class="stat">
+            <span>Rate limit left</span><b class="num" id="gh-rate"></b>
+            <span class="sub num" id="gh-reset"></span>
+            <span id="gh-rate-bar"></span>
+          </p>
         </section>
 
         <section>

@@ -11,6 +11,8 @@ export class FakeGitHub implements GitHub {
   repoList: Repo[] = [];
   /** Thrown by every call while set. */
   failure: Error | null = null;
+  /** How long reading a repo takes, as GitHub would: the demo's, a few hundred ms. */
+  latencyMs: () => number = () => 0;
   readonly runners = new Map<number, { repo: string; name: string; labels: string[] }>();
   readonly removed: number[] = [];
   readonly logs = new Map<number, string>();
@@ -96,6 +98,8 @@ export class FakeGitHub implements GitHub {
   }
 
   async activeRuns(repo: string): Promise<number[]> {
+    const latency = this.latencyMs();
+    if (latency > 0) await new Promise((resolve) => setTimeout(resolve, latency));
     this.#check();
     const active: number[] = [];
     for (const [runId, jobs] of this.#runs.get(repo) ?? []) {
