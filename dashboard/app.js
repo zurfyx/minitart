@@ -245,7 +245,7 @@ function render() {
       ),
     ),
   ];
-  $('jobs').replaceChildren(...(jobs.length ? jobs : [empty('No job has run yet.')]));
+  $('now-jobs').replaceChildren(...(jobs.length ? jobs : [empty('No job has run yet.')]));
   drawReposToday();
   // The Usage view's numbers can come before the state it also needs: drawn once both are in.
   if (costData && !costDrawn && route().view === 'usage') drawCost();
@@ -296,7 +296,7 @@ function render() {
     );
   }
 
-  $('health').replaceChildren(
+  $('checks').replaceChildren(
     ...health.map((check) =>
       row(
         status(check.ok ? 'ok' : check.optional ? 'note' : 'fix', check.title),
@@ -310,13 +310,15 @@ function render() {
     ),
   );
 
-  const form = /** @type {HTMLFormElement} */ ($('settings'));
+  const form = /** @type {HTMLFormElement} */ ($('settings-form'));
   // Never overwrite a field while it is being typed in.
   if (!form.contains(document.activeElement) && !form.dataset.dirty) {
     form.elements.linux.value = settings.linux.max;
     form.elements.macos.value = settings.macos.max;
     form.elements.cpu.value = settings.vm.cpu;
     form.elements.cpu.max = state.machine.cpus;
+    $('settings-cpu-help').textContent =
+      `Up to this Mac's ${state.machine.cpus} cores, shared by the VMs running at once.`;
     form.elements.memory.value = Math.round(settings.vm.memoryMb / 1024);
     form.elements.poll.value = settings.pollSeconds;
     form.elements.idle.value = settings.idleSeconds;
@@ -774,9 +776,16 @@ function toggleServed(repo) {
   saveSettings({ repos: [...served].sort() }).catch((error) => alert(error.message));
 }
 
-const settingsForm = /** @type {HTMLFormElement} */ ($('settings'));
+const settingsForm = /** @type {HTMLFormElement} */ ($('settings-form'));
+const saveButton = settingsForm.querySelector('button[type="submit"]');
+/** Whether the form holds a change not yet saved: Save is only offered then. */
+function editing(changed) {
+  if (changed) settingsForm.dataset.dirty = 'yes';
+  else delete settingsForm.dataset.dirty;
+  saveButton.disabled = !changed;
+}
 settingsForm.addEventListener('input', () => {
-  settingsForm.dataset.dirty = 'yes';
+  editing(true);
   $('settings-note').textContent = '';
 });
 settingsForm.addEventListener('submit', (event) => {
@@ -800,13 +809,13 @@ settingsForm.addEventListener('submit', (event) => {
   const keepDays = keep === '' ? null : Number(keep);
   if (keepDays !== now.keepChartsDays) patch.keepChartsDays = keepDays;
   if (Object.keys(patch).length === 0) {
-    delete settingsForm.dataset.dirty;
+    editing(false);
     $('settings-note').textContent = 'Nothing to save.';
     return;
   }
   saveSettings(patch).then(
     () => {
-      delete settingsForm.dataset.dirty;
+      editing(false);
       $('settings-note').textContent = 'Saved. New VMs use it.';
     },
     (error) => {
@@ -1168,7 +1177,7 @@ async function loadJobs() {
     const body = response.ok ? await response.json() : await response.text();
     if (jobsAsked !== asked) return;
     if (!response.ok) {
-      $('history').replaceChildren(empty(`Could not read the jobs: ${body}`));
+      $('job-rows').replaceChildren(empty(`Could not read the jobs: ${body}`));
       return;
     }
     // A page past the end (an old link, or jobs gone a year on) becomes the last one.
@@ -1179,7 +1188,7 @@ async function loadJobs() {
     jobPage = body;
     drawJobs(wanted);
   } catch {
-    if (jobsAsked === asked) $('history').replaceChildren(empty('Could not reach minitart.'));
+    if (jobsAsked === asked) $('job-rows').replaceChildren(empty('Could not reach minitart.'));
   }
 }
 
@@ -1223,7 +1232,7 @@ function drawJobs(wanted) {
   $('jobs-count').textContent =
     jobPage.total === 0 ? '' : `${first}–${last} of ${jobPage.total.toLocaleString()}`;
 
-  $('history').replaceChildren(
+  $('job-rows').replaceChildren(
     ...(jobPage.jobs.length
       ? jobPage.jobs.map((job) => {
           const waited =

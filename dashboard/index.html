@@ -164,7 +164,7 @@
         <section class="split">
           <div>
             <h2>Jobs <a class="aside" href="#jobs">Every job →</a></h2>
-            <div id="jobs" class="rows"></div>
+            <div id="now-jobs" class="rows"></div>
           </div>
           <div>
             <h2>Repos today</h2>
@@ -207,7 +207,7 @@
           </label>
           <span id="jobs-count" class="muted num"></span>
         </form>
-        <div id="history" class="rows history"></div>
+        <div id="job-rows" class="rows history"></div>
         <nav id="pager" class="pager" aria-label="Pages"></nav>
       </main>
 
@@ -413,7 +413,7 @@
 
         <section>
           <h2>Checks</h2>
-          <div id="health" class="rows"></div>
+          <div id="checks" class="rows"></div>
           <p id="machine" class="muted small"></p>
         </section>
 
@@ -441,52 +441,133 @@
           <p class="muted">What this Mac runs, and how.</p>
         </section>
 
-        <section aria-label="Settings">
-          <form id="settings">
-            <label>
-              <span>Linux VMs at once</span>
-              <input type="number" name="linux" min="0" max="26" inputmode="numeric" />
-            </label>
-            <label>
-              <span>macOS VMs at once</span>
-              <input type="number" name="macos" min="0" max="2" inputmode="numeric" />
-            </label>
-            <label>
-              <span>CPUs per VM</span>
-              <input type="number" name="cpu" min="1" inputmode="numeric" />
-            </label>
-            <label>
-              <span>Memory per VM, GB</span>
-              <input type="number" name="memory" min="2" inputmode="numeric" />
-            </label>
-            <label>
-              <span>Ask GitHub every, seconds</span>
-              <input type="number" name="poll" min="2" max="300" inputmode="numeric" />
-            </label>
-            <label>
-              <span>Delete an idle VM after, seconds</span>
-              <input type="number" name="idle" min="30" max="3600" inputmode="numeric" />
-            </label>
-            <label>
-              <span>Keep the charts</span>
-              <select name="keepCharts">
-                <option value="">Forever</option>
-                <option value="365">A year</option>
-                <option value="90">90 days</option>
-                <option value="30">30 days</option>
-              </select>
-            </label>
-            <label class="check">
-              <input type="checkbox" name="public" />
-              <span>
-                Serve public repos. Anyone who can open a pull request could then run code in a VM
-                on this Mac.
-              </span>
-            </label>
-            <button type="submit">Save</button>
+        <form id="settings-form" class="settings">
+          <section aria-labelledby="settings-vms">
+            <h2 id="settings-vms">VMs</h2>
+            <div class="rows">
+              <label class="setting">
+                <span class="what">
+                  <span class="name">Linux VMs at once</span>
+                  <span class="help"
+                    >Up to 26, as many as the memory holds. 0 serves no Linux job.</span
+                  >
+                </span>
+                <span class="control"
+                  ><input type="number" name="linux" min="0" max="26" inputmode="numeric"
+                /></span>
+              </label>
+              <label class="setting">
+                <span class="what">
+                  <span class="name">macOS VMs at once</span>
+                  <span class="help"
+                    >Up to 2, as many as macOS lets one Mac run. 0 serves no macOS job.</span
+                  >
+                </span>
+                <span class="control"
+                  ><input type="number" name="macos" min="0" max="2" inputmode="numeric"
+                /></span>
+              </label>
+              <label class="setting">
+                <span class="what">
+                  <span class="name">CPUs per VM</span>
+                  <span class="help" id="settings-cpu-help"
+                    >Each VM shares them with the others; more makes a job faster, not more
+                    jobs.</span
+                  >
+                </span>
+                <span class="control"
+                  ><input type="number" name="cpu" min="1" inputmode="numeric"
+                /></span>
+              </label>
+              <label class="setting">
+                <span class="what">
+                  <span class="name">Memory per VM</span>
+                  <span class="help"
+                    >A VM takes it as its job uses it, and a VM starts only when the Mac has it to
+                    spare.</span
+                  >
+                </span>
+                <span class="control"
+                  ><input type="number" name="memory" min="2" inputmode="numeric" /><span
+                    class="unit"
+                    >GB</span
+                  ></span
+                >
+              </label>
+            </div>
+          </section>
+
+          <section aria-labelledby="settings-github">
+            <h2 id="settings-github">GitHub</h2>
+            <div class="rows">
+              <label class="setting">
+                <span class="what">
+                  <span class="name">Ask GitHub every</span>
+                  <span class="help"
+                    >How soon a queued job is seen. An answer that has not changed is not counted
+                    against the rate limit.</span
+                  >
+                </span>
+                <span class="control"
+                  ><input type="number" name="poll" min="2" max="300" inputmode="numeric" /><span
+                    class="unit"
+                    >seconds</span
+                  ></span
+                >
+              </label>
+              <label class="setting">
+                <span class="what">
+                  <span class="name">Delete an idle VM after</span>
+                  <span class="help">A VM no job came for is deleted, and its slot freed.</span>
+                </span>
+                <span class="control"
+                  ><input type="number" name="idle" min="30" max="3600" inputmode="numeric" /><span
+                    class="unit"
+                    >seconds</span
+                  ></span
+                >
+              </label>
+              <label class="setting">
+                <span class="what">
+                  <span class="name">Serve public repos</span>
+                  <span class="help"
+                    >Anyone who can open a pull request could then run code in a VM on this
+                    Mac.</span
+                  >
+                </span>
+                <span class="control"><input type="checkbox" name="public" /></span>
+              </label>
+            </div>
+          </section>
+
+          <section aria-labelledby="settings-history">
+            <h2 id="settings-history">History</h2>
+            <div class="rows">
+              <label class="setting">
+                <span class="what">
+                  <span class="name">Keep the charts</span>
+                  <span class="help"
+                    >Each minute of CPU, memory, network and disk, about 36 MB a year. Jobs are kept
+                    a year.</span
+                  >
+                </span>
+                <span class="control"
+                  ><select name="keepCharts">
+                    <option value="">Forever</option>
+                    <option value="365">A year</option>
+                    <option value="90">90 days</option>
+                    <option value="30">30 days</option>
+                  </select></span
+                >
+              </label>
+            </div>
+          </section>
+
+          <p class="settings-save">
+            <button type="submit" class="primary" disabled>Save</button>
             <span id="settings-note" class="muted" role="status"></span>
-          </form>
-        </section>
+          </p>
+        </form>
       </main>
 
       <dialog id="log-dialog" aria-labelledby="log-title">

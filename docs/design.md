@@ -66,6 +66,11 @@ inverted.
   minitart does ("since 14:05" until it has run an hour). With the App on several accounts,
   the rate limit shown is the installation with the least left. While GitHub has said to
   wait, the view says until when.
+- **Settings are rows**, in sections (VMs, GitHub, History): each says what it is and what
+  it does, its control on the right, the controls' edges in one line. Save is offered only
+  once something has changed. On a phone the control goes under what it is.
+- **No element shares its id with a view**: an address such as `#settings` would scroll
+  to it, and take the focus there.
 - **On a phone the rail is a menu** that slides in from the left, behind a menu button in a
   bar that names the view open and says whether it is live. Drain is only in the menu, out
   of a thumb's way.
