@@ -355,14 +355,14 @@ function drawCounts() {
   const served = state.repos.filter((repo) => repo.state === 'watching').length;
   const github = $('count-github');
   github.textContent = troubled
-    ? 'trouble'
+    ? '! trouble'
     : served
       ? `${served} ${served === 1 ? 'repo' : 'repos'}`
       : '';
   github.classList.toggle('warn', Boolean(troubled));
   const fix = state.health.filter((check) => !check.ok && !check.optional).length;
   const health = $('count-health');
-  health.textContent = fix ? `${fix} to fix` : '';
+  health.textContent = fix ? `! ${fix} to fix` : '';
   health.classList.toggle('warn', fix > 0);
 }
 
@@ -864,27 +864,36 @@ function openMenu() {
   document.body.classList.add('menu-open');
   $('scrim').hidden = false;
   $('menu').setAttribute('aria-expanded', 'true');
+  // Only the menu can be reached while it is open, as with a dialog.
+  document.querySelector('.page').inert = true;
   glide();
   document.querySelector("nav.views a[aria-current='page']")?.focus();
 }
 
-function closeMenu() {
+/** Closes the menu; `refocus` puts the keyboard back on the button that opened it. */
+function closeMenu(refocus = false) {
   if (!document.body.classList.contains('menu-open')) return;
   document.body.classList.remove('menu-open');
   $('scrim').hidden = true;
   $('menu').setAttribute('aria-expanded', 'false');
+  document.querySelector('.page').inert = false;
+  // After the link's own navigation, which moves the focus to its target.
+  if (refocus) setTimeout(() => $('menu').focus());
 }
 
 $('menu').addEventListener('click', openMenu);
-$('scrim').addEventListener('click', closeMenu);
+$('scrim').addEventListener('click', () => closeMenu());
 document.addEventListener('keydown', (event) => {
-  if (event.key !== 'Escape' || !document.body.classList.contains('menu-open')) return;
-  closeMenu();
-  $('menu').focus();
+  if (event.key === 'Escape') closeMenu(true);
 });
-// A link to the view already open changes no address: it closes the menu all the same.
-for (const link of document.querySelectorAll('nav.views a'))
-  link.addEventListener('click', closeMenu);
+// A view picked from the menu closes it, the view already open too, which changes no address.
+for (const link of document.querySelectorAll('nav.views a')) {
+  link.addEventListener('click', () => closeMenu(true));
+}
+// A window that grows past a phone's, a phone turned on its side, has the rail: no menu.
+matchMedia('(max-width: 700px)').addEventListener('change', (event) => {
+  if (!event.matches) closeMenu();
+});
 
 /** The History view's range on screen, and what was last asked for. */
 let historyData = null;

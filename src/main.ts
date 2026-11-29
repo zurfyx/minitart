@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, statSync } from 'node:fs';
-import { demoSettings, demoWorld } from './demo.ts';
+import { DEMO_APP, demoSettings, demoWorld } from './demo.ts';
 import { applyFixes, blockedBy, firewallInstalled, runChecks, type Check } from './doctor.ts';
 import { AppAuth, appIdentity, parseAppCredentials, type AppCredentials } from './github/app.ts';
 import { GitHubClient } from './github/client.ts';
@@ -356,7 +356,7 @@ function demoMac(running: Started): Host {
   const demo = demoWorld(machine);
   return {
     tart: demo.tart,
-    app: () => null,
+    app: () => DEMO_APP,
     github: () => demo.github,
     saveApp: () => {},
     settings: demoSettings(machine),

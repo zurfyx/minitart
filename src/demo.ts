@@ -1,6 +1,7 @@
 // `minitart start --demo`: the dashboard with a made-up GitHub and made-up VMs, for looking
 // at it without a GitHub App or a VM. Nothing here touches the network or Tart.
 
+import type { AppCredentials } from './github/app.ts';
 import type { DoneView, VmView } from './manager.ts';
 import { POINTS, STEP_MS, type ResourcePoint, type ResourcesView } from './resources.ts';
 import { SERIES, type MinuteSample } from './samples.ts';
@@ -55,6 +56,17 @@ export interface DemoResources {
   /** Points kept from before a restart; the demo has its own hour, so none are taken. */
   seed?(points: readonly ResourcePoint[]): void;
 }
+
+/**
+ * The demo's GitHub App, made up: no key, as its GitHub is made up too. Its page is where
+ * minitart says how the real one is made.
+ */
+export const DEMO_APP: AppCredentials = {
+  appId: 0,
+  slug: 'minitart-mac-mini',
+  pem: '',
+  htmlUrl: 'https://github.com/zurfyx/minitart#set-it-up',
+};
 
 /** The demo's settings: its repos served, and a Mac with a price, for the Usage view. */
 export function demoSettings(machine: Machine): Settings {

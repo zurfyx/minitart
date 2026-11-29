@@ -52,37 +52,42 @@
       <nav class="views" aria-label="Views">
         <span class="glide" aria-hidden="true"></span>
         <a href="#now" data-view="now"
-          ><svg class="ico"><use href="#i-now" /></svg><span>Now</span
+          ><svg class="ico" aria-hidden="true"><use href="#i-now" /></svg><span>Now</span
           ><span class="count num" id="count-now"></span
         ></a>
         <a href="#jobs" data-view="jobs"
-          ><svg class="ico"><use href="#i-jobs" /></svg><span>Jobs</span></a
+          ><svg class="ico" aria-hidden="true"><use href="#i-jobs" /></svg><span>Jobs</span></a
         >
         <a href="#history" data-view="history"
-          ><svg class="ico"><use href="#i-history" /></svg><span>History</span></a
+          ><svg class="ico" aria-hidden="true"><use href="#i-history" /></svg
+          ><span>History</span></a
         >
         <a href="#usage" data-view="usage"
-          ><svg class="ico"><use href="#i-usage" /></svg><span>Usage</span></a
+          ><svg class="ico" aria-hidden="true"><use href="#i-usage" /></svg><span>Usage</span></a
         >
         <p class="group">This Mac</p>
         <a href="#github" data-view="github"
-          ><svg class="ico"><use href="#i-github" /></svg><span>GitHub</span
+          ><svg class="ico" aria-hidden="true"><use href="#i-github" /></svg><span>GitHub</span
           ><span class="count num" id="count-github"></span
         ></a>
         <a href="#health" data-view="health"
-          ><svg class="ico"><use href="#i-health" /></svg><span>Health</span
+          ><svg class="ico" aria-hidden="true"><use href="#i-health" /></svg><span>Health</span
           ><span class="count num" id="count-health"></span
         ></a>
         <a href="#settings" data-view="settings"
-          ><svg class="ico"><use href="#i-settings" /></svg><span>Settings</span></a
+          ><svg class="ico" aria-hidden="true"><use href="#i-settings" /></svg
+          ><span>Settings</span></a
         >
       </nav>
       <div class="rail-foot">
-        <p class="status live" role="status"></p>
+        <p class="status live" aria-hidden="true"></p>
         <button type="button" id="drain">Drain</button>
       </div>
     </aside>
     <div class="scrim" id="scrim" hidden></div>
+
+    <!-- Whether the page is live, said once, for a screen reader; the rail and the bar show it. -->
+    <p class="live sr-only" role="status"></p>
 
     <div class="page">
       <header class="bar">
@@ -90,7 +95,7 @@
           <svg class="ico" aria-hidden="true"><use href="#i-menu" /></svg>
           <span class="sr-only">Views</span>
         </button>
-        <p class="view-name" id="view-name">Now</p>
+        <h1 class="view-name" id="view-name">Now</h1>
         <p class="status live" aria-hidden="true"></p>
       </header>
 

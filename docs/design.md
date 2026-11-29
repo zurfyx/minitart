@@ -34,7 +34,8 @@ inverted.
 - **A job is named, then placed**: its name, and under it the repo, the workflow, the kind
   of VM and who it runs for (the login that triggered its run, or re-ran it), linked to them
   on GitHub.
-- **Text wears text tokens.** Names are `--ink`, the rest `--muted`. The accent is not a
+- **Text wears text tokens.** Names are `--ink`, the rest `--muted` (the rail's views are
+  `--body`, and the one open `--ink`). The accent is not a
   text colour except on hover.
 - **Numbers are tabular**, so a ticking duration does not shift its row.
 - **The headline says what needs the owner**, most important first: no job can start; jobs
@@ -54,8 +55,8 @@ inverted.
   (`#settings`). A link, the back button and an installed app's reload land where they were;
   `#mac`, from before This Mac was split, opens Health.
 - **The views are a rail on the left**, each with a line icon, and beside some a count worth
-  a glance (the jobs running, the repos served, the checks to fix, those in `--warn` when
-  something is wrong). The view open has a wash of the accent behind it that glides from
+  a glance (the jobs running, the repos served, the checks to fix; `! trouble` and `! 2 to
+fix` in `--warn` when something is wrong). The view open has a wash of the accent behind it that glides from
   the last one, and its icon in the accent; hover is a plain `--hover`, so the two are never
   confused. Below the views, whether the page is live, and Drain.
 - **On a phone the rail is a menu** that slides in from the left, behind a menu button in a
@@ -85,7 +86,7 @@ inverted.
 
 The mark is a Mac mini with a screen rising from it and a prompt, `>_`, on the screen, in
 the accent: one colour, with the prompt, the status light and the gap between screen and Mac
-cut out. `favicon.svg` is the mark alone, for tabs and the page's header, in the dark accent
+cut out. `favicon.svg` is the mark alone, for tabs and the top of the rail, in the dark accent
 when the system is dark. The app icon, `dashboard/icons/app-icon.svg`, is the mark in white
 on the accent, edge to edge: as the maskable icon, a system cuts its own shape from it and
 the mark stays inside any of them. The PNGs are rendered from those two files by Chrome: 192
