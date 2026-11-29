@@ -46,6 +46,8 @@ test('the demo builds into modules a browser can load, with nothing of Node left
   assert.match(page, /src="\/src\/demo-page\.js"/);
   assert.doesNotMatch(page, /src="\/app\.js"/, 'the dashboard starts after the demo');
   assert.match(page, /A demo with simulated jobs/);
+  // Inside the page, beside the rail, not in the rail's column.
+  assert.ok(page.indexOf('demo-banner') > page.indexOf('<div class="page">'));
 });
 
 /** Lets what the timers started run: the demo's work is promises between them. */

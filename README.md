@@ -123,7 +123,7 @@ it in the foreground instead, until you stop it.
 
 Open <http://127.0.0.1:4141> on the Mac (or **Open Dashboard** in the menu), click **Create
 the GitHub App**, and on GitHub choose "Only select repositories" and pick yours. Back in
-the dashboard, under **This Mac**, click **Serve** on each. Jobs with a minitart label start
+the dashboard, under **GitHub**, click **Serve** on each. Jobs with a minitart label start
 running.
 
 ### Keeping it up
@@ -150,7 +150,7 @@ runner versions a few weeks after a new one is out.
 
 ### When jobs do not start
 
-- **The dashboard says a VM failed to start.** Look in **Activity**, on the **This Mac**
+- **The dashboard says a VM failed to start.** Look in **Activity**, on the **Health**
   view: the warning for that VM ends with what Tart said. A third macOS VM is refused by
   macOS itself, and that includes a macOS VM of your own, or an image being built.
 - **"Its runner never reached GitHub."** The VM booted and could not get out. A VPN on the

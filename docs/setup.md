@@ -96,8 +96,8 @@ minitart image build linux     # about a minute
 minitart image build macos     # downloads tens of gigabytes the first time
 ```
 
-Skip the one you do not need, and set that kind to 0 VMs in the dashboard's **This Mac**
-settings later. For jobs that need Xcode, build the macOS image from one that has it:
+Skip the one you do not need, and set that kind to 0 VMs in the dashboard's **Settings**
+later. For jobs that need Xcode, build the macOS image from one that has it:
 
 ```bash
 minitart image build macos --from ghcr.io/cirruslabs/macos-tahoe-xcode:latest
@@ -143,7 +143,7 @@ from a browser that is logged in as you, so this is two clicks nobody can make f
 The App's key is saved to `~/.minitart/app.json` by itself. It has to be a browser on the
 Mac: the dashboard refuses setup from any other machine.
 
-Back in the dashboard, under **This Mac**, the **Repos** section lists the repos you picked,
+Back in the dashboard, under **GitHub**, the **Repos** section lists the repos you picked,
 each `Not served`. Click **Serve** on the ones this Mac should run jobs for. A repo is
 served only when the App is installed on it _and_ it is turned on here, so choosing "All
 repositories" by mistake serves nothing.
@@ -272,7 +272,7 @@ Open at Login turns that off. `minitart upgrade` upgrades it with the rest
 - **The Mac is busy with something else.** minitart starts a VM only when the Mac has the
   memory for it at that moment; otherwise the job waits and the dashboard says so. To give
   jobs less of the Mac for good, lower the VM counts or the memory per VM in the dashboard's
-  **This Mac** settings.
+  **Settings**.
 - **Pausing for something else.** `minitart drain` starts no new jobs and lets the running
   ones finish; `minitart resume`, or a restart, undoes it.
 - **Backing up.** `~/.minitart/settings.json` is the whole configuration: the repos that are

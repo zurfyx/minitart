@@ -129,13 +129,14 @@ function page(html) {
     '<link rel="stylesheet" href="/demo.css" />\n    <script type="module" src="/src/demo-page.js"></script>',
   );
   replace(
-    '  <body>\n',
-    `  <body>
-    <p class="demo-banner">
-      A demo with simulated jobs.
-      <a href="https://minitart.rovira.sh">What minitart is</a>
-      <a href="https://github.com/zurfyx/minitart">GitHub</a>
-    </p>
+    '      <div id="alerts"></div>\n',
+    // At the top of the page, beside the rail and under a phone's bar.
+    `      <p class="demo-banner">
+        A demo with simulated jobs.
+        <a href="https://minitart.rovira.sh">What minitart is</a>
+        <a href="https://github.com/zurfyx/minitart">GitHub</a>
+      </p>
+      <div id="alerts"></div>
 `,
   );
   return html;

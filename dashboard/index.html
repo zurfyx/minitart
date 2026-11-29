@@ -16,371 +16,468 @@
     <script type="module" src="/app.js"></script>
   </head>
   <body>
-    <header class="top">
-      <h1><img src="/favicon.svg" alt="" width="20" height="20" /> minitart</h1>
+    <!-- The views' icons: lines on a 24-point grid, drawn in the text's colour. -->
+    <svg class="sprite" aria-hidden="true">
+      <symbol id="i-now" viewBox="0 0 24 24">
+        <path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18ZM12 7.5V12l3 2" />
+      </symbol>
+      <symbol id="i-jobs" viewBox="0 0 24 24">
+        <path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01" />
+      </symbol>
+      <symbol id="i-history" viewBox="0 0 24 24">
+        <path d="M4 20h16M7 16v-5M11 16V7M15 16v-7M19 16v-4" />
+      </symbol>
+      <symbol id="i-usage" viewBox="0 0 24 24">
+        <path d="M4.5 17a7.5 7.5 0 1 1 15 0M12 17l3.5-5" />
+      </symbol>
+      <symbol id="i-github" viewBox="0 0 24 24">
+        <path
+          d="M6 3v12M18 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM6 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM18 9a9 9 0 0 1-9 9"
+        />
+      </symbol>
+      <symbol id="i-health" viewBox="0 0 24 24"><path d="M3 12h4l2-5 4 10 2-5h6" /></symbol>
+      <symbol id="i-settings" viewBox="0 0 24 24">
+        <path
+          d="M4 7h9M17 7h3M4 17h3M11 17h9M15 9.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5ZM9 19.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Z"
+        />
+      </symbol>
+      <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16" /></symbol>
+    </svg>
+    <!-- The views: a rail on a wide screen, a menu on a phone (docs/design.md). -->
+    <aside class="rail" id="rail" aria-label="minitart">
+      <h1 class="brand">
+        <img src="/favicon.svg" alt="" width="22" height="22" />
+        <span>minitart <small id="machine-name"></small></span>
+      </h1>
       <nav class="views" aria-label="Views">
-        <a href="#now" data-view="now">Now</a>
-        <a href="#jobs" data-view="jobs">Jobs</a>
-        <a href="#history" data-view="history">History</a>
-        <a href="#usage" data-view="usage">Usage</a>
-        <a href="#mac" data-view="mac">This Mac</a>
+        <span class="glide" aria-hidden="true"></span>
+        <a href="#now" data-view="now"
+          ><svg class="ico" aria-hidden="true"><use href="#i-now" /></svg><span>Now</span
+          ><span class="count num" id="count-now"></span
+        ></a>
+        <a href="#jobs" data-view="jobs"
+          ><svg class="ico" aria-hidden="true"><use href="#i-jobs" /></svg><span>Jobs</span></a
+        >
+        <a href="#history" data-view="history"
+          ><svg class="ico" aria-hidden="true"><use href="#i-history" /></svg
+          ><span>History</span></a
+        >
+        <a href="#usage" data-view="usage"
+          ><svg class="ico" aria-hidden="true"><use href="#i-usage" /></svg><span>Usage</span></a
+        >
+        <p class="group">This Mac</p>
+        <a href="#github" data-view="github"
+          ><svg class="ico" aria-hidden="true"><use href="#i-github" /></svg><span>GitHub</span
+          ><span class="count num" id="count-github"></span
+        ></a>
+        <a href="#health" data-view="health"
+          ><svg class="ico" aria-hidden="true"><use href="#i-health" /></svg><span>Health</span
+          ><span class="count num" id="count-health"></span
+        ></a>
+        <a href="#settings" data-view="settings"
+          ><svg class="ico" aria-hidden="true"><use href="#i-settings" /></svg
+          ><span>Settings</span></a
+        >
       </nav>
-      <p id="live" class="status" role="status"></p>
-      <button type="button" id="drain">Drain</button>
-    </header>
+      <div class="rail-foot">
+        <p class="status live" aria-hidden="true"></p>
+        <button type="button" id="drain">Drain</button>
+      </div>
+    </aside>
+    <div class="scrim" id="scrim" hidden></div>
 
-    <div id="alerts"></div>
+    <!-- Whether the page is live, said once, for a screen reader; the rail and the bar show it. -->
+    <p class="live sr-only" role="status"></p>
 
-    <section id="setup" hidden>
-      <h2>Connect GitHub</h2>
-      <p>
-        minitart talks to GitHub as a GitHub App that only you own. Creating it takes one click here
-        and one on GitHub; then you choose the repos it may run jobs for.
-      </p>
-      <form id="create-app" method="post">
-        <input type="hidden" name="manifest" />
-        <button type="submit" class="primary">Create the GitHub App</button>
-      </form>
-    </section>
+    <div class="page">
+      <header class="bar">
+        <button type="button" class="menu" id="menu" aria-controls="rail" aria-expanded="false">
+          <svg class="ico" aria-hidden="true"><use href="#i-menu" /></svg>
+          <span class="sr-only">Views</span>
+        </button>
+        <h1 class="view-name" id="view-name">Now</h1>
+        <p class="status live" aria-hidden="true"></p>
+      </header>
 
-    <main id="view-now" data-view="now">
-      <section class="hero" aria-label="Now">
-        <p id="headline" class="headline" role="status"></p>
-        <p class="stat"><span>Running</span><b class="num" id="stat-running"></b></p>
-        <p class="stat"><span>Queued</span><b class="num" id="stat-queued"></b></p>
-        <p class="stat"><span>Jobs today</span><b class="num" id="stat-today"></b></p>
-        <p class="stat">
-          <span>Waited for a VM, median today</span><b class="num" id="stat-wait"></b>
+      <div id="alerts"></div>
+
+      <section id="setup" hidden>
+        <h2>Connect GitHub</h2>
+        <p>
+          minitart talks to GitHub as a GitHub App that only you own. Creating it takes one click
+          here and one on GitHub; then you choose the repos it may run jobs for.
         </p>
+        <form id="create-app" method="post">
+          <input type="hidden" name="manifest" />
+          <button type="submit" class="primary">Create the GitHub App</button>
+        </form>
       </section>
 
-      <section aria-labelledby="timeline-title">
-        <h2 id="timeline-title">
-          VMs, the last hour
-          <span class="legend">
-            <span class="legend-item"><span class="swatch start"></span>Starting</span>
-            <span class="legend-item"><span class="swatch vm"></span>Running a job</span>
-            <span class="muted">✓ passed · ✕ failed · – cancelled</span>
-          </span>
-        </h2>
-        <div id="timeline" class="timeline"></div>
-      </section>
-
-      <section class="pair" aria-label="CPU, memory, network and disk">
-        <div>
-          <h2>CPU <span class="aside num" id="cpu-now"></span></h2>
-          <div id="cpu" class="chart"></div>
-        </div>
-        <div>
-          <h2>Memory <span class="aside num" id="memory-now"></span></h2>
-          <div id="memory" class="chart"></div>
-        </div>
-        <div>
-          <h2>Network <span class="aside num" id="network-now"></span></h2>
-          <div id="network" class="chart"></div>
-        </div>
-        <div>
-          <h2>Disk <span class="aside num" id="disk-now"></span></h2>
-          <div id="disk-chart" class="chart"></div>
-        </div>
-        <div class="pair-legend">
-          <span class="legend">
-            <span class="legend-item"><span class="swatch vm"></span>minitart VMs</span>
-            <span class="legend-item"><span class="swatch other"></span>Everything else</span>
-          </span>
-        </div>
-      </section>
-
-      <section class="split">
-        <div>
-          <h2>Jobs <a class="aside" href="#jobs">Every job →</a></h2>
-          <div id="jobs" class="rows"></div>
-        </div>
-        <div>
-          <h2>Repos today</h2>
-          <div id="repos-today" class="rows"></div>
-        </div>
-      </section>
-    </main>
-
-    <main id="view-jobs" data-view="jobs" hidden>
-      <section class="page-head">
-        <h2 class="page-title">Jobs</h2>
-        <p id="history-summary" class="muted"></p>
-      </section>
-      <form id="job-filters" class="filters" aria-label="Filter the jobs">
-        <label>
-          <span>Repo</span>
-          <select name="repo">
-            <option value="">Every repo</option>
-          </select>
-        </label>
-        <label>
-          <span>Result</span>
-          <select name="result">
-            <option value="">Every result</option>
-            <option value="success">Passed</option>
-            <option value="failure">Failed</option>
-            <option value="cancelled">Cancelled</option>
-            <option value="lost">Lost</option>
-          </select>
-        </label>
-        <label>
-          <span>When</span>
-          <select name="days">
-            <option value="">Any time</option>
-            <option value="1">Today</option>
-            <option value="7">Last 7 days</option>
-            <option value="30">Last 30 days</option>
-            <option value="90">Last 90 days</option>
-          </select>
-        </label>
-        <span id="jobs-count" class="muted num"></span>
-      </form>
-      <div id="history" class="rows history"></div>
-      <nav id="pager" class="pager" aria-label="Pages"></nav>
-    </main>
-
-    <main id="view-history" data-view="history" hidden>
-      <section class="page-head">
-        <h2 class="page-title">History</h2>
-        <p class="muted" id="history-span"></p>
-        <nav class="range" id="history-range" aria-label="Range">
-          <a href="#history?days=1" data-days="1">A day</a>
-          <a href="#history?days=7" data-days="7">7 days</a>
-          <a href="#history?days=30" data-days="30">30 days</a>
-          <a href="#history?days=90" data-days="90">90 days</a>
-          <a href="#history?days=365" data-days="365">A year</a>
-        </nav>
-      </section>
-      <nav class="pager history-pager" id="history-pager" aria-label="Earlier and later"></nav>
-
-      <section aria-labelledby="history-vms-title">
-        <h2 id="history-vms-title">VMs up <span class="aside num" id="history-vms-peak"></span></h2>
-        <div id="history-vms" class="chart"></div>
-        <span class="legend">
-          <span class="legend-item"><span class="swatch linux"></span>Linux</span>
-          <span class="legend-item"><span class="swatch macos"></span>macOS</span>
-        </span>
-      </section>
-
-      <section class="pair" aria-label="CPU, memory, network and disk over the range">
-        <div>
-          <h2>CPU <span class="aside num" id="history-cpu-now"></span></h2>
-          <div id="history-cpu" class="chart"></div>
-        </div>
-        <div>
-          <h2>Memory <span class="aside num" id="history-memory-now"></span></h2>
-          <div id="history-memory" class="chart"></div>
-        </div>
-        <div>
-          <h2>Network <span class="aside num" id="history-network-now"></span></h2>
-          <div id="history-network" class="chart"></div>
-        </div>
-        <div>
-          <h2>Disk <span class="aside num" id="history-disk-now"></span></h2>
-          <div id="history-disk" class="chart"></div>
-        </div>
-        <div class="pair-legend">
-          <span class="legend">
-            <span class="legend-item"><span class="swatch vm"></span>minitart VMs</span>
-            <span class="legend-item"><span class="swatch other"></span>Everything else</span>
-          </span>
-          <p class="muted small">
-            Each point is a step's average; its peak is in the tooltip. The charts are kept a minute
-            at a time, forever unless This Mac's Settings says otherwise.
+      <main id="view-now" data-view="now">
+        <section class="hero" aria-label="Now">
+          <p id="headline" class="headline" role="status"></p>
+          <p class="stat"><span>Running</span><b class="num" id="stat-running"></b></p>
+          <p class="stat"><span>Queued</span><b class="num" id="stat-queued"></b></p>
+          <p class="stat"><span>Jobs today</span><b class="num" id="stat-today"></b></p>
+          <p class="stat">
+            <span>Waited for a VM, median today</span><b class="num" id="stat-wait"></b>
           </p>
-        </div>
-      </section>
-    </main>
+        </section>
 
-    <main id="view-usage" data-view="usage" hidden>
-      <section class="page-head">
-        <h2 class="page-title">Usage</h2>
-        <p class="muted" id="cost-summary"></p>
-        <nav class="range" id="cost-range" aria-label="Days">
-          <a href="#usage?days=7" data-days="7">7 days</a>
-          <a href="#usage?days=30" data-days="30">30 days</a>
-          <a href="#usage?days=90" data-days="90">90 days</a>
-          <a href="#usage?days=365" data-days="365">A year</a>
-        </nav>
-      </section>
+        <section aria-labelledby="timeline-title">
+          <h2 id="timeline-title">
+            VMs, the last hour
+            <span class="legend">
+              <span class="legend-item"><span class="swatch start"></span>Starting</span>
+              <span class="legend-item"><span class="swatch vm"></span>Running a job</span>
+              <span class="muted">✓ passed · ✕ failed · – cancelled</span>
+            </span>
+          </h2>
+          <div id="timeline" class="timeline"></div>
+        </section>
 
-      <section class="usage-figures" aria-label="This range">
-        <p class="stat">
-          <span>Minutes run</span><b class="num" id="cost-minutes"></b>
-          <span class="sub num" id="cost-split"></span>
-        </p>
-        <p class="stat"><span>Jobs</span><b class="num" id="cost-jobs"></b></p>
-        <p class="stat"><span>VMs were up</span><b class="num" id="cost-vm"></b></p>
-        <p class="stat">
-          <span>This Mac, a month</span><b class="num" id="cost-own"></b>
-          <span class="sub" id="cost-own-split"></span>
-        </p>
-      </section>
+        <section class="pair" aria-label="CPU, memory, network and disk">
+          <div>
+            <h2>CPU <span class="aside num" id="cpu-now"></span></h2>
+            <div id="cpu" class="chart"></div>
+          </div>
+          <div>
+            <h2>Memory <span class="aside num" id="memory-now"></span></h2>
+            <div id="memory" class="chart"></div>
+          </div>
+          <div>
+            <h2>Network <span class="aside num" id="network-now"></span></h2>
+            <div id="network" class="chart"></div>
+          </div>
+          <div>
+            <h2>Disk <span class="aside num" id="disk-now"></span></h2>
+            <div id="disk-chart" class="chart"></div>
+          </div>
+          <div class="pair-legend">
+            <span class="legend">
+              <span class="legend-item"><span class="swatch vm"></span>minitart VMs</span>
+              <span class="legend-item"><span class="swatch other"></span>Everything else</span>
+            </span>
+          </div>
+        </section>
 
-      <section aria-labelledby="minutes-title">
-        <h2 id="minutes-title">
-          Minutes a day
+        <section class="split">
+          <div>
+            <h2>Jobs <a class="aside" href="#jobs">Every job →</a></h2>
+            <div id="jobs" class="rows"></div>
+          </div>
+          <div>
+            <h2>Repos today</h2>
+            <div id="repos-today" class="rows"></div>
+          </div>
+        </section>
+      </main>
+
+      <main id="view-jobs" data-view="jobs" hidden>
+        <section class="page-head">
+          <h2 class="page-title">Jobs</h2>
+          <p id="history-summary" class="muted"></p>
+        </section>
+        <form id="job-filters" class="filters" aria-label="Filter the jobs">
+          <label>
+            <span>Repo</span>
+            <select name="repo">
+              <option value="">Every repo</option>
+            </select>
+          </label>
+          <label>
+            <span>Result</span>
+            <select name="result">
+              <option value="">Every result</option>
+              <option value="success">Passed</option>
+              <option value="failure">Failed</option>
+              <option value="cancelled">Cancelled</option>
+              <option value="lost">Lost</option>
+            </select>
+          </label>
+          <label>
+            <span>When</span>
+            <select name="days">
+              <option value="">Any time</option>
+              <option value="1">Today</option>
+              <option value="7">Last 7 days</option>
+              <option value="30">Last 30 days</option>
+              <option value="90">Last 90 days</option>
+            </select>
+          </label>
+          <span id="jobs-count" class="muted num"></span>
+        </form>
+        <div id="history" class="rows history"></div>
+        <nav id="pager" class="pager" aria-label="Pages"></nav>
+      </main>
+
+      <main id="view-history" data-view="history" hidden>
+        <section class="page-head">
+          <h2 class="page-title">History</h2>
+          <p class="muted" id="history-span"></p>
+          <nav class="range" id="history-range" aria-label="Range">
+            <a href="#history?days=1" data-days="1">A day</a>
+            <a href="#history?days=7" data-days="7">7 days</a>
+            <a href="#history?days=30" data-days="30">30 days</a>
+            <a href="#history?days=90" data-days="90">90 days</a>
+            <a href="#history?days=365" data-days="365">A year</a>
+          </nav>
+        </section>
+        <nav class="pager history-pager" id="history-pager" aria-label="Earlier and later"></nav>
+
+        <section aria-labelledby="history-vms-title">
+          <h2 id="history-vms-title">
+            VMs up <span class="aside num" id="history-vms-peak"></span>
+          </h2>
+          <div id="history-vms" class="chart"></div>
           <span class="legend">
             <span class="legend-item"><span class="swatch linux"></span>Linux</span>
             <span class="legend-item"><span class="swatch macos"></span>macOS</span>
           </span>
-        </h2>
-        <div id="minutes-chart" class="chart"></div>
-      </section>
+        </section>
 
-      <section aria-labelledby="compare-title">
-        <div class="section-head">
-          <h2 id="compare-title">For reference: these minutes at list price elsewhere</h2>
-          <details id="provider-menu" class="menu">
-            <summary>Providers <span id="provider-count" class="muted num"></span></summary>
-            <div
-              id="provider-list"
-              class="menu-panel"
-              role="group"
-              aria-label="Providers shown"
-            ></div>
-          </details>
-        </div>
-        <div id="compare" class="rows compare"></div>
-        <div id="compare-notes" class="muted small notes"></div>
-      </section>
-
-      <section aria-labelledby="own-title">
-        <h2 id="own-title">What this Mac costs</h2>
-        <form id="own" class="own">
-          <label>
-            <span>What it cost, $</span>
-            <input
-              type="number"
-              name="macUsd"
-              min="0"
-              step="any"
-              inputmode="decimal"
-              placeholder="Not given"
-            />
-          </label>
-          <label>
-            <span>Written off over, months</span>
-            <input type="number" name="lifeMonths" min="1" max="120" inputmode="numeric" />
-          </label>
-          <label>
-            <span>Average draw, W</span>
-            <input
-              type="number"
-              name="watts"
-              min="0"
-              step="any"
-              inputmode="decimal"
-              placeholder="Not given"
-            />
-          </label>
-          <label>
-            <span>Electricity, $ a kWh</span>
-            <input
-              type="number"
-              name="kwhUsd"
-              min="0"
-              step="any"
-              inputmode="decimal"
-              placeholder="Not given"
-            />
-          </label>
-          <button type="submit">Save</button>
-          <span id="own-note" class="muted" role="status"></span>
-        </form>
-        <p class="muted small">
-          Leave a field empty to leave it out. A Mac mini draws a few watts idle and tens of watts
-          busy; an average over a day of CI is somewhere between.
-        </p>
-      </section>
-    </main>
-
-    <main id="view-mac" data-view="mac" hidden>
-      <section>
-        <h2>Health</h2>
-        <div id="health" class="rows"></div>
-        <p id="machine" class="muted small"></p>
-      </section>
-
-      <section>
-        <h2>Storage <span class="aside num" id="storage-free"></span></h2>
-        <div id="storage-disk"></div>
-        <div id="storage" class="rows"></div>
-        <p class="muted small">
-          minitart deletes nothing of the history for its size: a job is kept a year, then goes, and
-          the charts' minutes are kept forever unless a limit is set in Settings. A clone shares
-          space with what it was cloned from, so Tart's sizes can add up to more than they take.
-        </p>
-      </section>
-
-      <section>
-        <h2>Repos</h2>
-        <div id="repos" class="rows"></div>
-        <p id="repos-help" class="muted"></p>
-      </section>
-
-      <section>
-        <h2>Settings</h2>
-        <form id="settings">
-          <label>
-            <span>Linux VMs at once</span>
-            <input type="number" name="linux" min="0" max="26" inputmode="numeric" />
-          </label>
-          <label>
-            <span>macOS VMs at once</span>
-            <input type="number" name="macos" min="0" max="2" inputmode="numeric" />
-          </label>
-          <label>
-            <span>CPUs per VM</span>
-            <input type="number" name="cpu" min="1" inputmode="numeric" />
-          </label>
-          <label>
-            <span>Memory per VM, GB</span>
-            <input type="number" name="memory" min="2" inputmode="numeric" />
-          </label>
-          <label>
-            <span>Ask GitHub every, seconds</span>
-            <input type="number" name="poll" min="2" max="300" inputmode="numeric" />
-          </label>
-          <label>
-            <span>Delete an idle VM after, seconds</span>
-            <input type="number" name="idle" min="30" max="3600" inputmode="numeric" />
-          </label>
-          <label>
-            <span>Keep the charts</span>
-            <select name="keepCharts">
-              <option value="">Forever</option>
-              <option value="365">A year</option>
-              <option value="90">90 days</option>
-              <option value="30">30 days</option>
-            </select>
-          </label>
-          <label class="check">
-            <input type="checkbox" name="public" />
-            <span>
-              Serve public repos. Anyone who can open a pull request could then run code in a VM on
-              this Mac.
+        <section class="pair" aria-label="CPU, memory, network and disk over the range">
+          <div>
+            <h2>CPU <span class="aside num" id="history-cpu-now"></span></h2>
+            <div id="history-cpu" class="chart"></div>
+          </div>
+          <div>
+            <h2>Memory <span class="aside num" id="history-memory-now"></span></h2>
+            <div id="history-memory" class="chart"></div>
+          </div>
+          <div>
+            <h2>Network <span class="aside num" id="history-network-now"></span></h2>
+            <div id="history-network" class="chart"></div>
+          </div>
+          <div>
+            <h2>Disk <span class="aside num" id="history-disk-now"></span></h2>
+            <div id="history-disk" class="chart"></div>
+          </div>
+          <div class="pair-legend">
+            <span class="legend">
+              <span class="legend-item"><span class="swatch vm"></span>minitart VMs</span>
+              <span class="legend-item"><span class="swatch other"></span>Everything else</span>
             </span>
-          </label>
-          <button type="submit">Save</button>
-          <span id="settings-note" class="muted" role="status"></span>
-        </form>
-      </section>
+            <p class="muted small">
+              Each point is a step's average; its peak is in the tooltip. The charts are kept a
+              minute at a time, forever unless Settings says otherwise.
+            </p>
+          </div>
+        </section>
+      </main>
 
-      <section>
-        <h2>Activity</h2>
-        <div id="activity" class="rows activity"></div>
-      </section>
-    </main>
+      <main id="view-usage" data-view="usage" hidden>
+        <section class="page-head">
+          <h2 class="page-title">Usage</h2>
+          <p class="muted" id="cost-summary"></p>
+          <nav class="range" id="cost-range" aria-label="Days">
+            <a href="#usage?days=7" data-days="7">7 days</a>
+            <a href="#usage?days=30" data-days="30">30 days</a>
+            <a href="#usage?days=90" data-days="90">90 days</a>
+            <a href="#usage?days=365" data-days="365">A year</a>
+          </nav>
+        </section>
 
-    <dialog id="log-dialog" aria-labelledby="log-title">
-      <header>
-        <h2 id="log-title"></h2>
-        <button type="button" id="log-close" class="quiet">Close</button>
-      </header>
-      <pre id="log" tabindex="0"></pre>
-    </dialog>
+        <section class="usage-figures" aria-label="This range">
+          <p class="stat">
+            <span>Minutes run</span><b class="num" id="cost-minutes"></b>
+            <span class="sub num" id="cost-split"></span>
+          </p>
+          <p class="stat"><span>Jobs</span><b class="num" id="cost-jobs"></b></p>
+          <p class="stat"><span>VMs were up</span><b class="num" id="cost-vm"></b></p>
+          <p class="stat">
+            <span>This Mac, a month</span><b class="num" id="cost-own"></b>
+            <span class="sub" id="cost-own-split"></span>
+          </p>
+        </section>
+
+        <section aria-labelledby="minutes-title">
+          <h2 id="minutes-title">
+            Minutes a day
+            <span class="legend">
+              <span class="legend-item"><span class="swatch linux"></span>Linux</span>
+              <span class="legend-item"><span class="swatch macos"></span>macOS</span>
+            </span>
+          </h2>
+          <div id="minutes-chart" class="chart"></div>
+        </section>
+
+        <section aria-labelledby="compare-title">
+          <div class="section-head">
+            <h2 id="compare-title">For reference: these minutes at list price elsewhere</h2>
+            <details id="provider-menu" class="menu">
+              <summary>Providers <span id="provider-count" class="muted num"></span></summary>
+              <div
+                id="provider-list"
+                class="menu-panel"
+                role="group"
+                aria-label="Providers shown"
+              ></div>
+            </details>
+          </div>
+          <div id="compare" class="rows compare"></div>
+          <div id="compare-notes" class="muted small notes"></div>
+        </section>
+
+        <section aria-labelledby="own-title">
+          <h2 id="own-title">What this Mac costs</h2>
+          <form id="own" class="own">
+            <label>
+              <span>What it cost, $</span>
+              <input
+                type="number"
+                name="macUsd"
+                min="0"
+                step="any"
+                inputmode="decimal"
+                placeholder="Not given"
+              />
+            </label>
+            <label>
+              <span>Written off over, months</span>
+              <input type="number" name="lifeMonths" min="1" max="120" inputmode="numeric" />
+            </label>
+            <label>
+              <span>Average draw, W</span>
+              <input
+                type="number"
+                name="watts"
+                min="0"
+                step="any"
+                inputmode="decimal"
+                placeholder="Not given"
+              />
+            </label>
+            <label>
+              <span>Electricity, $ a kWh</span>
+              <input
+                type="number"
+                name="kwhUsd"
+                min="0"
+                step="any"
+                inputmode="decimal"
+                placeholder="Not given"
+              />
+            </label>
+            <button type="submit">Save</button>
+            <span id="own-note" class="muted" role="status"></span>
+          </form>
+          <p class="muted small">
+            Leave a field empty to leave it out. A Mac mini draws a few watts idle and tens of watts
+            busy; an average over a day of CI is somewhere between.
+          </p>
+        </section>
+      </main>
+
+      <main id="view-github" data-view="github" hidden>
+        <section class="page-head">
+          <h2 class="page-title">GitHub</h2>
+          <p class="muted">How minitart reads GitHub, and the repos it serves.</p>
+        </section>
+
+        <section>
+          <h2>The GitHub App</h2>
+          <div id="github-app" class="rows"></div>
+        </section>
+
+        <section>
+          <h2>Repos</h2>
+          <div id="repos" class="rows"></div>
+          <p id="repos-help" class="muted"></p>
+        </section>
+      </main>
+
+      <main id="view-health" data-view="health" hidden>
+        <section class="page-head">
+          <h2 class="page-title">Health</h2>
+          <p class="muted">What minitart checks on this Mac, what it keeps, and what it did.</p>
+        </section>
+
+        <section>
+          <h2>Checks</h2>
+          <div id="health" class="rows"></div>
+          <p id="machine" class="muted small"></p>
+        </section>
+
+        <section>
+          <h2>Storage <span class="aside num" id="storage-free"></span></h2>
+          <div id="storage-disk"></div>
+          <div id="storage" class="rows"></div>
+          <p class="muted small">
+            minitart deletes nothing of the history for its size: a job is kept a year, then goes,
+            and the charts' minutes are kept forever unless a limit is set in Settings. A clone
+            shares space with what it was cloned from, so Tart's sizes can add up to more than they
+            take.
+          </p>
+        </section>
+
+        <section>
+          <h2>Activity</h2>
+          <div id="activity" class="rows activity"></div>
+        </section>
+      </main>
+
+      <main id="view-settings" data-view="settings" hidden>
+        <section class="page-head">
+          <h2 class="page-title">Settings</h2>
+          <p class="muted">What this Mac runs, and how.</p>
+        </section>
+
+        <section aria-label="Settings">
+          <form id="settings">
+            <label>
+              <span>Linux VMs at once</span>
+              <input type="number" name="linux" min="0" max="26" inputmode="numeric" />
+            </label>
+            <label>
+              <span>macOS VMs at once</span>
+              <input type="number" name="macos" min="0" max="2" inputmode="numeric" />
+            </label>
+            <label>
+              <span>CPUs per VM</span>
+              <input type="number" name="cpu" min="1" inputmode="numeric" />
+            </label>
+            <label>
+              <span>Memory per VM, GB</span>
+              <input type="number" name="memory" min="2" inputmode="numeric" />
+            </label>
+            <label>
+              <span>Ask GitHub every, seconds</span>
+              <input type="number" name="poll" min="2" max="300" inputmode="numeric" />
+            </label>
+            <label>
+              <span>Delete an idle VM after, seconds</span>
+              <input type="number" name="idle" min="30" max="3600" inputmode="numeric" />
+            </label>
+            <label>
+              <span>Keep the charts</span>
+              <select name="keepCharts">
+                <option value="">Forever</option>
+                <option value="365">A year</option>
+                <option value="90">90 days</option>
+                <option value="30">30 days</option>
+              </select>
+            </label>
+            <label class="check">
+              <input type="checkbox" name="public" />
+              <span>
+                Serve public repos. Anyone who can open a pull request could then run code in a VM
+                on this Mac.
+              </span>
+            </label>
+            <button type="submit">Save</button>
+            <span id="settings-note" class="muted" role="status"></span>
+          </form>
+        </section>
+      </main>
+
+      <dialog id="log-dialog" aria-labelledby="log-title">
+        <header>
+          <h2 id="log-title"></h2>
+          <button type="button" id="log-close" class="quiet">Close</button>
+        </header>
+        <pre id="log" tabindex="0"></pre>
+      </dialog>
+    </div>
   </body>
 </html>

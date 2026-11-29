@@ -16,10 +16,18 @@ html {
   -webkit-text-size-adjust: 100%;
 }
 
+/* The page: the rail of views on the left, the view beside it. */
 body {
-  margin: 0 auto;
+  display: grid;
+  grid-template-columns: 224px minmax(0, 1fr);
+  min-height: 100vh;
+  margin: 0;
+}
+
+.page {
+  width: 100%;
   max-width: 1200px;
-  padding: 28px 24px 96px;
+  padding: 28px 40px 96px;
 }
 
 a {
@@ -57,27 +65,99 @@ code {
   color: var(--muted);
 }
 
-/* Header */
+/* The rail: the views, the Mac's name, and whether the page is live (docs/design.md) */
 
-.top {
-  display: flex;
-  align-items: center;
-  gap: 16px 24px;
-  padding-bottom: 20px;
+.sprite {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
 }
 
-/* The views: words in a row, the one open underlined in the accent */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.ico {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.rail {
+  position: sticky;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  height: 100vh;
+  height: 100dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 22px 12px 14px;
+  border-right: 1px solid var(--rule);
+  background: var(--bg);
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  padding: 0 10px;
+  color: var(--ink);
+  font-size: 16px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
+.brand small {
+  display: block;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
+  letter-spacing: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 
 .views {
+  position: relative;
   display: flex;
-  gap: 4px;
+  flex-direction: column;
+  gap: 2px;
 }
 
 .views a {
-  padding: 4px 10px;
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 10px;
   border-radius: var(--radius);
-  color: var(--muted);
+  color: var(--body);
   text-decoration: none;
+}
+
+.views a .ico {
+  color: var(--muted);
+  transition: color 0.2s;
+}
+
+.views a > span:first-of-type {
+  flex: 1;
 }
 
 .views a:hover {
@@ -85,13 +165,72 @@ code {
   color: var(--ink);
 }
 
+/* The view open: a wash of the accent that glides to it, its icon in the accent. */
 .views a[aria-current='page'] {
+  background: none;
   color: var(--ink);
   font-weight: 600;
-  text-decoration: underline;
-  text-decoration-color: var(--accent);
-  text-decoration-thickness: 2px;
-  text-underline-offset: 6px;
+}
+
+.views a[aria-current='page'] .ico {
+  color: var(--accent);
+}
+
+.glide {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  pointer-events: none;
+}
+
+.glide.moves {
+  transition:
+    transform 0.22s cubic-bezier(0.2, 0.7, 0.2, 1),
+    height 0.22s;
+}
+
+.views .count {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.views .count.warn {
+  color: var(--warn);
+}
+
+.views .group {
+  margin: 14px 10px 4px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.rail-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: auto;
+  padding: 12px 10px 0;
+  border-top: 1px solid var(--rule);
+}
+
+.rail-foot p {
+  margin: 0;
+}
+
+/* A phone's bar: the menu, the view open, and whether the page is live */
+
+.bar {
+  display: none;
+}
+
+.scrim,
+.scrim[hidden] {
+  display: none;
 }
 
 main[hidden] {
@@ -459,29 +598,6 @@ select {
   flex: 1;
   margin: 0;
   overflow-wrap: anywhere;
-}
-
-.top h1 {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 0;
-  color: var(--ink);
-  font-size: 17px;
-  font-weight: 650;
-  letter-spacing: -0.01em;
-}
-
-.top p {
-  margin: 0;
-}
-
-.top #live {
-  margin-left: auto;
-}
-
-.top button {
-  align-self: center;
 }
 
 /* Sections */
@@ -1094,7 +1210,15 @@ h2 .legend {
   scrollbar-width: thin;
 }
 
-@media (max-width: 900px) {
+/*
+ * The page's own width decides how its content lays out, not the window's: beside the rail
+ * a wide window leaves the page as narrow as a tablet's.
+ */
+.page {
+  container: page / inline-size;
+}
+
+@container page (max-width: 860px) {
   .hero {
     grid-template-columns: 1fr 1fr;
   }
@@ -1111,21 +1235,7 @@ h2 .legend {
   }
 }
 
-@media (max-width: 700px) {
-  body {
-    padding: 20px 16px 64px;
-  }
-
-  .top {
-    flex-wrap: wrap;
-  }
-
-  .views {
-    order: 3;
-    flex-basis: 100%;
-    margin-left: -10px;
-  }
-
+@container page (max-width: 660px) {
   .compare .row {
     grid-template-columns: 1fr;
     gap: 6px;
@@ -1152,11 +1262,6 @@ h2 .legend {
   .history time {
     min-width: 0;
     text-align: left;
-  }
-
-  .top {
-    flex-wrap: wrap;
-    gap: 4px 12px;
   }
 
   .row {
@@ -1186,6 +1291,108 @@ h2 .legend {
   .row .took .ended::before {
     content: ' · ';
     white-space: pre;
+  }
+}
+
+/* A narrow window: the rail becomes a menu, behind a bar at the top. */
+@media (max-width: 700px) {
+  body {
+    display: block;
+  }
+
+  .page {
+    padding: 0 16px 64px;
+  }
+
+  /* The rail becomes a menu that slides in from the left, Drain in it, out of a thumb's way. */
+  .rail {
+    position: fixed;
+    z-index: 20;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: min(300px, 85vw);
+    height: auto;
+    transform: translateX(-105%);
+    visibility: hidden;
+    /* Hidden once it has slid away; shown at once, so the view open can take the focus. */
+    transition:
+      transform 0.25s cubic-bezier(0.2, 0.7, 0.2, 1),
+      visibility 0s 0.25s;
+  }
+
+  .menu-open .rail {
+    transform: none;
+    visibility: visible;
+    transition: transform 0.25s cubic-bezier(0.2, 0.7, 0.2, 1);
+  }
+
+  .views a {
+    padding: 10px;
+    font-size: 16px;
+  }
+
+  .scrim:not([hidden]) {
+    display: block;
+    position: fixed;
+    z-index: 10;
+    inset: 0;
+    background: var(--scrim);
+  }
+
+  .bar {
+    position: sticky;
+    z-index: 5;
+    top: 0;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: 0 -16px;
+    padding: 8px 16px 8px 8px;
+    border-bottom: 1px solid var(--rule);
+    background: var(--bg);
+  }
+
+  .bar p {
+    margin: 0;
+  }
+
+  .bar .menu {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 40px;
+    height: 40px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--ink);
+  }
+
+  .bar .menu .ico {
+    width: 22px;
+    height: 22px;
+  }
+
+  .view-name {
+    margin: 0;
+    color: var(--ink);
+    font-size: 17px;
+    font-weight: 600;
+  }
+
+  .bar .live {
+    margin-left: auto;
+  }
+
+  /* The bar names the view; its title stays for those who cannot see the bar. */
+  .page-title {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 }
 
