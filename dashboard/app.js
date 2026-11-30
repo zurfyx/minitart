@@ -1751,7 +1751,9 @@ const finder = /** @type {HTMLDialogElement} */ ($('find'));
 const findInput = /** @type {HTMLInputElement} */ ($('find-input'));
 const onMac = /Mac|iPhone|iPad/.test(navigator.platform);
 for (const key of document.querySelectorAll('.find-key')) key.textContent = onMac ? '⌘K' : 'Ctrl K';
-$('find-open').setAttribute('aria-keyshortcuts', onMac ? 'Meta+K' : 'Control+K');
+for (const id of ['find-open', 'find-row', 'find-icon']) {
+  $(id).setAttribute('aria-keyshortcuts', onMac ? 'Meta+K' : 'Control+K');
+}
 
 /** What is offered, in order, each with what opening it does; and which is picked. */
 let found = [];
@@ -2011,17 +2013,26 @@ const themeColors = [...document.querySelectorAll('meta[name="theme-color"]')].m
   content: meta.getAttribute('content'),
 }));
 function dimTitlebar() {
-  const open = [finder, logDialog].find((dialog) => dialog.open);
-  if (!open || !matchMedia('(display-mode: window-controls-overlay)').matches) {
+  // Only a dialog that leaves the dimmed page in sight: the search on a phone fills the window.
+  const open = [finder, logDialog].filter(
+    (dialog) => dialog.open && dialog.getBoundingClientRect().width < innerWidth - 1,
+  );
+  if (!open.length || !matchMedia('(display-mode: window-controls-overlay)').matches) {
     for (const one of themeColors) one.meta.setAttribute('content', one.content);
     return;
   }
-  const rgba = (text) => (text.match(/[\d.]+/g) ?? []).map(Number);
-  const [r, g, b] = rgba(getComputedStyle(document.documentElement).backgroundColor);
-  const [sr, sg, sb, sa = 1] = rgba(getComputedStyle(open, '::backdrop').backgroundColor);
-  const mix = (page, scrim) => Math.round(page * (1 - sa) + scrim * sa);
-  const dimmed = `rgb(${mix(r, sr)}, ${mix(g, sg)}, ${mix(b, sb)})`;
-  for (const one of themeColors) one.meta.setAttribute('content', dimmed);
+  // The page's colour, and each open dialog's backdrop over it in turn, painted on a pixel
+  // and read back: whatever form the styles give the colours in.
+  const pixel = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+  if (!pixel) return;
+  pixel.fillStyle = getComputedStyle(document.documentElement).backgroundColor;
+  pixel.fillRect(0, 0, 1, 1);
+  for (const dialog of open) {
+    pixel.fillStyle = getComputedStyle(dialog, '::backdrop').backgroundColor;
+    pixel.fillRect(0, 0, 1, 1);
+  }
+  const [r, g, b] = pixel.getImageData(0, 0, 1, 1).data;
+  for (const one of themeColors) one.meta.setAttribute('content', `rgb(${r}, ${g}, ${b})`);
 }
 for (const dialog of [finder, logDialog]) {
   new MutationObserver(dimTitlebar).observe(dialog, {
@@ -2032,13 +2043,15 @@ for (const dialog of [finder, logDialog]) {
 
 // Back and forward, in the installed app's row: the views are in the address, so these are
 // the history's. Where the browser says there is nowhere to go, the button is greyed.
-$('go-back').addEventListener('click', () => history.back());
-$('go-forward').addEventListener('click', () => history.forward());
+// Greyed by aria-disabled, not disabled: a button the keyboard is on stays where it is.
+const goable = (id) => $(id).getAttribute('aria-disabled') !== 'true';
+$('go-back').addEventListener('click', () => goable('go-back') && history.back());
+$('go-forward').addEventListener('click', () => goable('go-forward') && history.forward());
 function drawArrows() {
   const nav = /** @type {any} */ (globalThis).navigation;
   if (!nav || !('canGoBack' in nav)) return;
-  /** @type {HTMLButtonElement} */ ($('go-back')).disabled = !nav.canGoBack;
-  /** @type {HTMLButtonElement} */ ($('go-forward')).disabled = !nav.canGoForward;
+  $('go-back').setAttribute('aria-disabled', String(!nav.canGoBack));
+  $('go-forward').setAttribute('aria-disabled', String(!nav.canGoForward));
 }
 /** @type {any} */ (globalThis).navigation?.addEventListener('currententrychange', drawArrows);
 drawArrows();

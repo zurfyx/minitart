@@ -1706,7 +1706,8 @@ h2 .legend {
     --titlebar-right: calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw));
   }
 
-  /* Over the rail's top, where the window's buttons are: nothing there to click. */
+  /* Over the rail's top, where the window's buttons are: nothing there to click, and what
+     scrolls in the rail goes under it unseen. */
   .titlebar {
     position: fixed;
     z-index: 30;
@@ -1715,13 +1716,15 @@ h2 .legend {
     display: block;
     width: 224px;
     height: var(--titlebar);
+    background: var(--bg);
     -webkit-app-region: drag;
     app-region: drag;
   }
 
-  /* A log open in a short window can reach the row: its Close button must still be one. */
+  /* A dialog stays clear of the row, where Chrome's buttons would take its clicks. */
   #log-dialog,
   .find {
+    max-height: min(86vh, calc(100vh - 2 * var(--titlebar) - 16px));
     -webkit-app-region: no-drag;
     app-region: no-drag;
   }
@@ -1735,20 +1738,23 @@ h2 .legend {
     display: none;
   }
 
+  /* The row, beside the rail, across the rest of the window: what scrolls goes under it. */
   .page {
-    padding-top: 0;
+    padding-top: calc(var(--titlebar) + 20px);
   }
 
   .bar {
-    position: sticky;
+    position: fixed;
     z-index: 5;
     top: 0;
+    right: 0;
+    left: 224px;
     display: grid;
     grid-template-columns: 1fr minmax(0, 440px) 1fr;
     align-items: center;
     gap: 12px;
     height: var(--titlebar);
-    margin: 0 -40px 20px;
+    margin: 0;
     padding: env(titlebar-area-y, 0px) calc(var(--titlebar-right) + 8px) 0 12px;
     border-bottom: 1px solid transparent;
     background: var(--bg);
@@ -1788,7 +1794,12 @@ h2 .legend {
     app-region: no-drag;
   }
 
-  .history-arrows button:not(:disabled):hover {
+  .history-arrows button[aria-disabled='true'] {
+    opacity: 0.4;
+    cursor: default;
+  }
+
+  .history-arrows button:not([aria-disabled='true']):hover {
     background: var(--hover);
     color: var(--ink);
   }
@@ -1828,7 +1839,12 @@ h2 .legend {
 
 /* A narrow window of the installed app: the phone's bar in the window's row, beside its buttons. */
 @media (display-mode: window-controls-overlay) and (max-width: 700px) {
+  .page {
+    padding-top: 0;
+  }
+
   .bar {
+    position: sticky;
     display: flex;
     margin: 0 -16px;
     padding: env(titlebar-area-y, 0px) calc(var(--titlebar-right) + 12px) 0
@@ -1864,6 +1880,15 @@ h2 .legend {
 
   .bar .live {
     display: block;
+  }
+
+  /* The search, full screen, starts under the window's row: its buttons are Chrome's there. */
+  .find {
+    max-height: none;
+  }
+
+  .find-q {
+    padding-top: calc(var(--titlebar) + 8px);
   }
 }
 

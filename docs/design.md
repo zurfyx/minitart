@@ -73,15 +73,18 @@ inverted.
 - **No element shares its id with a view**: an address such as `#settings` would scroll
   to it, and take the focus there.
 - **The search (⌘K, Ctrl K elsewhere) finds a view, a repo or a job**: a field at the top
-  of the rail, an icon in a phone's bar. It opens over the dimmed page (full screen on a
+  of the rail, an icon in a phone's bar, the middle of the installed app's row when Chrome's
+  title bar is hidden. It opens over the dimmed page (full screen on a
   phone): the repos that match, the newest five jobs from the whole history with a line to
   every one in the Jobs view, then the views. One is picked, in the accent's wash, as the
   rail's view is; the keys move it, Enter opens it (a job opens its log). The Jobs view has
   the same search, in its address (`#jobs?q=test`).
 - **The installed app can hide Chrome's title bar** (Window Controls Overlay), and then uses
   that row as a Mac app's toolbar: the rail runs to the top of the window, the window's
-  buttons in it; beside them, back and forward, and the search's field in the middle of the
-  row, which it takes over from the rail, before Chrome's own buttons. The view's title stays
+  buttons in it; beside them, back and forward (greyed where there is nowhere to go), and the
+  search's field in the middle of the row, which it takes over from the rail, before Chrome's
+  own buttons. The row runs the window's width. While a dialog dims the page, Chrome's
+  corners of the row dim with it. The view's title stays
   on the page, and Live beside Drain, which it explains. What scrolls goes under the row,
   which shows a line once it does. The row and the rail's top drag the window; what is in
   them to click does not. A narrow window's row holds the phone's bar instead.
