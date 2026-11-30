@@ -799,10 +799,25 @@ button.quiet:hover {
   color: var(--ink);
 }
 
-/* Settings: a row each, what it is and what it does on the left, its control on the right */
+/* Settings: each says what it is and what it does on the left, its control on the right */
 
 .settings {
   max-width: 760px;
+}
+
+/* A line under each section's heading, and space between its settings: no line each. */
+.settings section {
+  margin-top: 40px;
+}
+
+.settings h2 {
+  margin-bottom: 6px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--rule);
+}
+
+.settings .rows {
+  border-top: 0;
 }
 
 .setting {
@@ -810,8 +825,7 @@ button.quiet:hover {
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: 4px 32px;
-  padding: 14px 0;
-  border-bottom: 1px solid var(--rule);
+  padding: 10px 0;
 }
 
 .setting .name {
