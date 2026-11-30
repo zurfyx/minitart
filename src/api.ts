@@ -210,6 +210,18 @@ export function createApi(deps: ApiDeps): Api {
     const page = Number(query.get('page') ?? '1');
     const repo = query.get('repo') || undefined;
     const result = query.get('result') || undefined;
+    // What the jobs are searched for; spaces at either end mean nothing.
+    const search = query.get('q')?.trim() || undefined;
+    // A shorter page, for the dashboard's search: its newest few, and how many in all, without
+    // the counts of each result the Jobs view's filter shows.
+    const per = Number(query.get('per') ?? JOBS_PER_PAGE);
+    if (!Number.isInteger(per) || per < 1 || per > JOBS_PER_PAGE) {
+      return text(400, `per must be a whole number from 1 to ${JOBS_PER_PAGE}`);
+    }
+    const full = per === JOBS_PER_PAGE;
+    if (search !== undefined && search.length > 100) {
+      return text(400, 'q must be at most 100 characters');
+    }
     if (!Number.isInteger(page) || page < 1 || page > 1_000_000) {
       return text(400, 'page must be a whole number from 1');
     }
@@ -235,25 +247,28 @@ export function createApi(deps: ApiDeps): Api {
     const history = deps.history;
     const found = history
       ? history.page({
-          offset: (page - 1) * JOBS_PER_PAGE,
-          limit: JOBS_PER_PAGE,
+          offset: (page - 1) * per,
+          limit: per,
           ...(repo === undefined ? {} : { repo }),
           ...(result === undefined ? {} : { conclusion: result }),
           ...(since === undefined ? {} : { since }),
+          ...(search === undefined ? {} : { text: search }),
         })
       : { total: 0, jobs: [] };
     return json(200, {
       ...found,
       page,
-      pages: Math.max(1, Math.ceil(found.total / JOBS_PER_PAGE)),
-      per: JOBS_PER_PAGE,
-      repos: history?.repos() ?? [],
+      pages: Math.max(1, Math.ceil(found.total / per)),
+      per,
+      repos: full ? (history?.repos() ?? []) : [],
       // How many ended each way, of the repo and range asked for: the result filter shows them.
-      results:
-        history?.results({
-          ...(repo === undefined ? {} : { repo }),
-          ...(since === undefined ? {} : { since }),
-        }) ?? {},
+      results: !full
+        ? {}
+        : (history?.results({
+            ...(repo === undefined ? {} : { repo }),
+            ...(since === undefined ? {} : { since }),
+            ...(search === undefined ? {} : { text: search }),
+          }) ?? {}),
     });
   }
 

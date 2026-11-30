@@ -149,6 +149,31 @@ for (const [kind, make] of [
     assert.equal(history.samples(0, 10 * MINUTE_MS).length, 2);
   });
 
+  test(`${kind}: jobs are searched by name, workflow, repo or who ran them, whatever the case`, () => {
+    const history = make();
+    const named = (n: number, name: string, workflow: string, actor?: string) =>
+      job(n, n, { job: { ...job(n, n).job, name, workflow, ...(actor ? { actor } : {}) } });
+    history.add(named(1, 'build image', 'Release', 'mona')); // octo/app
+    history.add(named(2, 'e2e (postgres)', 'CI', 'hubot')); // octo/api
+    history.add(named(3, 'test 100%', 'CI')); // octo/app
+    const found = (text: string, extra: { repo?: string } = {}) =>
+      history.page({ offset: 0, limit: 10, text, ...extra }).jobs.map((one) => one.job.name);
+    assert.deepEqual(found('IMAGE'), ['build image'], 'the name, whatever its case');
+    assert.deepEqual(found('release'), ['build image'], 'the workflow');
+    assert.deepEqual(found('api'), ['e2e (postgres)'], 'the repo');
+    assert.deepEqual(found('hubot'), ['e2e (postgres)'], 'who ran it');
+    assert.deepEqual(found('ci', { repo: 'octo/app' }), ['test 100%'], 'with the other filters');
+    // A % or _ typed is that character: never a pattern.
+    assert.deepEqual(found('100%'), ['test 100%']);
+    assert.deepEqual(found('%'), ['test 100%']);
+    assert.deepEqual(found('_'), []);
+    // Beyond ASCII, whatever the case, the file as in memory.
+    history.add(named(4, 'Café build', 'CI'));
+    assert.deepEqual(found('CAFÉ'), ['Café build']);
+    assert.deepEqual(found('café'), ['Café build']);
+    assert.deepEqual(history.results({ text: 'ci' }), { success: 3 });
+  });
+
   test(`${kind}: how many jobs ended each way, of every repo or of one`, () => {
     const history = make();
     history.add(job(1, 30)); // octo/app
@@ -289,6 +314,11 @@ test('a history from before authors were kept gains the column, and keeps its jo
   assert.equal(newer?.job.actor, 'mona');
   assert.equal(older?.job.name, 'old');
   assert.equal(older?.job.actor, undefined, 'not known for a job from before');
+  // And it can be searched, as a job recorded since.
+  assert.deepEqual(
+    history.page({ offset: 0, limit: 10, text: 'OLD' }).jobs.map((one) => one.job.name),
+    ['old'],
+  );
   history.close();
 });
 
