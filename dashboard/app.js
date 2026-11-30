@@ -1241,7 +1241,9 @@ function drawJobs(wanted) {
   repoSelect.value = wanted.repo;
   // Not while it is being typed in: the address follows the field, not the other way.
   const search = /** @type {HTMLInputElement} */ (form.elements.namedItem('q'));
-  if (document.activeElement !== search) search.value = wanted.q;
+  // While it is typed in, it holds what was typed; but an address it did not write (Back, a
+  // link) is what it shows.
+  if (document.activeElement !== search || wanted.q !== searchWrote) search.value = wanted.q;
   const resultSelect = /** @type {HTMLSelectElement} */ (form.elements.namedItem('result'));
   // Each result with how many of the repo's jobs ended that way, whichever result is shown.
   const counts = jobPage.results ?? {};
@@ -1324,16 +1326,25 @@ function filtersHash(form) {
 }
 
 $('job-filters').addEventListener('change', (event) => {
+  // The search writes the address as it is typed; its change, when it loses the focus (as
+  // the view is left), must not write it again.
+  if (event.target.name === 'q' || route().view !== 'jobs') return;
   location.hash = filtersHash(event.currentTarget);
 });
 // The search, as it is typed: a moment after the last key, and in place, so each letter is
-// not a step back.
+// not a step back. Not once the Jobs view has been left meanwhile.
 let typing = null;
+/** What the search last wrote to the address. */
+let searchWrote = '';
 $('job-filters').addEventListener('input', (event) => {
   if (event.target.name !== 'q') return;
   clearTimeout(typing);
   const form = event.currentTarget;
-  typing = setTimeout(() => location.replace(filtersHash(form)), 250);
+  typing = setTimeout(() => {
+    if (route().view !== 'jobs') return;
+    searchWrote = event.target.value.trim();
+    location.replace(filtersHash(form));
+  }, 250);
 });
 $('job-filters').addEventListener('submit', (event) => event.preventDefault());
 
@@ -1742,7 +1753,9 @@ $('find-open').setAttribute('aria-keyshortcuts', onMac ? 'Meta+K' : 'Control+K')
 let found = [];
 let picked = 0;
 /** The jobs the server found for a search, the newest few, and how many in all. */
-let foundJobs = { q: '', jobs: [], total: 0 };
+let foundJobs = { q: '', jobs: [], total: 0, failed: false };
+/** The search the list was last drawn for: while it is the same, the pick stays put. */
+let drawnFor = null;
 let findTimer = null;
 const MOST_JOBS = 5;
 
@@ -1753,15 +1766,17 @@ function openFind() {
     return;
   }
   findInput.value = '';
-  foundJobs = { q: '', jobs: [], total: 0 };
+  foundJobs = { q: '', jobs: [], total: 0, failed: false };
+  drawnFor = null;
   drawFound();
   finder.showModal();
   findInput.focus();
 }
 
-/** Closes the search, then does what was picked, if anything. */
+/** Closes the search, then does what was picked, if anything: over a log, the log goes too. */
 function closeFind(then) {
   if (finder.open) finder.close();
+  if (then && logDialog.open) logDialog.close();
   then?.();
 }
 
@@ -1783,8 +1798,10 @@ function icon(name) {
 function drawFound() {
   const query = findInput.value;
   const q = query.trim();
+  const was = drawnFor === q ? found[picked]?.key : undefined;
+  drawnFor = q;
   found = [];
-  const option = (lead, name, sub, meta, run) => {
+  const option = (key, lead, name, sub, meta, run) => {
     const index = found.length;
     const element = h(
       'div',
@@ -1801,7 +1818,7 @@ function drawFound() {
     // The pointer picks what it is over, as the keys do; only when it moves, so a list drawn
     // under a still pointer does not take the pick from the keys.
     element.addEventListener('pointermove', () => pick(index, false));
-    found.push({ element, run });
+    found.push({ key, element, run });
     return element;
   };
   const group = (title, items) =>
@@ -1821,7 +1838,7 @@ function drawFound() {
     ...(state?.today.repos ?? []).map((one) => one.repo),
   ];
   const repos = findRepos(repoNames, q).map((name) =>
-    option(icon('github'), hit(name, q), '', 'Its jobs', () => {
+    option(`repo ${name}`, icon('github'), hit(name, q), '', 'Its jobs', () => {
       location.hash = jobsHash({ page: 1, repo: name, result: '', jobDays: 0 });
     }),
   );
@@ -1829,9 +1846,18 @@ function drawFound() {
   const jobs =
     q && foundJobs.q === q
       ? foundJobs.jobs.map((job) => {
-          const [tone, glyph] = STATES[job.conclusion] ?? ['muted', '·'];
+          // A conclusion is GitHub's word: only the table's own entries are looked up.
+          const [tone, glyph, word] = Object.hasOwn(STATES, job.conclusion)
+            ? STATES[job.conclusion]
+            : ['muted', '·', job.conclusion];
           return option(
-            h('span', { class: `find-glyph status ${tone}`, 'aria-hidden': 'true' }, glyph),
+            `job ${job.vm} ${job.endedAt}`,
+            h(
+              'span',
+              { class: `find-glyph status ${tone}` },
+              h('span', { 'aria-hidden': 'true' }, glyph),
+              h('span', { class: 'sr-only' }, `${word}: `),
+            ),
             hit(job.job.name, q),
             [' ', ...hit(job.repo, q), ` · ${job.job.workflow}`],
             dateTime(job.endedAt),
@@ -1847,6 +1873,7 @@ function drawFound() {
   if (q && foundJobs.q === q && foundJobs.total > foundJobs.jobs.length) {
     jobs.push(
       option(
+        'every',
         icon('jobs'),
         `Every job matching “${q}”`,
         '',
@@ -1859,19 +1886,35 @@ function drawFound() {
   }
 
   const views = findViews(q).map((one) =>
-    option(icon(one.view), hit(one.name, q), [' ', one.about], '', () => {
+    option(`view ${one.view}`, icon(one.view), hit(one.name, q), [' ', one.about], '', () => {
       location.hash = `#${one.view}`;
     }),
   );
 
-  const groups = [...group('Repos', repos), ...group('Jobs', jobs), ...group('Views', views)];
   const searching = q && foundJobs.q !== q;
+  const failed = q && foundJobs.q === q && foundJobs.failed;
+  const groups = [
+    ...group('Repos', repos),
+    ...(failed ? [empty('Could not search the jobs.')] : group('Jobs', jobs)),
+    ...group('Views', views),
+  ];
   $('find-list').replaceChildren(
     ...(groups.length
       ? groups
       : [empty(searching ? 'Looking through the jobs…' : `Nothing matches “${q}”.`)]),
   );
-  pick(0);
+  // Said once the jobs are in, for a screen reader: how many, or that there are none.
+  if (!searching) {
+    $('find-status').textContent = [
+      found.length ? `${found.length} found` : q && !failed ? `Nothing matches “${q}”` : '',
+      failed ? 'Could not search the jobs' : '',
+    ]
+      .filter(Boolean)
+      .join('. ');
+  }
+  // What was picked stays picked while the search is the same: the jobs come in after.
+  const keep = was === undefined ? -1 : found.findIndex((one) => one.key === was);
+  pick(keep < 0 ? 0 : keep);
 }
 
 /** Picks the `index`th offered: marked, read out, and scrolled to if `scroll`. */
@@ -1894,21 +1937,34 @@ findInput.addEventListener('input', () => {
   const q = findInput.value.trim().slice(0, 100);
   if (!q) return;
   findTimer = setTimeout(async () => {
+    const fail = () => {
+      if (findInput.value.trim() !== q) return;
+      foundJobs = { q, jobs: [], total: 0, failed: true };
+      drawFound();
+    };
     try {
-      const response = await fetch(`/api/jobs?${new URLSearchParams({ page: '1', q })}`);
-      if (!response.ok || findInput.value.trim() !== q) return;
+      const params = new URLSearchParams({ page: '1', per: String(MOST_JOBS), q });
+      const response = await fetch(`/api/jobs?${params}`);
+      if (!response.ok) return fail();
       const body = await response.json();
       if (findInput.value.trim() !== q) return;
-      foundJobs = { q, jobs: body.jobs.slice(0, MOST_JOBS), total: body.total };
+      foundJobs = { q, jobs: body.jobs, total: body.total, failed: false };
       drawFound();
     } catch {
-      // Not reachable: the views and repos are still offered.
+      // Not reachable: the views and repos are still offered, and it says so of the jobs.
+      fail();
     }
   }, 150);
 });
 
 findInput.addEventListener('keydown', (event) => {
-  if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+  // A key that finishes a word in an input method is the method's, not the search's.
+  if (event.isComposing || event.keyCode === 229) return;
+  if (event.key === 'Escape') {
+    // Closes at once: the field's own Escape would only empty it.
+    event.preventDefault();
+    closeFind();
+  } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
     event.preventDefault();
     pick(picked + (event.key === 'ArrowDown' ? 1 : -1));
   } else if (event.key === 'Enter') {
@@ -1918,15 +1974,32 @@ findInput.addEventListener('keydown', (event) => {
   }
 });
 
-// A click on the page around it closes it; the dialog is drawn edge to edge of its content.
+// A click on the page around it closes it: one that starts and ends there, so that
+// selecting the search's text and letting go outside closes nothing. As the log does.
+let findPressedOutside = false;
+const outsideFind = (event) => {
+  const box = finder.getBoundingClientRect();
+  return (
+    event.clientX < box.left ||
+    event.clientX > box.right ||
+    event.clientY < box.top ||
+    event.clientY > box.bottom
+  );
+};
+finder.addEventListener('pointerdown', (event) => {
+  findPressedOutside = outsideFind(event);
+});
 finder.addEventListener('click', (event) => {
-  if (event.target === finder) closeFind();
+  if (findPressedOutside && outsideFind(event)) closeFind();
+  findPressedOutside = false;
 });
 $('find-cancel').addEventListener('click', () => closeFind());
 $('find-open').addEventListener('click', openFind);
 $('find-icon').addEventListener('click', openFind);
 document.addEventListener('keydown', (event) => {
-  if (event.key.toLowerCase() !== 'k' || !(onMac ? event.metaKey : event.ctrlKey)) return;
+  // K where it is on the keyboard, whatever the layout types there; ⌘K and not ⌘⇧K.
+  const k = event.code === 'KeyK' || event.key.toLowerCase() === 'k';
+  if (!k || event.shiftKey || event.altKey || !(onMac ? event.metaKey : event.ctrlKey)) return;
   event.preventDefault();
   if (finder.open) closeFind();
   else openFind();

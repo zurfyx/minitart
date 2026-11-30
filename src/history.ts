@@ -37,7 +37,11 @@ export interface JobQuery {
   text?: string;
 }
 
-/** What a job is searched by: its name, workflow, repo, and who ran it. */
+/**
+ * What a job is searched by: its name, workflow, repo, and who ran it, in lower case. Folded
+ * here, not by SQLite, whose lower() knows only ASCII: so Café is found as café, in the file
+ * as in memory. The file keeps it in a column of its own.
+ */
 function searched(entry: DoneView): string {
   return `${entry.job.name} ${entry.job.workflow} ${entry.repo} ${entry.job.actor ?? ''}`.toLowerCase();
 }
@@ -302,6 +306,7 @@ export class MemoryHistory implements History {
 }
 
 interface Row {
+  id: number;
   vm: string;
   repo: string;
   pool: string;
@@ -353,11 +358,9 @@ function filtered(filter: { repo?: string; since?: number; text?: string }): {
     values.push(filter.since);
   }
   if (filter.text !== undefined) {
-    // instr, not LIKE: a % or _ typed is a character, never a pattern. As in searched().
-    where.push(
-      "instr(lower(job_name || ' ' || workflow || ' ' || repo || ' ' || coalesce(actor, '')), lower(?)) > 0",
-    );
-    values.push(filter.text);
+    // instr, not LIKE: a % or _ typed is a character, never a pattern. Folded as searched().
+    where.push('instr(search, ?) > 0');
+    values.push(filter.text.toLowerCase());
   }
   return { where, values };
 }
@@ -382,6 +385,7 @@ const SCHEMA = `
     job_at INTEGER,
     queued_at INTEGER,
     ended_at INTEGER NOT NULL,
+    search TEXT,
     UNIQUE (vm, ended_at)
   ) STRICT;
   CREATE INDEX IF NOT EXISTS jobs_by_end ON jobs (ended_at);
@@ -445,10 +449,23 @@ export class SqliteHistory implements History {
     if (!columns.some((column) => column.name === 'actor')) {
       this.#db.exec('ALTER TABLE jobs ADD COLUMN actor TEXT');
     }
+    // What a job is searched by came in minitart 0.1.35: a history from before gains it.
+    if (!columns.some((column) => column.name === 'search')) {
+      this.#db.exec('ALTER TABLE jobs ADD COLUMN search TEXT');
+    }
+    const unsearched = this.#db
+      .prepare('SELECT * FROM jobs WHERE search IS NULL')
+      .all() as unknown as Row[];
+    if (unsearched.length) {
+      const set = this.#db.prepare('UPDATE jobs SET search = ? WHERE id = ?');
+      this.#db.exec('BEGIN');
+      for (const row of unsearched) set.run(searched(fromRow(row)), row.id);
+      this.#db.exec('COMMIT');
+    }
     this.#insert = this.#db.prepare(
       `INSERT OR IGNORE INTO jobs
-        (vm, repo, pool, job_id, job_name, workflow, url, actor, conclusion, started_at, job_at, queued_at, ended_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        (vm, repo, pool, job_id, job_name, workflow, url, actor, conclusion, started_at, job_at, queued_at, ended_at, search)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     );
     this.#since = this.#db.prepare(
       'SELECT * FROM jobs WHERE ended_at >= ? ORDER BY ended_at DESC, id DESC',
@@ -543,6 +560,7 @@ export class SqliteHistory implements History {
       entry.jobAt ?? null,
       entry.queuedAt ?? null,
       entry.endedAt,
+      searched(entry),
     );
   }
 

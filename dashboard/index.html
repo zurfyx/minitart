@@ -656,11 +656,13 @@
             placeholder="Find a job, repo or view"
             autocomplete="off"
             spellcheck="false"
+            maxlength="100"
           />
           <kbd class="find-esc" aria-hidden="true">esc</kbd>
           <button type="button" class="quiet find-cancel" id="find-cancel">Cancel</button>
         </div>
         <div id="find-list" class="find-list" role="listbox" aria-label="Found"></div>
+        <p id="find-status" class="sr-only" role="status"></p>
         <p class="find-foot" aria-hidden="true">
           <span>↑↓ to move</span><span>↵ to open</span><span>esc to close</span>
         </p>

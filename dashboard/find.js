@@ -49,7 +49,9 @@ export function findRepos(names, query, most = 5) {
 /** `text` in parts, the part that matches the query marked: `[{ text, hit }]`. */
 export function marked(text, query) {
   const q = normal(query);
-  const at = q ? text.toLowerCase().indexOf(q) : -1;
+  // Where lower case changes a text's length (İ), a place in one is not a place in the other.
+  const lower = text.toLowerCase();
+  const at = q && lower.length === text.length ? lower.indexOf(q) : -1;
   if (at < 0) return [{ text, hit: false }];
   return [
     { text: text.slice(0, at), hit: false },

@@ -167,7 +167,11 @@ for (const [kind, make] of [
     assert.deepEqual(found('100%'), ['test 100%']);
     assert.deepEqual(found('%'), ['test 100%']);
     assert.deepEqual(found('_'), []);
-    assert.deepEqual(history.results({ text: 'ci' }), { success: 2 });
+    // Beyond ASCII, whatever the case, the file as in memory.
+    history.add(named(4, 'Café build', 'CI'));
+    assert.deepEqual(found('CAFÉ'), ['Café build']);
+    assert.deepEqual(found('café'), ['Café build']);
+    assert.deepEqual(history.results({ text: 'ci' }), { success: 3 });
   });
 
   test(`${kind}: how many jobs ended each way, of every repo or of one`, () => {
@@ -310,6 +314,11 @@ test('a history from before authors were kept gains the column, and keeps its jo
   assert.equal(newer?.job.actor, 'mona');
   assert.equal(older?.job.name, 'old');
   assert.equal(older?.job.actor, undefined, 'not known for a job from before');
+  // And it can be searched, as a job recorded since.
+  assert.deepEqual(
+    history.page({ offset: 0, limit: 10, text: 'OLD' }).jobs.map((one) => one.job.name),
+    ['old'],
+  );
   history.close();
 });
 

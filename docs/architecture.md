@@ -160,7 +160,8 @@ Everything else is rebuilt from GitHub and Tart on start.
 - `GET /api/vms/{name}/log`: what a VM printed, from memory while it runs and from
   `~/.minitart/logs` after it ends (the newest 50 VMs). `GET /api/jobs/{id}/log`: a finished
   job's log, fetched from GitHub, for jobs minitart ran.
-- `GET /api/jobs?page=&repo=&result=&days=&q=`: the history, 50 jobs a page, newest first,
+- `GET /api/jobs?page=&repo=&result=&days=&q=&per=`: the history, 50 jobs a page (or `per`,
+  fewer, without the counts: the search's few), newest first,
   of one repo, one result, the last few days and a search of their names, workflows, repos
   and who ran them if asked, with how many ended each way
   ([D24](decisions/D24-a-year-of-history-in-sqlite.md)).

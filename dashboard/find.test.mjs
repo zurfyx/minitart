@@ -35,4 +35,6 @@ test('the part of a name that matches is marked, whatever its case', () => {
   ]);
   assert.deepEqual(marked('test', 'x'), [{ text: 'test', hit: false }]);
   assert.deepEqual(marked('test', ''), [{ text: 'test', hit: false }]);
+  // Where lower case changes the length, nothing is marked rather than the wrong letters.
+  assert.deepEqual(marked('İİ deploy', 'deploy'), [{ text: 'İİ deploy', hit: false }]);
 });
