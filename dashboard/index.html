@@ -44,8 +44,13 @@
       <symbol id="i-find" viewBox="0 0 24 24">
         <path d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14ZM20 20l-4-4" />
       </symbol>
+      <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7" /></symbol>
+      <symbol id="i-forward" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7" /></symbol>
       <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16" /></symbol>
     </svg>
+    <!-- Where the window's buttons sit when the installed app hides Chrome's title bar: it
+         drags the window, and holds nothing else (docs/design.md). -->
+    <div class="titlebar" aria-hidden="true"></div>
     <!-- The views: a rail on a wide screen, a menu on a phone (docs/design.md). -->
     <aside class="rail" id="rail" aria-label="minitart">
       <h1 class="brand">
@@ -102,6 +107,20 @@
         <button type="button" class="menu" id="menu" aria-controls="rail" aria-expanded="false">
           <svg class="ico" aria-hidden="true"><use href="#i-menu" /></svg>
           <span class="sr-only">Views</span>
+        </button>
+        <!-- The installed app's row with Chrome's title bar hidden: back, forward, the search. -->
+        <span class="history-arrows">
+          <button type="button" id="go-back" aria-label="Back">
+            <svg class="ico" aria-hidden="true"><use href="#i-back" /></svg>
+          </button>
+          <button type="button" id="go-forward" aria-label="Forward">
+            <svg class="ico" aria-hidden="true"><use href="#i-forward" /></svg>
+          </button>
+        </span>
+        <button type="button" class="find-row" id="find-row" aria-haspopup="dialog">
+          <svg class="ico" aria-hidden="true"><use href="#i-find" /></svg>
+          <span>Find a job, repo or view</span>
+          <kbd class="find-key" aria-hidden="true"></kbd>
         </button>
         <h1 class="view-name" id="view-name">Now</h1>
         <button type="button" class="find-icon" id="find-icon" aria-haspopup="dialog">

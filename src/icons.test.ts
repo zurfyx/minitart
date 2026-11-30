@@ -15,11 +15,14 @@ test('the manifest makes an installable app: a name, a start, and icons of the s
     name: string;
     start_url: string;
     display: string;
+    display_override?: string[];
     icons: { src: string; sizes: string; purpose: string }[];
   };
   assert.equal(manifest.name, 'minitart');
   assert.equal(manifest.start_url, '/');
   assert.equal(manifest.display, 'standalone');
+  // Installed, Chrome's title bar can be hidden; the page leaves the window's buttons room.
+  assert.deepEqual(manifest.display_override, ['window-controls-overlay']);
   // Chrome installs an app with a 192 and a 512 icon; a maskable one fills the shape the
   // system cuts.
   for (const purpose of ['any', 'maskable']) {

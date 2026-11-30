@@ -18,7 +18,7 @@ inverted.
 | `--ink`, `--body`, `--muted`            | Text: names, prose, everything secondary                                        |
 | `--rule`, `--rule-strong`               | Hairlines between rows; control borders; chart grid                             |
 | `--hover`, `--code-bg`                  | Hovered controls; the log and code                                              |
-| `--scrim`                               | The page, dimmed behind a phone's menu                                          |
+| `--scrim`                               | The page, dimmed behind a dialog or a phone's menu                              |
 | `--accent`, `--accent-ink`              | The one accent, raspberry: the primary button, focus, the point of the headline |
 | `--ok`, `--warn`, `--bad`, `--busy`     | A state, and nothing else                                                       |
 | `--viz-vm`, `--viz-other`, `--viz-free` | Charts: minitart's VMs, everything else on the Mac, room to spare               |
@@ -78,6 +78,13 @@ inverted.
   every one in the Jobs view, then the views. One is picked, in the accent's wash, as the
   rail's view is; the keys move it, Enter opens it (a job opens its log). The Jobs view has
   the same search, in its address (`#jobs?q=test`).
+- **The installed app can hide Chrome's title bar** (Window Controls Overlay), and then uses
+  that row as a Mac app's toolbar: the rail runs to the top of the window, the window's
+  buttons in it; beside them, back and forward, and the search's field in the middle of the
+  row, which it takes over from the rail, before Chrome's own buttons. The view's title stays
+  on the page, and Live beside Drain, which it explains. What scrolls goes under the row,
+  which shows a line once it does. The row and the rail's top drag the window; what is in
+  them to click does not. A narrow window's row holds the phone's bar instead.
 - **On a phone the rail is a menu** that slides in from the left, behind a menu button in a
   bar that names the view open and says whether it is live. Drain is only in the menu, out
   of a thumb's way.

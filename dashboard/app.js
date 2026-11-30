@@ -983,6 +983,10 @@ document.addEventListener('keydown', (event) => {
 for (const link of document.querySelectorAll('nav.views a')) {
   link.addEventListener('click', () => closeMenu(true));
 }
+// The installed app's toolbar row has a line once the page scrolls under it.
+addEventListener('scroll', () => document.body.classList.toggle('scrolled', scrollY > 0), {
+  passive: true,
+});
 // A window that grows past a phone's, a phone turned on its side, has the rail: no menu.
 matchMedia('(max-width: 700px)').addEventListener('change', (event) => {
   if (!event.matches) closeMenu();
@@ -1996,6 +2000,48 @@ finder.addEventListener('click', (event) => {
 $('find-cancel').addEventListener('click', () => closeFind());
 $('find-open').addEventListener('click', openFind);
 $('find-icon').addEventListener('click', openFind);
+$('find-row').addEventListener('click', openFind);
+
+// With Chrome's title bar hidden, Chrome paints the corners behind the window's buttons and
+// its own in the app's theme colour. While a dialog dims the page, they are dimmed with it:
+// the page's colour under the dialog's backdrop, worked out from the styles, as no colour is
+// named here (docs/design.md).
+const themeColors = [...document.querySelectorAll('meta[name="theme-color"]')].map((meta) => ({
+  meta,
+  content: meta.getAttribute('content'),
+}));
+function dimTitlebar() {
+  const open = [finder, logDialog].find((dialog) => dialog.open);
+  if (!open || !matchMedia('(display-mode: window-controls-overlay)').matches) {
+    for (const one of themeColors) one.meta.setAttribute('content', one.content);
+    return;
+  }
+  const rgba = (text) => (text.match(/[\d.]+/g) ?? []).map(Number);
+  const [r, g, b] = rgba(getComputedStyle(document.documentElement).backgroundColor);
+  const [sr, sg, sb, sa = 1] = rgba(getComputedStyle(open, '::backdrop').backgroundColor);
+  const mix = (page, scrim) => Math.round(page * (1 - sa) + scrim * sa);
+  const dimmed = `rgb(${mix(r, sr)}, ${mix(g, sg)}, ${mix(b, sb)})`;
+  for (const one of themeColors) one.meta.setAttribute('content', dimmed);
+}
+for (const dialog of [finder, logDialog]) {
+  new MutationObserver(dimTitlebar).observe(dialog, {
+    attributes: true,
+    attributeFilter: ['open'],
+  });
+}
+
+// Back and forward, in the installed app's row: the views are in the address, so these are
+// the history's. Where the browser says there is nowhere to go, the button is greyed.
+$('go-back').addEventListener('click', () => history.back());
+$('go-forward').addEventListener('click', () => history.forward());
+function drawArrows() {
+  const nav = /** @type {any} */ (globalThis).navigation;
+  if (!nav || !('canGoBack' in nav)) return;
+  /** @type {HTMLButtonElement} */ ($('go-back')).disabled = !nav.canGoBack;
+  /** @type {HTMLButtonElement} */ ($('go-forward')).disabled = !nav.canGoForward;
+}
+/** @type {any} */ (globalThis).navigation?.addEventListener('currententrychange', drawArrows);
+drawArrows();
 document.addEventListener('keydown', (event) => {
   // K where it is on the keyboard, whatever the layout types there; ⌘K and not ⌘⇧K.
   const k = event.code === 'KeyK' || event.key.toLowerCase() === 'k';
