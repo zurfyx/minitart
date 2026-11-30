@@ -449,7 +449,7 @@ export class SqliteHistory implements History {
     if (!columns.some((column) => column.name === 'actor')) {
       this.#db.exec('ALTER TABLE jobs ADD COLUMN actor TEXT');
     }
-    // What a job is searched by came in minitart 0.1.35: a history from before gains it.
+    // What a job is searched by came in minitart 0.1.34: a history from before gains it.
     if (!columns.some((column) => column.name === 'search')) {
       this.#db.exec('ALTER TABLE jobs ADD COLUMN search TEXT');
     }

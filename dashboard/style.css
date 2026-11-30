@@ -772,7 +772,7 @@ select {
 }
 
 #log-dialog::backdrop {
-  background: color-mix(in oklab, var(--ink) 35%, transparent);
+  background: var(--scrim);
 }
 
 #log-dialog header {
@@ -1683,6 +1683,212 @@ h2 .legend {
     overflow: hidden;
     clip-path: inset(50%);
     white-space: nowrap;
+  }
+}
+
+/*
+ * The installed app with Chrome's title bar hidden (Window Controls Overlay), as a Mac app's
+ * toolbar: the rail runs to the top of the window, the window's buttons in it, and the row
+ * beside them holds back and forward, and the search's field in its middle. What scrolls goes
+ * under that row, which has a line once it does. The row and the rail's top drag the window;
+ * what is in them to click does not.
+ */
+.titlebar,
+.history-arrows,
+.find-row {
+  display: none;
+}
+
+@media (display-mode: window-controls-overlay) {
+  :root {
+    /* How far down the window's own row reaches, and what Chrome's buttons take on its right. */
+    --titlebar: calc(env(titlebar-area-y, 0px) + env(titlebar-area-height, 33px));
+    --titlebar-right: calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw));
+  }
+
+  /* Over the rail's top, where the window's buttons are: nothing there to click, and what
+     scrolls in the rail goes under it unseen. */
+  .titlebar {
+    position: fixed;
+    z-index: 30;
+    top: 0;
+    left: 0;
+    display: block;
+    width: 224px;
+    height: var(--titlebar);
+    background: var(--bg);
+    -webkit-app-region: drag;
+    app-region: drag;
+  }
+
+  /* A dialog stays clear of the row, where Chrome's buttons would take its clicks. */
+  #log-dialog,
+  .find {
+    max-height: min(86vh, calc(100vh - 2 * var(--titlebar) - 16px));
+    -webkit-app-region: no-drag;
+    app-region: no-drag;
+  }
+
+  .rail {
+    padding-top: calc(var(--titlebar) + 6px);
+  }
+
+  /* The search's field is in the row now. */
+  .rail .find-open {
+    display: none;
+  }
+
+  /* The row, beside the rail, across the rest of the window: what scrolls goes under it. */
+  .page {
+    padding-top: calc(var(--titlebar) + 20px);
+  }
+
+  .bar {
+    position: fixed;
+    z-index: 5;
+    top: 0;
+    right: 0;
+    left: 224px;
+    display: grid;
+    grid-template-columns: 1fr minmax(0, 440px) 1fr;
+    align-items: center;
+    gap: 12px;
+    height: var(--titlebar);
+    margin: 0;
+    padding: env(titlebar-area-y, 0px) calc(var(--titlebar-right) + 8px) 0 12px;
+    border-bottom: 1px solid transparent;
+    background: var(--bg);
+    transition: border-color 0.2s;
+    -webkit-app-region: drag;
+    app-region: drag;
+  }
+
+  .scrolled .bar {
+    border-bottom-color: var(--rule);
+  }
+
+  .bar .menu,
+  .bar .view-name,
+  .bar .find-icon,
+  .bar .live {
+    display: none;
+  }
+
+  .history-arrows {
+    display: flex;
+    gap: 2px;
+  }
+
+  .history-arrows button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 26px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius);
+    background: none;
+    color: var(--muted);
+    -webkit-app-region: no-drag;
+    app-region: no-drag;
+  }
+
+  .history-arrows button[aria-disabled='true'] {
+    opacity: 0.4;
+    cursor: default;
+  }
+
+  .history-arrows button:not([aria-disabled='true']):hover {
+    background: var(--hover);
+    color: var(--ink);
+  }
+
+  .history-arrows .ico {
+    width: 16px;
+    height: 16px;
+  }
+
+  .find-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 26px;
+    padding: 0 10px;
+    border: 1px solid var(--rule);
+    border-radius: 7px;
+    background: var(--hover);
+    color: var(--muted);
+    font-size: 13px;
+    cursor: text;
+    -webkit-app-region: no-drag;
+    app-region: no-drag;
+  }
+
+  .find-row .ico {
+    width: 15px;
+    height: 15px;
+  }
+
+  .find-row kbd {
+    margin-left: auto;
+    color: var(--muted);
+    font: 11px/1 var(--font);
+  }
+}
+
+/* A narrow window of the installed app: the phone's bar in the window's row, beside its buttons. */
+@media (display-mode: window-controls-overlay) and (max-width: 700px) {
+  .page {
+    padding-top: 0;
+  }
+
+  .bar {
+    position: sticky;
+    display: flex;
+    margin: 0 -16px;
+    padding: env(titlebar-area-y, 0px) calc(var(--titlebar-right) + 12px) 0
+      calc(env(titlebar-area-x, 0px) + 4px);
+    border-bottom-color: var(--rule);
+  }
+
+  .titlebar,
+  .history-arrows,
+  .find-row {
+    display: none;
+  }
+
+  .bar .menu {
+    display: flex;
+    width: 32px;
+    height: 32px;
+    -webkit-app-region: no-drag;
+    app-region: no-drag;
+  }
+
+  .bar .view-name {
+    display: block;
+  }
+
+  .bar .find-icon {
+    display: flex;
+    width: 32px;
+    height: 32px;
+    -webkit-app-region: no-drag;
+    app-region: no-drag;
+  }
+
+  .bar .live {
+    display: block;
+  }
+
+  /* The search, full screen, starts under the window's row: its buttons are Chrome's there. */
+  .find {
+    max-height: none;
+  }
+
+  .find-q {
+    padding-top: calc(var(--titlebar) + 8px);
   }
 }
 
