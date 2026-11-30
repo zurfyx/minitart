@@ -245,7 +245,7 @@ function render() {
       ),
     ),
   ];
-  $('jobs').replaceChildren(...(jobs.length ? jobs : [empty('No job has run yet.')]));
+  $('now-jobs').replaceChildren(...(jobs.length ? jobs : [empty('No job has run yet.')]));
   drawReposToday();
   // The Usage view's numbers can come before the state it also needs: drawn once both are in.
   if (costData && !costDrawn && route().view === 'usage') drawCost();
@@ -296,7 +296,8 @@ function render() {
     );
   }
 
-  $('health').replaceChildren(
+  $('checks').replaceChildren(
+    ...(health.length ? [] : [empty('No checks have run yet.')]),
     ...health.map((check) =>
       row(
         status(check.ok ? 'ok' : check.optional ? 'note' : 'fix', check.title),
@@ -310,25 +311,10 @@ function render() {
     ),
   );
 
-  const form = /** @type {HTMLFormElement} */ ($('settings'));
-  // Never overwrite a field while it is being typed in.
-  if (!form.contains(document.activeElement) && !form.dataset.dirty) {
-    form.elements.linux.value = settings.linux.max;
-    form.elements.macos.value = settings.macos.max;
-    form.elements.cpu.value = settings.vm.cpu;
-    form.elements.cpu.max = state.machine.cpus;
-    form.elements.memory.value = Math.round(settings.vm.memoryMb / 1024);
-    form.elements.poll.value = settings.pollSeconds;
-    form.elements.idle.value = settings.idleSeconds;
-    form.elements.public.checked = settings.allowPublicRepos;
-    const keep = form.elements.keepCharts;
-    const days = settings.keepChartsDays === null ? '' : String(settings.keepChartsDays);
-    // A number of days set in the file by hand is shown as it is.
-    if (![...keep.options].some((option) => option.value === days)) {
-      keep.append(h('option', { value: days }, `${days} days`));
-    }
-    keep.value = days;
-  }
+  $('settings-cores').textContent = `this Mac’s ${state.machine.cpus}`;
+  // Never overwrite a field while it is being typed in, nor a change not yet saved.
+  const form = $('settings-form');
+  if (!form.contains(document.activeElement) && !form.dataset.dirty) fillSettings(settings);
 
   $('activity').replaceChildren(
     ...(state.log.length
@@ -753,6 +739,7 @@ async function saveSettings(patch) {
   if (!response.ok) throw new Error(await response.text());
   state = await response.json();
   render();
+  return state;
 }
 
 async function setDraining(draining) {
@@ -774,42 +761,85 @@ function toggleServed(repo) {
   saveSettings({ repos: [...served].sort() }).catch((error) => alert(error.message));
 }
 
-const settingsForm = /** @type {HTMLFormElement} */ ($('settings'));
+const settingsForm = /** @type {HTMLFormElement} */ ($('settings-form'));
+const saveButton = settingsForm.querySelector('button[type="submit"]');
+/** The settings the form was last filled with: what a change is a change from. */
+let filled = null;
+
+/**
+ * What the form changes, and only that, from what it was filled with: a save never undoes a
+ * change made in another window since, and a value typed back is no change.
+ */
+function settingsChange() {
+  if (!filled) return {};
+  const value = (name) => Number(settingsForm.elements[name].value);
+  const patch = {};
+  if (value('linux') !== filled.linux.max) patch.linux = { max: value('linux') };
+  if (value('macos') !== filled.macos.max) patch.macos = { max: value('macos') };
+  const vm = {};
+  if (value('cpu') !== filled.vm.cpu) vm.cpu = value('cpu');
+  if (value('memory') * 1024 !== filled.vm.memoryMb) vm.memoryMb = value('memory') * 1024;
+  if (Object.keys(vm).length > 0) patch.vm = vm;
+  if (value('poll') !== filled.pollSeconds) patch.pollSeconds = value('poll');
+  if (value('idle') !== filled.idleSeconds) patch.idleSeconds = value('idle');
+  const allowPublic = settingsForm.elements.public.checked;
+  if (allowPublic !== filled.allowPublicRepos) patch.allowPublicRepos = allowPublic;
+  const keep = settingsForm.elements.keepCharts.value;
+  const keepDays = keep === '' ? null : Number(keep);
+  if (keepDays !== filled.keepChartsDays) patch.keepChartsDays = keepDays;
+  return patch;
+}
+
+/** Fills the Settings form with `settings`, which is then what a change is a change from. */
+function fillSettings(settings) {
+  const form = settingsForm;
+  filled = settings;
+  form.elements.linux.value = settings.linux.max;
+  form.elements.macos.value = settings.macos.max;
+  form.elements.cpu.value = settings.vm.cpu;
+  form.elements.cpu.max = state.machine.cpus;
+  form.elements.memory.value = Math.round(settings.vm.memoryMb / 1024);
+  form.elements.poll.value = settings.pollSeconds;
+  form.elements.idle.value = settings.idleSeconds;
+  form.elements.public.checked = settings.allowPublicRepos;
+  const keep = form.elements.keepCharts;
+  const days = settings.keepChartsDays === null ? '' : String(settings.keepChartsDays);
+  // A number of days set in the file by hand is shown as it is.
+  if (![...keep.options].some((option) => option.value === days)) {
+    keep.append(h('option', { value: days }, `${days} days`));
+  }
+  keep.value = days;
+}
+
+/** Save is offered while the form holds a change; the form is refilled once it holds none. */
+function editing() {
+  const changed = Object.keys(settingsChange()).length > 0;
+  if (changed) settingsForm.dataset.dirty = 'yes';
+  else delete settingsForm.dataset.dirty;
+  saveButton.disabled = !changed;
+}
+
 settingsForm.addEventListener('input', () => {
-  settingsForm.dataset.dirty = 'yes';
+  editing();
   $('settings-note').textContent = '';
 });
 settingsForm.addEventListener('submit', (event) => {
   event.preventDefault();
-  const value = (name) => Number(settingsForm.elements[name].value);
-  const now = state.settings;
-  // Only what this form changed is sent, so a save here never undoes a change made in
-  // another window since the form was filled in.
-  const patch = {};
-  if (value('linux') !== now.linux.max) patch.linux = { max: value('linux') };
-  if (value('macos') !== now.macos.max) patch.macos = { max: value('macos') };
-  const vm = {};
-  if (value('cpu') !== now.vm.cpu) vm.cpu = value('cpu');
-  if (value('memory') * 1024 !== now.vm.memoryMb) vm.memoryMb = value('memory') * 1024;
-  if (Object.keys(vm).length > 0) patch.vm = vm;
-  if (value('poll') !== now.pollSeconds) patch.pollSeconds = value('poll');
-  if (value('idle') !== now.idleSeconds) patch.idleSeconds = value('idle');
-  const allowPublic = settingsForm.elements.public.checked;
-  if (allowPublic !== now.allowPublicRepos) patch.allowPublicRepos = allowPublic;
-  const keep = settingsForm.elements.keepCharts.value;
-  const keepDays = keep === '' ? null : Number(keep);
-  if (keepDays !== now.keepChartsDays) patch.keepChartsDays = keepDays;
-  if (Object.keys(patch).length === 0) {
-    delete settingsForm.dataset.dirty;
-    $('settings-note').textContent = 'Nothing to save.';
-    return;
-  }
+  const patch = settingsChange();
+  if (Object.keys(patch).length === 0) return editing();
+  // One save at a time; a second click waits for the first.
+  saveButton.disabled = true;
+  $('settings-note').textContent = 'Saving…';
   saveSettings(patch).then(
-    () => {
-      delete settingsForm.dataset.dirty;
+    (saved) => {
+      // What was saved is what the form now shows, so it is no change any more.
+      // The form shows what is saved now, others' changes since included.
+      fillSettings(saved.settings);
+      editing();
       $('settings-note').textContent = 'Saved. New VMs use it.';
     },
     (error) => {
+      saveButton.disabled = false;
       $('settings-note').textContent = error.message;
     },
   );
@@ -1168,7 +1198,7 @@ async function loadJobs() {
     const body = response.ok ? await response.json() : await response.text();
     if (jobsAsked !== asked) return;
     if (!response.ok) {
-      $('history').replaceChildren(empty(`Could not read the jobs: ${body}`));
+      $('job-rows').replaceChildren(empty(`Could not read the jobs: ${body}`));
       return;
     }
     // A page past the end (an old link, or jobs gone a year on) becomes the last one.
@@ -1179,7 +1209,7 @@ async function loadJobs() {
     jobPage = body;
     drawJobs(wanted);
   } catch {
-    if (jobsAsked === asked) $('history').replaceChildren(empty('Could not reach minitart.'));
+    if (jobsAsked === asked) $('job-rows').replaceChildren(empty('Could not reach minitart.'));
   }
 }
 
@@ -1223,7 +1253,7 @@ function drawJobs(wanted) {
   $('jobs-count').textContent =
     jobPage.total === 0 ? '' : `${first}–${last} of ${jobPage.total.toLocaleString()}`;
 
-  $('history').replaceChildren(
+  $('job-rows').replaceChildren(
     ...(jobPage.jobs.length
       ? jobPage.jobs.map((job) => {
           const waited =

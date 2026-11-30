@@ -27,6 +27,7 @@ body {
 .page {
   width: 100%;
   max-width: 1200px;
+  margin: 0 auto;
   padding: 28px 40px 96px;
 }
 
@@ -772,7 +773,7 @@ button {
   cursor: pointer;
 }
 
-button:hover {
+button:not(:disabled):hover {
   background: var(--hover);
 }
 
@@ -783,7 +784,7 @@ button.primary {
   font-weight: 600;
 }
 
-button.primary:hover {
+button.primary:not(:disabled):hover {
   filter: brightness(1.08);
 }
 
@@ -798,40 +799,65 @@ button.quiet:hover {
   color: var(--ink);
 }
 
-#settings {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: end;
-  gap: 16px;
-  margin-top: 16px;
+/* Settings: each says what it is and what it does on the left, its control on the right */
+
+.settings {
+  max-width: 760px;
 }
 
-#settings[hidden] {
-  display: none;
+/* A line under each section's heading, and space between its settings: no line each. */
+.settings section {
+  margin-top: 40px;
 }
 
-#settings label {
+.settings h2 {
+  margin-bottom: 6px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--rule);
+}
+
+.settings .rows {
+  border-top: 0;
+}
+
+.setting {
   display: grid;
-  gap: 4px;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 32px;
+  padding: 10px 0;
+}
+
+.setting .name {
+  display: block;
+  color: var(--ink);
+}
+
+.setting .help {
+  display: block;
+  max-width: 60ch;
   color: var(--muted);
   font-size: 13px;
 }
 
-#settings label.check {
-  display: flex;
-  flex-basis: 100%;
-  align-items: baseline;
+.setting .control {
+  /* The control, then its unit if it has one: the controls' edges line up, unit or not. */
+  display: grid;
+  grid-template-columns: auto 56px;
+  justify-content: end;
+  justify-items: end;
+  align-items: center;
   gap: 8px;
-  max-width: 70ch;
 }
 
-#settings label.check input {
-  width: auto;
-  accent-color: var(--accent);
+.setting .unit {
+  justify-self: start;
+  color: var(--muted);
+  font-size: 13px;
 }
 
-#settings input {
-  width: 9.5em;
+.setting input[type='number'] {
+  width: 6em;
   padding: 5px 8px;
   border: 1px solid var(--rule-strong);
   border-radius: var(--radius);
@@ -839,6 +865,31 @@ button.quiet:hover {
   color: var(--ink);
   font: inherit;
   font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.setting input[type='checkbox'] {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.setting select {
+  min-width: 0;
+}
+
+.settings-save {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin: 24px 0 0;
+}
+
+button:disabled {
+  opacity: 0.45;
+  cursor: default;
+  filter: none;
 }
 
 /* Now: one sentence that says what needs the owner, and four figures (docs/design.md) */
@@ -1241,6 +1292,15 @@ h2 .legend {
 }
 
 @container page (max-width: 660px) {
+  /* A setting's control goes under what it is, where a thumb finds it. */
+  .setting {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .setting .control {
+    justify-content: start;
+  }
+
   .compare .row {
     grid-template-columns: 1fr;
     gap: 6px;
