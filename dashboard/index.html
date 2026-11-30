@@ -41,6 +41,9 @@
           d="M4 7h9M17 7h3M4 17h3M11 17h9M15 9.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5ZM9 19.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Z"
         />
       </symbol>
+      <symbol id="i-find" viewBox="0 0 24 24">
+        <path d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14ZM20 20l-4-4" />
+      </symbol>
       <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16" /></symbol>
     </svg>
     <!-- The views: a rail on a wide screen, a menu on a phone (docs/design.md). -->
@@ -49,6 +52,11 @@
         <img src="/favicon.svg" alt="" width="22" height="22" />
         <span>minitart <small id="machine-name"></small></span>
       </h1>
+      <button type="button" class="find-open" id="find-open" aria-haspopup="dialog">
+        <svg class="ico" aria-hidden="true"><use href="#i-find" /></svg>
+        <span>Find…</span>
+        <kbd class="find-key" aria-hidden="true"></kbd>
+      </button>
       <nav class="views" aria-label="Views">
         <span class="glide" aria-hidden="true"></span>
         <a href="#now" data-view="now"
@@ -96,6 +104,10 @@
           <span class="sr-only">Views</span>
         </button>
         <h1 class="view-name" id="view-name">Now</h1>
+        <button type="button" class="find-icon" id="find-icon" aria-haspopup="dialog">
+          <svg class="ico" aria-hidden="true"><use href="#i-find" /></svg>
+          <span class="sr-only">Find</span>
+        </button>
         <p class="status live" aria-hidden="true"></p>
       </header>
 
@@ -179,6 +191,17 @@
           <p id="history-summary" class="muted"></p>
         </section>
         <form id="job-filters" class="filters" aria-label="Filter the jobs">
+          <label class="filter-q">
+            <span>Search</span>
+            <input
+              type="search"
+              name="q"
+              maxlength="100"
+              placeholder="Name, workflow, repo or who ran it"
+              autocomplete="off"
+              spellcheck="false"
+            />
+          </label>
           <label>
             <span>Repo</span>
             <select name="repo">
@@ -617,6 +640,31 @@
           </p>
         </form>
       </main>
+
+      <!-- The search (⌘K): the views, the repos, and every job kept (docs/design.md). -->
+      <dialog id="find" class="find" aria-label="Find">
+        <div class="find-q">
+          <svg class="ico" aria-hidden="true"><use href="#i-find" /></svg>
+          <input
+            id="find-input"
+            type="search"
+            role="combobox"
+            aria-expanded="true"
+            aria-controls="find-list"
+            aria-autocomplete="list"
+            aria-label="Find a job, repo or view"
+            placeholder="Find a job, repo or view"
+            autocomplete="off"
+            spellcheck="false"
+          />
+          <kbd class="find-esc" aria-hidden="true">esc</kbd>
+          <button type="button" class="quiet find-cancel" id="find-cancel">Cancel</button>
+        </div>
+        <div id="find-list" class="find-list" role="listbox" aria-label="Found"></div>
+        <p class="find-foot" aria-hidden="true">
+          <span>↑↓ to move</span><span>↵ to open</span><span>esc to close</span>
+        </p>
+      </dialog>
 
       <dialog id="log-dialog" aria-labelledby="log-title">
         <header>

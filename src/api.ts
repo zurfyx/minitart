@@ -210,6 +210,11 @@ export function createApi(deps: ApiDeps): Api {
     const page = Number(query.get('page') ?? '1');
     const repo = query.get('repo') || undefined;
     const result = query.get('result') || undefined;
+    // What the jobs are searched for; spaces at either end mean nothing.
+    const search = query.get('q')?.trim() || undefined;
+    if (search !== undefined && search.length > 100) {
+      return text(400, 'q must be at most 100 characters');
+    }
     if (!Number.isInteger(page) || page < 1 || page > 1_000_000) {
       return text(400, 'page must be a whole number from 1');
     }
@@ -240,6 +245,7 @@ export function createApi(deps: ApiDeps): Api {
           ...(repo === undefined ? {} : { repo }),
           ...(result === undefined ? {} : { conclusion: result }),
           ...(since === undefined ? {} : { since }),
+          ...(search === undefined ? {} : { text: search }),
         })
       : { total: 0, jobs: [] };
     return json(200, {
@@ -253,6 +259,7 @@ export function createApi(deps: ApiDeps): Api {
         history?.results({
           ...(repo === undefined ? {} : { repo }),
           ...(since === undefined ? {} : { since }),
+          ...(search === undefined ? {} : { text: search }),
         }) ?? {},
     });
   }

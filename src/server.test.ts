@@ -155,6 +155,7 @@ test('the page and its state are served, with a policy that allows no outside sc
     'days=367',
     'days=7.5',
     'days=x',
+    `q=${'x'.repeat(101)}`,
   ]) {
     assert.equal((await fetch(`${origin}/api/jobs?${bad}`)).status, 400, bad);
   }
@@ -164,6 +165,10 @@ test('the page and its state are served, with a policy that allows no outside sc
     results: Record<string, number>;
   };
   assert.deepEqual([today.total, today.results], [0, {}]);
+  // A search, spaces at its ends meaning nothing, and a % taken as itself.
+  for (const q of ['%20test%20', '%25', '%20%20']) {
+    assert.equal((await fetch(`${origin}/api/jobs?q=${q}`)).status, 200, q);
+  }
   // The History view's ranges, checked before they reach the history.
   for (const bad of ['days=2', 'days=x', 'days=7&end=-1', 'days=7&end=1.5']) {
     assert.equal((await fetch(`${origin}/api/history?${bad}`)).status, 400, bad);

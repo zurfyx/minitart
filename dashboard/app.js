@@ -15,6 +15,7 @@ import {
   usd,
 } from './cost.js';
 import { GB, headline, lanes, stats } from './view.js';
+import { findRepos, findViews, marked } from './find.js';
 
 const $ = (id) => /** @type {HTMLElement} */ (document.getElementById(id));
 
@@ -888,6 +889,8 @@ function route() {
     view,
     page,
     repo: params.get('repo') ?? '',
+    // The Jobs view's search: a job's name, workflow, repo or who ran it.
+    q: (params.get('q') ?? '').slice(0, 100),
     result: params.get('result') ?? '',
     days: RANGES.includes(days) ? days : 30,
     // The Jobs view's range: a few days back, or every job kept.
@@ -898,8 +901,9 @@ function route() {
   };
 }
 
-function jobsHash({ page, repo, result, jobDays }) {
+function jobsHash({ page, repo, result, jobDays, q = '' }) {
   const params = new URLSearchParams();
+  if (q.trim()) params.set('q', q.trim());
   if (repo) params.set('repo', repo);
   if (result) params.set('result', result);
   if (jobDays) params.set('days', String(jobDays));
@@ -1190,6 +1194,7 @@ async function loadJobs() {
   if (wanted.repo) params.set('repo', wanted.repo);
   if (wanted.result) params.set('result', wanted.result);
   if (wanted.jobDays) params.set('days', String(wanted.jobDays));
+  if (wanted.q.trim()) params.set('q', wanted.q.trim());
   const asked = params.toString();
   jobsAsked = asked;
   try {
@@ -1234,6 +1239,9 @@ function drawJobs(wanted) {
     repoSelect.append(h('option', { value: wanted.repo }, wanted.repo));
   }
   repoSelect.value = wanted.repo;
+  // Not while it is being typed in: the address follows the field, not the other way.
+  const search = /** @type {HTMLInputElement} */ (form.elements.namedItem('q'));
+  if (document.activeElement !== search) search.value = wanted.q;
   const resultSelect = /** @type {HTMLSelectElement} */ (form.elements.namedItem('result'));
   // Each result with how many of the repo's jobs ended that way, whichever result is shown.
   const counts = jobPage.results ?? {};
@@ -1277,7 +1285,7 @@ function drawJobs(wanted) {
         })
       : [
           empty(
-            wanted.repo || wanted.result || wanted.jobDays
+            wanted.repo || wanted.result || wanted.jobDays || wanted.q
               ? 'No job matches.'
               : 'No job has run yet.',
           ),
@@ -1303,15 +1311,31 @@ function drawJobs(wanted) {
   );
 }
 
-$('job-filters').addEventListener('change', (event) => {
-  const form = /** @type {HTMLFormElement} */ (event.currentTarget);
-  location.hash = jobsHash({
+/** The Jobs view's address for what its filters hold now. */
+function filtersHash(form) {
+  const value = (name) => /** @type {HTMLInputElement} */ (form.elements.namedItem(name)).value;
+  return jobsHash({
     page: 1,
-    repo: /** @type {HTMLSelectElement} */ (form.elements.namedItem('repo')).value,
-    result: /** @type {HTMLSelectElement} */ (form.elements.namedItem('result')).value,
-    jobDays: Number(/** @type {HTMLSelectElement} */ (form.elements.namedItem('days')).value) || 0,
+    repo: value('repo'),
+    result: value('result'),
+    jobDays: Number(value('days')) || 0,
+    q: value('q'),
   });
+}
+
+$('job-filters').addEventListener('change', (event) => {
+  location.hash = filtersHash(event.currentTarget);
 });
+// The search, as it is typed: a moment after the last key, and in place, so each letter is
+// not a step back.
+let typing = null;
+$('job-filters').addEventListener('input', (event) => {
+  if (event.target.name !== 'q') return;
+  clearTimeout(typing);
+  const form = event.currentTarget;
+  typing = setTimeout(() => location.replace(filtersHash(form)), 250);
+});
+$('job-filters').addEventListener('submit', (event) => event.preventDefault());
 
 /** The history's and the logs' size, from /api/storage. */
 let storage = null;
@@ -1703,6 +1727,210 @@ function tick() {
   }
 }
 setInterval(tick, 1000);
+
+// The search (⌘K, docs/design.md): the views and repos found here (find.js), and the jobs
+// asked of the server, from the whole history. One at a time is picked: the keys move it,
+// Enter opens it, and so does a click.
+
+const finder = /** @type {HTMLDialogElement} */ ($('find'));
+const findInput = /** @type {HTMLInputElement} */ ($('find-input'));
+const onMac = /Mac|iPhone|iPad/.test(navigator.platform);
+for (const key of document.querySelectorAll('.find-key')) key.textContent = onMac ? '⌘K' : 'Ctrl K';
+$('find-open').setAttribute('aria-keyshortcuts', onMac ? 'Meta+K' : 'Control+K');
+
+/** What is offered, in order, each with what opening it does; and which is picked. */
+let found = [];
+let picked = 0;
+/** The jobs the server found for a search, the newest few, and how many in all. */
+let foundJobs = { q: '', jobs: [], total: 0 };
+let findTimer = null;
+const MOST_JOBS = 5;
+
+function openFind() {
+  closeMenu();
+  if (finder.open) {
+    findInput.select();
+    return;
+  }
+  findInput.value = '';
+  foundJobs = { q: '', jobs: [], total: 0 };
+  drawFound();
+  finder.showModal();
+  findInput.focus();
+}
+
+/** Closes the search, then does what was picked, if anything. */
+function closeFind(then) {
+  if (finder.open) finder.close();
+  then?.();
+}
+
+/** A name, the part that matches the search in bold. */
+function hit(text, query) {
+  return marked(text, query).map((part) => (part.hit ? h('mark', {}, part.text) : part.text));
+}
+
+function icon(name) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('class', 'ico');
+  svg.setAttribute('aria-hidden', 'true');
+  const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+  use.setAttribute('href', `#i-${name}`);
+  svg.append(use);
+  return svg;
+}
+
+function drawFound() {
+  const query = findInput.value;
+  const q = query.trim();
+  found = [];
+  const option = (lead, name, sub, meta, run) => {
+    const index = found.length;
+    const element = h(
+      'div',
+      {
+        class: 'find-item',
+        role: 'option',
+        id: `find-${index}`,
+        onclick: () => closeFind(run),
+      },
+      lead,
+      h('span', { class: 'find-name' }, name, sub ? h('span', { class: 'find-sub' }, sub) : ''),
+      meta ? h('span', { class: 'find-meta' }, meta) : '',
+    );
+    // The pointer picks what it is over, as the keys do; only when it moves, so a list drawn
+    // under a still pointer does not take the pick from the keys.
+    element.addEventListener('pointermove', () => pick(index, false));
+    found.push({ element, run });
+    return element;
+  };
+  const group = (title, items) =>
+    items.length
+      ? [
+          h(
+            'div',
+            { role: 'group', 'aria-label': title },
+            h('p', { class: 'find-group', 'aria-hidden': 'true' }, title),
+            ...items,
+          ),
+        ]
+      : [];
+
+  const repoNames = [
+    ...(state?.repos ?? []).map((repo) => repo.fullName),
+    ...(state?.today.repos ?? []).map((one) => one.repo),
+  ];
+  const repos = findRepos(repoNames, q).map((name) =>
+    option(icon('github'), hit(name, q), '', 'Its jobs', () => {
+      location.hash = jobsHash({ page: 1, repo: name, result: '', jobDays: 0 });
+    }),
+  );
+
+  const jobs =
+    q && foundJobs.q === q
+      ? foundJobs.jobs.map((job) => {
+          const [tone, glyph] = STATES[job.conclusion] ?? ['muted', '·'];
+          return option(
+            h('span', { class: `find-glyph status ${tone}`, 'aria-hidden': 'true' }, glyph),
+            hit(job.job.name, q),
+            [' ', ...hit(job.repo, q), ` · ${job.job.workflow}`],
+            dateTime(job.endedAt),
+            () =>
+              showLog(
+                job.job.id !== null
+                  ? { kind: 'job', id: job.job.id, title: `${job.job.name} · ${job.repo}` }
+                  : { kind: 'vm', name: job.vm, title: job.vm },
+              ),
+          );
+        })
+      : [];
+  if (q && foundJobs.q === q && foundJobs.total > foundJobs.jobs.length) {
+    jobs.push(
+      option(
+        icon('jobs'),
+        `Every job matching “${q}”`,
+        '',
+        foundJobs.total.toLocaleString(),
+        () => {
+          location.hash = jobsHash({ page: 1, repo: '', result: '', jobDays: 0, q });
+        },
+      ),
+    );
+  }
+
+  const views = findViews(q).map((one) =>
+    option(icon(one.view), hit(one.name, q), [' ', one.about], '', () => {
+      location.hash = `#${one.view}`;
+    }),
+  );
+
+  const groups = [...group('Repos', repos), ...group('Jobs', jobs), ...group('Views', views)];
+  const searching = q && foundJobs.q !== q;
+  $('find-list').replaceChildren(
+    ...(groups.length
+      ? groups
+      : [empty(searching ? 'Looking through the jobs…' : `Nothing matches “${q}”.`)]),
+  );
+  pick(0);
+}
+
+/** Picks the `index`th offered: marked, read out, and scrolled to if `scroll`. */
+function pick(index, scroll = true) {
+  if (!found.length) {
+    findInput.removeAttribute('aria-activedescendant');
+    return;
+  }
+  picked = (index + found.length) % found.length;
+  found.forEach((one, i) => one.element.setAttribute('aria-selected', String(i === picked)));
+  const element = found[picked].element;
+  findInput.setAttribute('aria-activedescendant', element.id);
+  if (scroll) element.scrollIntoView({ block: 'nearest' });
+}
+
+findInput.addEventListener('input', () => {
+  drawFound();
+  // The jobs, a moment after the last key: only the newest search is drawn.
+  clearTimeout(findTimer);
+  const q = findInput.value.trim().slice(0, 100);
+  if (!q) return;
+  findTimer = setTimeout(async () => {
+    try {
+      const response = await fetch(`/api/jobs?${new URLSearchParams({ page: '1', q })}`);
+      if (!response.ok || findInput.value.trim() !== q) return;
+      const body = await response.json();
+      if (findInput.value.trim() !== q) return;
+      foundJobs = { q, jobs: body.jobs.slice(0, MOST_JOBS), total: body.total };
+      drawFound();
+    } catch {
+      // Not reachable: the views and repos are still offered.
+    }
+  }, 150);
+});
+
+findInput.addEventListener('keydown', (event) => {
+  if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+    event.preventDefault();
+    pick(picked + (event.key === 'ArrowDown' ? 1 : -1));
+  } else if (event.key === 'Enter') {
+    event.preventDefault();
+    const one = found[picked];
+    if (one) closeFind(one.run);
+  }
+});
+
+// A click on the page around it closes it; the dialog is drawn edge to edge of its content.
+finder.addEventListener('click', (event) => {
+  if (event.target === finder) closeFind();
+});
+$('find-cancel').addEventListener('click', () => closeFind());
+$('find-open').addEventListener('click', openFind);
+$('find-icon').addEventListener('click', openFind);
+document.addEventListener('keydown', (event) => {
+  if (event.key.toLowerCase() !== 'k' || !(onMac ? event.metaKey : event.ctrlKey)) return;
+  event.preventDefault();
+  if (finder.open) closeFind();
+  else openFind();
+});
 
 function connect() {
   // In the rail, and in a phone's bar.

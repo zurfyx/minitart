@@ -72,6 +72,12 @@ inverted.
   once something has changed. On a phone the control goes under what it is.
 - **No element shares its id with a view**: an address such as `#settings` would scroll
   to it, and take the focus there.
+- **The search (⌘K, Ctrl K elsewhere) finds a view, a repo or a job**: a field at the top
+  of the rail, an icon in a phone's bar. It opens over the dimmed page (full screen on a
+  phone): the repos that match, the newest five jobs from the whole history with a line to
+  every one in the Jobs view, then the views. One is picked, in the accent's wash, as the
+  rail's view is; the keys move it, Enter opens it (a job opens its log). The Jobs view has
+  the same search, in its address (`#jobs?q=test`).
 - **On a phone the rail is a menu** that slides in from the left, behind a menu button in a
   bar that names the view open and says whether it is live. Drain is only in the menu, out
   of a thumb's way.

@@ -30,6 +30,16 @@ export interface JobQuery {
   conclusion?: string;
   /** Only the jobs that ended at or after this time. */
   since?: number;
+  /**
+   * Only the jobs whose name, workflow, repo or who ran them holds this, whatever its case:
+   * the Jobs view's search, and the dashboard's (⌘K).
+   */
+  text?: string;
+}
+
+/** What a job is searched by: its name, workflow, repo, and who ran it. */
+function searched(entry: DoneView): string {
+  return `${entry.job.name} ${entry.job.workflow} ${entry.repo} ${entry.job.actor ?? ''}`.toLowerCase();
 }
 
 export interface HistoryStats {
@@ -72,7 +82,7 @@ export interface History {
   usage(since: number): UsageDay[];
   page(query: JobQuery): { total: number; jobs: DoneView[] };
   /** How many jobs kept ended each way, of one repo and since a time if asked. */
-  results(filter?: { repo?: string; since?: number }): Record<string, number>;
+  results(filter?: { repo?: string; since?: number; text?: string }): Record<string, number>;
   /** Every repo with a job kept, by name. */
   repos(): string[];
   stats(): HistoryStats;
@@ -208,7 +218,8 @@ export class MemoryHistory implements History {
         (entry) =>
           (query.repo === undefined || entry.repo === query.repo) &&
           (query.conclusion === undefined || entry.conclusion === query.conclusion) &&
-          (query.since === undefined || entry.endedAt >= query.since),
+          (query.since === undefined || entry.endedAt >= query.since) &&
+          (query.text === undefined || searched(entry).includes(query.text.toLowerCase())),
       );
     return {
       total: matching.length,
@@ -216,11 +227,13 @@ export class MemoryHistory implements History {
     };
   }
 
-  results(filter: { repo?: string; since?: number } = {}): Record<string, number> {
+  results(filter: { repo?: string; since?: number; text?: string } = {}): Record<string, number> {
     const counts: Record<string, number> = {};
     for (const entry of this.#entries) {
       if (filter.repo !== undefined && entry.repo !== filter.repo) continue;
       if (filter.since !== undefined && entry.endedAt < filter.since) continue;
+      if (filter.text !== undefined && !searched(entry).includes(filter.text.toLowerCase()))
+        continue;
       counts[entry.conclusion] = (counts[entry.conclusion] ?? 0) + 1;
     }
     return counts;
@@ -322,6 +335,31 @@ function fromRow(row: Row): DoneView {
     ...(row.queued_at === null ? {} : { queuedAt: row.queued_at }),
     endedAt: row.ended_at,
   };
+}
+
+/** The conditions on a repo, a time and a text, as SQL with its values apart. */
+function filtered(filter: { repo?: string; since?: number; text?: string }): {
+  where: string[];
+  values: (string | number)[];
+} {
+  const where: string[] = [];
+  const values: (string | number)[] = [];
+  if (filter.repo !== undefined) {
+    where.push('repo = ?');
+    values.push(filter.repo);
+  }
+  if (filter.since !== undefined) {
+    where.push('ended_at >= ?');
+    values.push(filter.since);
+  }
+  if (filter.text !== undefined) {
+    // instr, not LIKE: a % or _ typed is a character, never a pattern. As in searched().
+    where.push(
+      "instr(lower(job_name || ' ' || workflow || ' ' || repo || ' ' || coalesce(actor, '')), lower(?)) > 0",
+    );
+    values.push(filter.text);
+  }
+  return { where, values };
 }
 
 /** The longest a VM is up: VM_LIFETIME_MS (7 h, in manager.ts), and an hour more to be deleted. */
@@ -551,20 +589,11 @@ export class SqliteHistory implements History {
   }
 
   page(query: JobQuery): { total: number; jobs: DoneView[] } {
-    // Only values reach SQL, as parameters; the shape of the query is one of eight.
-    const where: string[] = [];
-    const values: (string | number)[] = [];
-    if (query.repo !== undefined) {
-      where.push('repo = ?');
-      values.push(query.repo);
-    }
+    // Only values reach SQL, as parameters; the shape of the query is one of sixteen.
+    const { where, values } = filtered(query);
     if (query.conclusion !== undefined) {
       where.push('conclusion = ?');
       values.push(query.conclusion);
-    }
-    if (query.since !== undefined) {
-      where.push('ended_at >= ?');
-      values.push(query.since);
     }
     const clause = where.length ? `WHERE ${where.join(' AND ')}` : '';
     const count = this.#db.prepare(`SELECT count(*) AS n FROM jobs ${clause}`).get(...values) as {
@@ -576,18 +605,9 @@ export class SqliteHistory implements History {
     return { total: Number(count.n), jobs: rows.map(fromRow) };
   }
 
-  results(filter: { repo?: string; since?: number } = {}): Record<string, number> {
-    // Only values reach SQL, as parameters; the shape of the query is one of four.
-    const where: string[] = [];
-    const values: (string | number)[] = [];
-    if (filter.repo !== undefined) {
-      where.push('repo = ?');
-      values.push(filter.repo);
-    }
-    if (filter.since !== undefined) {
-      where.push('ended_at >= ?');
-      values.push(filter.since);
-    }
+  results(filter: { repo?: string; since?: number; text?: string } = {}): Record<string, number> {
+    // Only values reach SQL, as parameters; the shape of the query is one of eight.
+    const { where, values } = filtered(filter);
     const clause = where.length ? `WHERE ${where.join(' AND ')}` : '';
     const rows = this.#db
       .prepare(`SELECT conclusion, count(*) AS n FROM jobs ${clause} GROUP BY conclusion`)
