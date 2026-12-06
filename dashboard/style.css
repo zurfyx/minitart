@@ -10,6 +10,8 @@
 }
 
 html {
+  /* A quiet thumb on no track, the page's colour behind it (an overlay scrollbar shows none). */
+  scrollbar-color: color-mix(in srgb, var(--muted) 45%, transparent) transparent;
   background: var(--bg);
   color: var(--body);
   font: 14px/1.5 var(--font);
@@ -1740,9 +1742,24 @@ h2 .legend {
     display: none;
   }
 
-  /* The row, beside the rail, across the rest of the window: what scrolls goes under it. */
+  /*
+   * The row, beside the rail, across the rest of the window, and the page under it scrolls on
+   * its own: its scrollbar starts below the row, as a Mac app's does below its toolbar, not
+   * under Chrome's buttons. The page fills its column and keeps its content centred within.
+   */
+  body {
+    height: 100vh;
+    height: 100dvh;
+    overflow: hidden;
+  }
+
   .page {
-    padding-top: calc(var(--titlebar) + 20px);
+    max-width: none;
+    height: calc(100dvh - var(--titlebar));
+    margin: var(--titlebar) 0 0;
+    padding: 20px max(40px, calc((100% - 1120px) / 2)) 96px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
   }
 
   .bar {
@@ -1758,15 +1775,17 @@ h2 .legend {
     height: var(--titlebar);
     margin: 0;
     padding: env(titlebar-area-y, 0px) calc(var(--titlebar-right) + 8px) 0 12px;
-    border-bottom: 1px solid transparent;
     background: var(--bg);
-    transition: border-color 0.2s;
+    /* Its line is drawn just under it: Chrome paints over the row's own last pixels, behind
+       its buttons. */
+    box-shadow: 0 1px 0 transparent;
+    transition: box-shadow 0.2s;
     -webkit-app-region: drag;
     app-region: drag;
   }
 
   .scrolled .bar {
-    border-bottom-color: var(--rule);
+    box-shadow: 0 1px 0 var(--rule);
   }
 
   .bar .menu,
@@ -1841,17 +1860,24 @@ h2 .legend {
 
 /* A narrow window of the installed app: the phone's bar in the window's row, beside its buttons. */
 @media (display-mode: window-controls-overlay) and (max-width: 700px) {
+  /* The page's margin under the row stays the page's, not the body's: only the page scrolls. */
+  body {
+    display: flow-root;
+  }
+
   .page {
-    padding-top: 0;
+    padding: 0 16px 64px;
   }
 
   .bar {
-    position: sticky;
+    position: fixed;
+    left: 0;
     display: flex;
-    margin: 0 -16px;
+    height: var(--titlebar);
+    margin: 0;
     padding: env(titlebar-area-y, 0px) calc(var(--titlebar-right) + 12px) 0
       calc(env(titlebar-area-x, 0px) + 4px);
-    border-bottom-color: var(--rule);
+    box-shadow: 0 1px 0 var(--rule);
   }
 
   .titlebar,
