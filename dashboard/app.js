@@ -983,10 +983,15 @@ document.addEventListener('keydown', (event) => {
 for (const link of document.querySelectorAll('nav.views a')) {
   link.addEventListener('click', () => closeMenu(true));
 }
-// The installed app's toolbar row has a line once the page scrolls under it.
-addEventListener('scroll', () => document.body.classList.toggle('scrolled', scrollY > 0), {
-  passive: true,
-});
+// The installed app's toolbar row has a line once the page scrolls under it: the window
+// scrolls, or with Chrome's title bar hidden, the page on its own.
+const scrolled = () =>
+  document.body.classList.toggle(
+    'scrolled',
+    scrollY > 0 || document.querySelector('.page').scrollTop > 0,
+  );
+addEventListener('scroll', scrolled, { passive: true });
+document.querySelector('.page').addEventListener('scroll', scrolled, { passive: true });
 // A window that grows past a phone's, a phone turned on its side, has the rail: no menu.
 matchMedia('(max-width: 700px)').addEventListener('change', (event) => {
   if (!event.matches) closeMenu();

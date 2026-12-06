@@ -37,6 +37,7 @@ inverted.
 - **Text wears text tokens.** Names are `--ink`, the rest `--muted` (the rail's views are
   `--body`, and the one open `--ink`). The accent is not a
   text colour except on hover.
+- **Scrollbars have no track**: a quiet thumb over the page's own colour.
 - **Numbers are tabular**, so a ticking duration does not shift its row.
 - **The headline says what needs the owner**, most important first: no job can start; jobs
   wait, and why; all is flowing; idle
@@ -83,7 +84,8 @@ inverted.
   that row as a Mac app's toolbar: the rail runs to the top of the window, the window's
   buttons in it; beside them, back and forward (greyed where there is nowhere to go), and the
   search's field in the middle of the row, which it takes over from the rail, before Chrome's
-  own buttons. The row runs the window's width. While a dialog dims the page, Chrome's
+  own buttons. The row runs the window's width, and the page under it scrolls on its own, so
+  its scrollbar starts below the row, as a Mac app's does below its toolbar. While a dialog dims the page, Chrome's
   corners of the row dim with it. The view's title stays
   on the page, and Live beside Drain, which it explains. What scrolls goes under the row,
   which shows a line once it does. The row and the rail's top drag the window; what is in
