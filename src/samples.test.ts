@@ -14,6 +14,8 @@ const point = (at: number, cpu: number): ResourcePoint => ({
   netOtherDown: 0,
   netOtherUp: 0,
   diskUsed: 300_000,
+  gpuVms: cpu / 2,
+  gpuOther: 3,
 });
 
 test('a minute keeps its average and its peak', () => {

@@ -85,7 +85,7 @@ ended before its runner said how the job ended.
 | `src/version.ts`                                                             | The version a release wrote, or `0.0.0-dev` for a checkout                                                                      |
 | `src/testing/`                                                               | A GitHub and a Tart in memory, for the tests and `--demo`                                                                       |
 | `firewall/`                                                                  | The pf rule that lets a VM reach the Mac for DHCP and DNS only                                                                  |
-| `src/resources.ts`                                                           | CPU, memory, network and disk over the last hour, for the charts                                                                |
+| `src/resources.ts`                                                           | CPU, memory, network, disk and GPU over the last hour, for the charts                                                           |
 | `src/samples.ts`                                                             | Each minute of the charts, its average and peak, kept in `history.db` (D27)                                                     |
 | `src/history-view.ts`                                                        | The History view's range: steps that fit it, VMs up in each (D27)                                                               |
 | `src/pricing.ts`                                                             | Other providers' list prices, with their sources and the date read                                                              |
@@ -151,7 +151,7 @@ Everything else is rebuilt from GitHub and Tart on start.
 
 - `GET /api/state`, and `GET /api/events` (server-sent events): running, queued, done,
   repos, health, activity.
-- `GET /api/resources`: the last hour of CPU, memory and network, a point every ten seconds
+- `GET /api/resources`: the last hour of CPU, memory, network, disk and GPU, a point every ten seconds
   (a point a minute from before a restart),
   and the disk (`src/resources.ts`, [D23](decisions/D23-what-the-dashboard-leads-with.md)).
   Each minute of points is kept too (`src/samples.ts`,

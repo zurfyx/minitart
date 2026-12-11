@@ -3,6 +3,10 @@ import { test } from 'node:test';
 import {
   cpuSeconds,
   duSizes,
+  gpuBusy,
+  gpuClients,
+  gpuShare,
+  gpuTasks,
   POINTS,
   Resources,
   STEP_MS,
@@ -14,6 +18,27 @@ import {
 const VZ =
   '/System/Library/Frameworks/Virtualization.framework/Versions/A/XPCServices/com.apple.Virtualization.VirtualMachine.xpc/Contents/MacOS/com.apple.Virtualization.VirtualMachine';
 const GB = 1024 ** 3;
+const GPU_TASK =
+  '/System/Library/Frameworks/ParavirtualizedGraphics.framework/Versions/A/XPCServices/com.apple.gpusw.ParavirtualizedGraphicsGPUTask.xpc/Contents/MacOS/com.apple.gpusw.ParavirtualizedGraphicsGPUTask';
+
+/** What `ioreg -l -c IOAccelerator` writes, as on an M4: the GPU, then a client per queue owner. */
+function ioreg(busy: number, clients: [id: string, pid: number, ...times: number[]][]): string {
+  return [
+    '+-o AGXAcceleratorG16X  <class AGXAcceleratorG16X, id 0x1000007e5, registered, matched, active, busy 0 (11722 ms), retain 119>',
+    '    {',
+    `      "PerformanceStatistics" = {"Tiler Utilization %"=0,"Renderer Utilization %"=${busy},"Device Utilization %"=${busy},"In use system memory"=27013840896}`,
+    '    }',
+    '    ',
+    ...clients.flatMap(([id, pid, ...times]) => [
+      `  +-o AGXDeviceUserClient  <class AGXDeviceUserClient, id ${id}, !registered, !matched, active, busy 0, retain 5>`,
+      '      {',
+      `        "AppUsage" = (${times.map((time) => `{"API"="Metal","lastSubmittedTime"=1087219663469500,"accumulatedGPUTime"=${time}}`).join(',')})`,
+      `        "IOUserClientCreator" = "pid ${pid}, some process"`,
+      '      }',
+      '      ',
+    ]),
+  ].join('\n');
+}
 
 test('CPU time is read however ps writes it', () => {
   assert.equal(cpuSeconds('0:04.53'), 4.53);
@@ -44,6 +69,60 @@ test('which VM a process runs is the folder of the disk it has open', () => {
   assert.equal(vmOfFiles('p1\nn/Users/me/Documents/x', '/Users/me/.tart'), null);
 });
 
+test('the GPU: how busy it is, and the time each client has used, by client', () => {
+  assert.equal(gpuBusy(ioreg(64, [])), 64);
+  assert.equal(gpuBusy('+-o IOService <class IOService, id 0x1>\n'), null, 'no GPU said');
+  const clients = gpuClients(
+    ioreg(0, [
+      ['0x1000012fb', 420],
+      ['0x1000012fc', 420, 14_398_042_699_250, 71_774_125, 0],
+      ['0x100001563', 44675, 5_000],
+    ]),
+  );
+  assert.deepEqual(
+    [...clients],
+    [
+      ['0x1000012fb', { pid: 420, time: 0 }],
+      ['0x1000012fc', { pid: 420, time: 14_398_042_699_250 + 71_774_125 }],
+      ['0x100001563', { pid: 44675, time: 5_000 }],
+    ],
+  );
+  assert.deepEqual(
+    gpuTasks(`  7 0:01.00 1000 ${GPU_TASK}\n  8 0:01.00 1000 ${VZ}\n`),
+    new Set([7]),
+  );
+});
+
+test('a share of the GPU is of the time all its clients used since the last counts', () => {
+  const before = new Map([
+    ['a', { pid: 1, time: 100 }],
+    ['b', { pid: 2, time: 100 }],
+    ['gone', { pid: 3, time: 100 }],
+  ]);
+  const now = new Map([
+    ['a', { pid: 1, time: 400 }],
+    ['b', { pid: 2, time: 200 }],
+    // Opened since: counts from the next point.
+    ['new', { pid: 1, time: 9_000 }],
+  ]);
+  assert.equal(
+    gpuShare(before, now, (pid) => pid === 1),
+    0.75,
+  );
+  // A client whose count went back, or whose id now belongs to another process, is skipped.
+  assert.equal(
+    gpuShare(
+      before,
+      new Map([
+        ['a', { pid: 1, time: 50 }],
+        ['b', { pid: 9, time: 900 }],
+      ]),
+      () => true,
+    ),
+    0,
+  );
+});
+
 test('du sizes are kilobytes, by path', () => {
   const sizes = duSizes('5023628\t/t/vms/minitart-base-linux\n80\t/t/cache\nnot a line\n');
   assert.equal(sizes.get('/t/vms/minitart-base-linux'), 5023628 * 1024);
@@ -64,6 +143,10 @@ function mac() {
     statfsPaths: [] as string[],
     /** Each interface's bytes received and sent, as `netstat -ibn` counts them. */
     net: new Map<string, { in: number; out: number }>([['en0', { in: 0, out: 0 }]]),
+    /** How busy the GPU is, and its clients' GPU time; null: no GPU to read. */
+    gpu: null as null | { busy: number; clients: Map<string, { pid: number; time: number }> },
+    /** The processes doing guests' GPU work. */
+    gpuTasks: new Set<number>(),
   };
   const deps: ResourcesDeps = {
     cores: 10,
@@ -81,9 +164,20 @@ function mac() {
     run: async (command, args) => {
       if (command === 'ps') {
         if (world.failPs) return null;
-        return [...world.processes]
-          .map(([pid, p]) => `${pid} 0:${p.seconds.toFixed(2)} ${p.rss / 1024} ${VZ}`)
-          .join('\n');
+        return [
+          ...[...world.processes].map(
+            ([pid, p]) => `${pid} 0:${p.seconds.toFixed(2)} ${p.rss / 1024} ${VZ}`,
+          ),
+          ...[...world.gpuTasks].map((pid) => `${pid} 0:00.50 9000 ${GPU_TASK}`),
+        ].join('\n');
+      }
+      if (command === 'ioreg') {
+        const gpu = world.gpu;
+        if (!gpu) return null;
+        return ioreg(
+          gpu.busy,
+          [...gpu.clients].map(([id, client]) => [id, client.pid, client.time]),
+        );
       }
       if (command === 'lsof') {
         world.lsofCalls++;
@@ -140,6 +234,9 @@ test('a point splits CPU and memory between minitart’s job VMs and everything 
     netOtherUp: 0,
     // 1000 GB less the 700 GB free, in megabytes.
     diskUsed: 300 * 1024,
+    // This Mac's GPU could not be read: not measured, not idle.
+    gpuVms: null,
+    gpuOther: null,
   });
   assert.equal(world.lsofCalls, 2, 'each process is asked about once');
 });
@@ -258,4 +355,65 @@ test('memory not known from macOS is not made up', async () => {
   world.total += 100;
   await resources.sample();
   assert.equal(resources.view().points[0]?.memOther, 0);
+});
+
+/** Ten seconds on, the Mac's CPU a little busy. */
+function tick(world: ReturnType<typeof mac>['world']) {
+  world.now += STEP_MS;
+  world.busy += 10;
+  world.total += 100;
+}
+
+test('the GPU: busy as the average of its readings, minitart’s share by GPU time', async () => {
+  const { world, resources } = mac();
+  world.processes.set(7, { name: 'minitart-macos-0a1b2c', seconds: 10, rss: GB });
+  world.gpuTasks.add(70);
+  world.gpu = {
+    busy: 0,
+    clients: new Map([
+      ['0xa', { pid: 70, time: 0 }],
+      ['0xb', { pid: 420, time: 0 }],
+    ]),
+  };
+  await resources.sample();
+
+  // Readings between points, then the point's own: 40, 80, 60 make 60. The guest's task used
+  // three times the time the window server did.
+  world.gpu.busy = 40;
+  await resources.readGpu();
+  world.gpu.busy = 80;
+  await resources.readGpu();
+  world.gpu.busy = 60;
+  world.gpu.clients.set('0xa', { pid: 70, time: 3_000 });
+  world.gpu.clients.set('0xb', { pid: 420, time: 1_000 });
+  tick(world);
+  await resources.sample();
+  const point = resources.view().points.at(-1);
+  assert.deepEqual([point?.gpuVms, point?.gpuOther], [45, 15]);
+
+  // A VM that is not minitart's running beside it: whose the guest's GPU work is cannot be
+  // told, so none of it is minitart's.
+  world.processes.set(8, { name: 'my-vm', seconds: 10, rss: GB });
+  world.gpu.clients.set('0xa', { pid: 70, time: 6_000 });
+  tick(world);
+  await resources.sample();
+  const shared = resources.view().points.at(-1);
+  assert.deepEqual([shared?.gpuVms, shared?.gpuOther], [0, 60]);
+});
+
+test('a GPU that cannot be read is not measured, and is read again', async () => {
+  const { world, resources } = mac();
+  await resources.sample();
+  tick(world);
+  await resources.sample();
+  assert.equal(resources.view().points.at(-1)?.gpuVms, null);
+  assert.equal(resources.view().points.at(-1)?.gpuOther, null);
+  world.gpu = { busy: 30, clients: new Map() };
+  tick(world);
+  await resources.sample();
+  // No clients counted before: all of it is the rest of the Mac's.
+  assert.deepEqual(
+    [resources.view().points.at(-1)?.gpuVms, resources.view().points.at(-1)?.gpuOther],
+    [0, 30],
+  );
 });

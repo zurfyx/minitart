@@ -1,8 +1,12 @@
-// What this Mac's CPU, memory and disk are doing, for the dashboard's charts (D23).
+// What this Mac's CPU, memory, network, disk and GPU are doing, for the dashboard (D23).
 //
 // A VM is one macOS process, `com.apple.Virtualization.VirtualMachine`, whatever its guest
 // runs: its CPU time and resident memory are the VM's. The process is not a child of `tart`,
 // so which VM it runs is read from the disk it has open (`lsof`), once per process.
+//
+// A macOS guest's GPU work is done for it by other processes, `ParavirtualizedGraphicsGPUTask`
+// (D29): macOS starts them, not the VM, so they cannot be told apart by VM. They count as
+// minitart's while every VM on the Mac is a job VM of minitart's.
 
 import { execFile } from 'node:child_process';
 import { statfs } from 'node:fs/promises';
@@ -13,10 +17,14 @@ import { isJobVm } from './manager.ts';
 /** One point every ten seconds, for an hour. */
 export const STEP_MS = 10_000;
 export const POINTS = 360;
+/** How often how busy the GPU is, is read: it changes from one moment to the next. */
+export const GPU_EVERY_MS = 2000;
 /** Measuring what Tart keeps on disk reads every file of it: not often. */
 const DISK_EVERY_MS = 10 * 60_000;
 
 const VM_PROCESS = /\/com\.apple\.Virtualization\.VirtualMachine$/;
+/** What does a macOS guest's GPU work on the Mac's GPU (D29). */
+const GPU_TASK = /\/com\.apple\.gpusw\.ParavirtualizedGraphicsGPUTask$/;
 
 export interface ResourcePoint {
   at: number;
@@ -39,6 +47,12 @@ export interface ResourcePoint {
    * shares its blocks with its image, and macOS has no cheap way to say what one VM's own are.
    */
   diskUsed: number;
+  /**
+   * Percent of the GPU busy: by minitart's job VMs, and by everything else. Null when it
+   * could not be read (D29).
+   */
+  gpuVms: number | null;
+  gpuOther: number | null;
 }
 
 export interface DiskView {
@@ -87,6 +101,82 @@ export function vmProcesses(ps: string): VmProcess[] {
     found.push({ pid: Number(match[1]), cpuSeconds: time, rssBytes: Number(match[3]) * 1024 });
   }
   return found;
+}
+
+/** The processes doing a macOS guest's GPU work, in the same `ps` lines (D29). */
+export function gpuTasks(ps: string): Set<number> {
+  const found = new Set<number>();
+  for (const line of ps.split('\n')) {
+    const match = /^\s*(\d+)\s+\S+\s+\d+\s+(.+?)\s*$/.exec(line);
+    if (match && GPU_TASK.test(match[2] ?? '')) found.add(Number(match[1]));
+  }
+  return found;
+}
+
+/**
+ * How busy the GPU is now, in percent, from `ioreg -r -d 1 -w 0 -c IOAccelerator`: the
+ * driver's "Device Utilization %", the busiest GPU's if there are more. Null when not there.
+ */
+export function gpuBusy(ioreg: string): number | null {
+  let busiest: number | null = null;
+  for (const match of ioreg.matchAll(/"Device Utilization %"=(\d+)/g)) {
+    busiest = Math.max(busiest ?? 0, Math.min(100, Number(match[1])));
+  }
+  return busiest;
+}
+
+/**
+ * The GPU time each client of the GPU has used so far, by the client's registry id, from
+ * `ioreg -r -w 0 -l -c IOAccelerator`: the process that opened it, and the sum of its
+ * queues' `accumulatedGPUTime`.
+ */
+export function gpuClients(ioreg: string): Map<string, { pid: number; time: number }> {
+  const found = new Map<string, { pid: number; time: number }>();
+  let id: string | null = null;
+  let pid: number | null = null;
+  let time = 0;
+  const close = () => {
+    if (id !== null && pid !== null) found.set(id, { pid, time });
+    id = null;
+    pid = null;
+    time = 0;
+  };
+  for (const line of ioreg.split('\n')) {
+    const entry = /\+-o \S+\s+<class [^,]+, id (0x[0-9a-f]+)/.exec(line);
+    if (entry) {
+      close();
+      id = entry[1] ?? null;
+      continue;
+    }
+    const creator = /"IOUserClientCreator" = "pid (\d+),/.exec(line);
+    if (creator) pid = Number(creator[1]);
+    if (line.includes('"AppUsage" = ')) {
+      for (const used of line.matchAll(/"accumulatedGPUTime"=(\d+)/g)) time += Number(used[1]);
+    }
+  }
+  close();
+  return found;
+}
+
+/**
+ * The share of the GPU time used since the last counts that `ours` used, from 0 to 1. A
+ * client not counted before (just opened), or whose count went back, counts from its next
+ * point. Queues overlap, so the times are compared with each other, never with the clock.
+ */
+export function gpuShare(
+  before: ReadonlyMap<string, { pid: number; time: number }>,
+  now: ReadonlyMap<string, { pid: number; time: number }>,
+  ours: (pid: number) => boolean,
+): number {
+  let all = 0;
+  let mine = 0;
+  for (const [id, client] of now) {
+    const last = before.get(id);
+    if (!last || last.pid !== client.pid || client.time < last.time) continue;
+    all += client.time - last.time;
+    if (ours(client.pid)) mine += client.time - last.time;
+  }
+  return all > 0 ? mine / all : 0;
 }
 
 /** The VM whose files a process has open, from `lsof -Fn -p <pid>`. */
@@ -188,6 +278,10 @@ export class Resources {
   #disk: DiskView | null = null;
   #diskUsed = 0;
   #sampling = false;
+  /** How busy the GPU was at each reading since the last point. */
+  #gpuReadings: number[] = [];
+  /** The GPU's clients as last counted, or null when not read. */
+  #gpuClients: Map<string, { pid: number; time: number }> | null = null;
 
   constructor(deps: ResourcesDeps) {
     this.#deps = deps;
@@ -218,6 +312,23 @@ export class Resources {
       points: [...this.#points],
       disk: this.#disk,
     };
+  }
+
+  /** Reads how busy the GPU is now, for the next point's average: every GPU_EVERY_MS. */
+  async readGpu(): Promise<void> {
+    const ioreg = await this.#deps.run('ioreg', [
+      '-r',
+      '-d',
+      '1',
+      '-w',
+      '0',
+      '-c',
+      'IOAccelerator',
+    ]);
+    const busy = ioreg === null ? null : gpuBusy(ioreg);
+    if (busy !== null) this.#gpuReadings.push(busy);
+    // Points not taken for a while (ps failing) leave no more than a minute of readings.
+    if (this.#gpuReadings.length > 30) this.#gpuReadings.shift();
   }
 
   /** Takes one point; the first only sets where CPU time is counted from. */
@@ -251,6 +362,11 @@ export class Resources {
       if (name !== null) this.#names.set(vm.pid, isJobVm(name) ? name : '');
     }
     const jobVms = processes.filter((vm) => this.#names.get(vm.pid));
+    // A guest's GPU work is minitart's only when every VM on the Mac is a job VM: which VM a
+    // GPU task works for cannot be read (D29).
+    const tasks = gpuTasks(ps);
+    const allOurs = processes.length > 0 && processes.every((vm) => this.#names.get(vm.pid));
+    const gpu = await this.#gpu((pid) => allOurs && tasks.has(pid));
     // The byte counts carry their own time: asking lsof about a new VM can take a while.
     const netstat = await this.#deps.run('netstat', ['-ibn']);
     const last = this.#last;
@@ -293,8 +409,30 @@ export class Resources {
       netOtherDown: rate(moved.portsDown - moved.vmsDown),
       netOtherUp: rate(moved.portsUp - moved.vmsUp),
       diskUsed: await this.#diskUsedMb(),
+      gpuVms: gpu === null ? null : round(gpu.vms),
+      gpuOther: gpu === null ? null : round(gpu.other),
     });
     this.#trim();
+  }
+
+  /**
+   * How busy the GPU was since the last point, the average of its readings, and the share of
+   * it `ours` used. Null when it could not be read.
+   */
+  async #gpu(ours: (pid: number) => boolean): Promise<{ vms: number; other: number } | null> {
+    const ioreg = await this.#deps.run('ioreg', ['-r', '-w', '0', '-l', '-c', 'IOAccelerator']);
+    const clients = ioreg === null ? null : gpuClients(ioreg);
+    const now = ioreg === null ? null : gpuBusy(ioreg);
+    if (now !== null) this.#gpuReadings.push(now);
+    const readings = this.#gpuReadings;
+    this.#gpuReadings = [];
+    const before = this.#gpuClients;
+    // Counts not read now are no reason to forget the last: the next point counts from them.
+    if (clients !== null) this.#gpuClients = clients;
+    if (!readings.length) return null;
+    const busy = readings.reduce((sum, one) => sum + one, 0) / readings.length;
+    const share = before === null || clients === null ? 0 : gpuShare(before, clients, ours);
+    return { vms: busy * share, other: busy * (1 - share) };
   }
 
   /** The data volume's space in use, in megabytes; the last known when it cannot be read. */

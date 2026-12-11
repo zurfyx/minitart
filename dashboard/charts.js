@@ -27,6 +27,52 @@ function s(tag, attrs = {}, text) {
   return element;
 }
 
+/**
+ * A sparkline: the series stacked over `from` to `to`, no axes, as wide as its box. A point
+ * where a series has no value (not measured) is a gap. For a tile whose figures say the rest.
+ */
+export function sparkline(root, { from, to, times, series, min = 0, max, gapMs }) {
+  const W = 300;
+  const H = 40;
+  const x = (t) => ((t - from) / Math.max(1, to - from)) * W;
+  // A pixel in from the bottom, two from the top: the line is not cut by the box.
+  const y = (v) => H - 1 - ((Math.max(min, Math.min(v, max)) - min) / (max - min || 1)) * (H - 3);
+  const svg = s('svg', {
+    viewBox: `0 0 ${W} ${H}`,
+    preserveAspectRatio: 'none',
+    class: 'spark',
+    'aria-hidden': 'true',
+  });
+  const known = (i) => series.every((one) => typeof one.values[i] === 'number');
+  const runs = [];
+  for (let i = 0; i < times.length; i++) {
+    if (!known(i)) continue;
+    const last = runs.at(-1);
+    const previous = last?.at(-1);
+    if (last && previous === i - 1 && !(gapMs && times[i] - times[previous] > gapMs)) last.push(i);
+    else runs.push([i]);
+  }
+  let below = times.map(() => min);
+  for (const one of series) {
+    const top = one.values.map((value, i) => (one.whole ? value : below[i] + (value ?? 0)));
+    for (const run of runs.filter((r) => r.length > 1)) {
+      const line = run
+        .map((i, k) => `${k ? 'L' : 'M'}${x(times[i]).toFixed(1)},${y(top[i]).toFixed(1)}`)
+        .join('');
+      let back = '';
+      for (const i of [...run].reverse()) {
+        back += `L${x(times[i]).toFixed(1)},${y(below[i]).toFixed(1)}`;
+      }
+      svg.append(
+        s('path', { d: `${line}${back}Z`, class: `area ${one.color}` }),
+        s('path', { d: line, class: `line ${one.color}`, 'vector-effect': 'non-scaling-stroke' }),
+      );
+    }
+    if (!one.whole) below = top;
+  }
+  root.replaceChildren(svg);
+}
+
 /** Redraws `draw` whenever `root` changes width. */
 function sized(root, draw) {
   let width = 0;

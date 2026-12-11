@@ -50,6 +50,11 @@ inverted.
   separation in both themes. Every chart has a legend and its numbers in text beside it, and
   a crosshair whose tooltip lists every series; the keyboard moves it too.
 - **Charts are not redrawn under the pointer**, so a tooltip stays where it is read.
+- **Now shows the Mac as tiles, History as charts**
+  ([D29](decisions/D29-the-gpu.md)): CPU, memory, network, disk and GPU each a tile with its
+  figure now, minitart's share or what it is out of, and a line of the hour without axes. A
+  tile opens History, where its chart is. On a narrow page they are rows, the line on the
+  right. What was not measured says so, and is a gap in a line, never a zero.
 - **Seven views, named in the address**: Now (`#now`), Jobs (`#jobs`, with its page and
   filters: `#jobs?repo=octo/app&page=2`), History (`#history?days=7`), Usage
   (`#usage?days=30`), and the Mac's GitHub (`#github`), Health (`#health`) and Settings

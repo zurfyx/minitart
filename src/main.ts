@@ -18,7 +18,7 @@ import { buildImage, latestRunner, UPSTREAM, type BuiltImage } from './image.ts'
 import { Manager, type LogLine, type VmView } from './manager.ts';
 import { KEEP_MS, MemoryHistory, openHistory, type History } from './history.ts';
 import { readMemory, type Memory } from './memory.ts';
-import { liveResources, STEP_MS, type Resources } from './resources.ts';
+import { GPU_EVERY_MS, liveResources, STEP_MS, type Resources } from './resources.ts';
 import { asPoint, Minutes } from './samples.ts';
 import { defaultGateway, hostAddresses, listening, selftest } from './selftest.ts';
 import { createDashboardServer } from './server.ts';
@@ -158,7 +158,10 @@ function printChecks(checks: readonly Check[]): boolean {
 }
 
 /** The charts' points, of this Mac or of the demo's. */
-type Charts = Pick<Resources, 'view' | 'sample'> & { seed?: Resources['seed'] };
+type Charts = Pick<Resources, 'view' | 'sample'> & {
+  seed?: Resources['seed'];
+  readGpu?: Resources['readGpu'];
+};
 
 /**
  * What `start` runs on: this Mac, or the demo's made-up one. `start` picks one, from `--demo`,
@@ -468,6 +471,12 @@ async function start(flags: { port: number; network: Network; demo: boolean }): 
       .catch((error: unknown) => console.error(error));
   void sampleCharts();
   const everyTenSeconds = setInterval(() => void sampleCharts(), STEP_MS);
+  // How busy the GPU is changes from one moment to the next: read more often than the points,
+  // and averaged into them (D29).
+  const everyTwoSeconds = setInterval(
+    () => void charts.readGpu?.().catch((error: unknown) => console.error(error)),
+    GPU_EVERY_MS,
+  );
   await host.check();
   const prune = () => host.pruneLogs(new Set(manager.snapshot().vms.map((vm) => `${vm.name}.log`)));
   prune();
@@ -518,6 +527,7 @@ async function start(flags: { port: number; network: Network; demo: boolean }): 
     clearInterval(everyHalfMinute);
     clearInterval(everyFewSeconds);
     clearInterval(everyTenSeconds);
+    clearInterval(everyTwoSeconds);
     // The minute being gathered is kept as far as it went.
     try {
       const minute = minutes.flush();

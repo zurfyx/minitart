@@ -34,6 +34,9 @@ Under it, the last hour of the Mac:
 - **Disk**: the data volume, used and free, and what Tart keeps of each image and of its
   downloads.
 
+The charts became tiles, with the network and the GPU beside them, and went to History in
+full (D29).
+
 ## Why
 
 The owner chose this from three mocks. A resource figure was first proposed as the headline

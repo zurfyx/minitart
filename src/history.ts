@@ -127,8 +127,13 @@ function gather(minutes: readonly MinuteSample[], from: number, stepMs: number):
   return [...steps].map(([at, group]) => {
     const sample = { at } as MinuteSample;
     for (const series of SERIES) {
-      sample[series] = round1(group.reduce((sum, one) => sum + one[series], 0) / group.length);
-      sample[`${series}Max`] = Math.max(...group.map((one) => one[`${series}Max`]));
+      // Of the minutes that measured it, as SQL's avg() and max() do; none is not measured.
+      const values = group.flatMap((one) => one[series] ?? []);
+      const peaks = group.flatMap((one) => one[`${series}Max`] ?? []);
+      sample[series] = values.length
+        ? round1(values.reduce((sum, value) => sum + value, 0) / values.length)
+        : null;
+      sample[`${series}Max`] = peaks.length ? Math.max(...peaks) : null;
     }
     return sample;
   });
@@ -412,9 +417,19 @@ const SCHEMA = `
     net_other_up INTEGER NOT NULL,
     net_other_up_max INTEGER NOT NULL,
     disk_used INTEGER NOT NULL,
-    disk_used_max INTEGER NOT NULL
+    disk_used_max INTEGER NOT NULL,
+    -- Null where not measured: before minitart read the GPU, or when it could not (D29).
+    gpu_vms INTEGER,
+    gpu_vms_max INTEGER,
+    gpu_other INTEGER,
+    gpu_other_max INTEGER
   ) STRICT;
 `;
+
+/** A value as the samples table keeps it: whole tenths, or null where not measured. */
+function tenths(value: number | null): number | null {
+  return value === null ? null : Math.round(value * 10);
+}
 
 /** The samples table's columns, in SERIES's order: each series, then its peak. */
 const SAMPLE_COLUMNS = SERIES.flatMap((series) => {
@@ -453,6 +468,15 @@ export class SqliteHistory implements History {
     if (!columns.some((column) => column.name === 'search')) {
       this.#db.exec('ALTER TABLE jobs ADD COLUMN search TEXT');
     }
+    // The GPU came in minitart 0.1.37: the minutes from before have none (D29).
+    const sampleColumns = this.#db.prepare('PRAGMA table_info(samples)').all() as {
+      name: string;
+    }[];
+    for (const column of ['gpu_vms', 'gpu_vms_max', 'gpu_other', 'gpu_other_max']) {
+      if (!sampleColumns.some((one) => one.name === column)) {
+        this.#db.exec(`ALTER TABLE samples ADD COLUMN ${column} INTEGER`);
+      }
+    }
     const unsearched = this.#db
       .prepare('SELECT * FROM jobs WHERE search IS NULL')
       .all() as unknown as Row[];
@@ -483,10 +507,7 @@ export class SqliteHistory implements History {
   addSample(sample: MinuteSample): void {
     this.#addSample.run(
       sample.at,
-      ...SERIES.flatMap((series) => [
-        Math.round(sample[series] * 10),
-        Math.round(sample[`${series}Max`] * 10),
-      ]),
+      ...SERIES.flatMap((series) => [tenths(sample[series]), tenths(sample[`${series}Max`])]),
     );
   }
 
@@ -507,12 +528,12 @@ export class SqliteHistory implements History {
         `SELECT at - (at - ?) % ? AS step_at, ${picks.join(', ')} FROM samples
           WHERE at >= ? AND at < ? GROUP BY step_at ORDER BY step_at`,
       )
-      .all(from - (from % MINUTE_MS), step, from, to) as Record<string, number>[];
+      .all(from - (from % MINUTE_MS), step, from, to) as Record<string, number | null>[];
     return rows.map((row) => {
       const sample = { at: Number(row['step_at']) } as MinuteSample;
       for (const series of SERIES) {
-        sample[series] = Number(row[series]);
-        sample[`${series}Max`] = Number(row[`${series}Max`]);
+        sample[series] = row[series] === null ? null : Number(row[series]);
+        sample[`${series}Max`] = row[`${series}Max`] === null ? null : Number(row[`${series}Max`]);
       }
       return sample;
     });
