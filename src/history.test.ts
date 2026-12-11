@@ -149,6 +149,40 @@ for (const [kind, make] of [
     assert.equal(history.samples(0, 10 * MINUTE_MS).length, 2);
   });
 
+  test(`${kind}: a GPU not measured stays not measured, apart from minutes that measured it`, () => {
+    const history = make();
+    const minute = (at: number, gpu: number | null) => {
+      const sample = { at } as MinuteSample;
+      for (const series of SERIES) {
+        const value = series.startsWith('gpu') ? gpu : 10;
+        sample[series] = value;
+        sample[`${series}Max`] = value === null ? null : value * 2;
+      }
+      return sample;
+    };
+    history.addSample(minute(0, null));
+    history.addSample(minute(MINUTE_MS, 30));
+    history.addSample(minute(2 * MINUTE_MS, 0));
+    history.addSample(minute(5 * MINUTE_MS, null));
+    assert.deepEqual(
+      history.samples(0, 10 * MINUTE_MS).map((one) => [one.gpuVms, one.gpuOtherMax, one.cpuVms]),
+      [
+        [null, null, 10],
+        [30, 60, 10],
+        [0, 0, 10],
+        [null, null, 10],
+      ],
+    );
+    // A step averages the minutes that measured it; one with none is not measured.
+    assert.deepEqual(
+      history.samples(0, 10 * MINUTE_MS, 5 * MINUTE_MS).map((one) => [one.gpuVms, one.gpuVmsMax]),
+      [
+        [15, 60],
+        [null, null],
+      ],
+    );
+  });
+
   test(`${kind}: jobs are searched by name, workflow, repo or who ran them, whatever the case`, () => {
     const history = make();
     const named = (n: number, name: string, workflow: string, actor?: string) =>
@@ -294,6 +328,45 @@ test('the JSON history of earlier versions is moved in once, and the file kept a
   );
   again.close();
   assert.deepEqual(warnings, []);
+});
+
+test('the charts’ minutes from before the GPU was read gain its columns, not measured', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'minitart-history-'));
+  // The table as minitart 0.1.21 to 0.1.36 made it.
+  const old = new DatabaseSync(join(dir, 'history.db'));
+  const columns = [
+    'cpu_vms',
+    'cpu_other',
+    'mem_vms',
+    'mem_other',
+    'net_vms_down',
+    'net_vms_up',
+    'net_other_down',
+    'net_other_up',
+    'disk_used',
+  ].flatMap((name) => [name, `${name}_max`]);
+  old.exec(
+    `CREATE TABLE samples (at INTEGER PRIMARY KEY, ${columns.map((name) => `${name} INTEGER NOT NULL`).join(', ')}) STRICT`,
+  );
+  old.exec(
+    `INSERT INTO samples (at, ${columns.join(', ')}) VALUES (0${', 100'.repeat(columns.length)})`,
+  );
+  old.close();
+  const history = openHistory(dir, () => {});
+  const sample = { at: MINUTE_MS } as MinuteSample;
+  for (const series of SERIES) {
+    sample[series] = 20;
+    sample[`${series}Max`] = 40;
+  }
+  history.addSample(sample);
+  assert.deepEqual(
+    history.samples(0, 10 * MINUTE_MS).map((one) => [one.cpuVms, one.gpuVms, one.gpuOtherMax]),
+    [
+      [10, null, null],
+      [20, 20, 40],
+    ],
+  );
+  history.close();
 });
 
 test('a history from before authors were kept gains the column, and keeps its jobs', () => {

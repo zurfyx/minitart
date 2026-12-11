@@ -265,9 +265,15 @@ export function demoWorld(machine: Machine): {
   const totalGb = machine.memoryBytes / 1024 ** 3;
   const points: ResourcePoint[] = [];
   let wobble = 0;
-  const point = (time: number, vms: { createdAt: number; jobAt: number | null }[]) => {
+  const point = (
+    time: number,
+    vms: { createdAt: number; jobAt: number | null; pool: 'linux' | 'macos' }[],
+  ) => {
     let busyCores = 0;
     let gb = 0;
+    // Percent of the GPU: a macOS job draws its screen and its simulators on it; a Linux
+    // guest cannot use it at all.
+    let gpu = 0;
     // Bytes a second: a job downloads most in its first minutes (its tools, its packages).
     let down = 0;
     let up = 0;
@@ -285,6 +291,9 @@ export function demoWorld(machine: Machine): {
           1_000_000 *
           (1 + Math.sin(time / 9_000 + vm.createdAt) * 0.4);
         up += 120_000 + Math.max(0, Math.sin(time / 31_000 + vm.createdAt)) * 600_000;
+        if (vm.pool === 'macos') {
+          gpu += 14 + Math.max(0, Math.sin(time / 23_000 + vm.createdAt)) * 26;
+        }
       }
     }
     wobble = Math.max(-1, Math.min(1, wobble + (Math.random() - 0.5) * 0.4));
@@ -300,6 +309,8 @@ export function demoWorld(machine: Machine): {
       netVmsUp: Math.round(up),
       netOtherDown: Math.round(250_000 + wobble * 150_000),
       netOtherUp: Math.round(80_000 + wobble * 40_000),
+      gpuVms: Math.round(Math.min(95, gpu) * 10) / 10,
+      gpuOther: Math.round((2.5 + wobble * 1.5) * 10) / 10,
       // The Mac holds some 292 GB; each VM writes as its job goes, and gives it back when it is deleted.
       diskUsed: Math.round(
         292 * 1024 +
@@ -319,28 +330,45 @@ export function demoWorld(machine: Machine): {
   const samples: MinuteSample[] = [];
   const byStart = [...history].sort((a, b) => a.startedAt - b.startedAt);
   let started = 0;
-  let up: { createdAt: number; jobAt: number | null; endedAt: number }[] = [];
+  let up: {
+    createdAt: number;
+    jobAt: number | null;
+    endedAt: number;
+    pool: 'linux' | 'macos';
+  }[] = [];
   const firstMinute = Math.floor((now - 90 * DAY) / 60_000) * 60_000;
   // Up to now: the last hour too, so the History view has no gap before the live minutes.
   for (let minute = firstMinute; minute < now; minute += 60_000) {
     while (started < byStart.length && (byStart[started]?.startedAt ?? Infinity) <= minute) {
       const entry = byStart[started++];
       if (entry)
-        up.push({ createdAt: entry.startedAt, jobAt: entry.jobAt ?? null, endedAt: entry.endedAt });
+        up.push({
+          createdAt: entry.startedAt,
+          jobAt: entry.jobAt ?? null,
+          endedAt: entry.endedAt,
+          pool: entry.pool,
+        });
     }
     up = up.filter((vm) => vm.endedAt > minute);
     const one = point(minute, up);
     const sample = { at: minute } as MinuteSample;
     for (const series of SERIES) {
-      sample[series] = one[series];
-      sample[`${series}Max`] = Math.round(one[series] * 1.25 * 10) / 10;
+      const value = one[series] ?? 0;
+      sample[series] = value;
+      // A percent's peak is no more than all of it.
+      const peak = Math.round(value * 1.25 * 10) / 10;
+      sample[`${series}Max`] = /^(cpu|gpu)/.test(series) ? Math.min(100, peak) : peak;
     }
     samples.push(sample);
   }
   for (let time = now - (POINTS - 1) * STEP_MS; time <= now; time += STEP_MS) {
     const vms = history
       .filter((entry) => entry.startedAt <= time && entry.endedAt > time)
-      .map((entry) => ({ createdAt: entry.startedAt, jobAt: entry.jobAt ?? null }));
+      .map((entry) => ({
+        createdAt: entry.startedAt,
+        jobAt: entry.jobAt ?? null,
+        pool: entry.pool,
+      }));
     points.push(point(time, vms));
   }
   const disk = {

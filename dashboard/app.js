@@ -2,7 +2,7 @@
 // of its own beyond which log is open. Everything from GitHub (job, workflow and repo names)
 // is text someone else wrote, so it only ever reaches the page as text nodes.
 
-import { areaChart, columns, h, meter, timeline } from './charts.js';
+import { areaChart, columns, h, meter, sparkline, timeline } from './charts.js';
 import {
   compareProviders,
   dayLabel,
@@ -559,101 +559,140 @@ function gb(mb) {
   return `${value >= 10 || value === 0 ? Math.round(value) : value.toFixed(1)} GB`;
 }
 
+/**
+ * Fills a tile of This Mac's hour (D23): its figure now, what it is out of or minitart's
+ * share, and a sparkline of the hour. The tile is a link to History, where its chart is.
+ */
+function tile(id, { value, of, sub, share, spark, label }) {
+  const root = $(`tile-${id}`);
+  // The space outside what it is out of, which may wrap under: a line does not start with it.
+  root
+    .querySelector('.tile-value')
+    .replaceChildren(value, ...(of ? [' ', h('small', {}, of.trim())] : []));
+  root
+    .querySelector('.tile-sub')
+    .replaceChildren(...(share ? [h('span', { class: 'swatch vm' })] : []), sub);
+  root.setAttribute('aria-label', `${label}. Opens History.`);
+  const box = root.querySelector('.tile-spark');
+  if (spark) sparkline(box, spark);
+  else box.replaceChildren();
+}
+
 function drawResources() {
   if (!resources) return;
   const points = resources.points;
   const times = points.map((point) => point.at);
   // The hour up to the newest point, as the timeline shows it, however few points there are.
   const to = points.at(-1)?.at ?? Date.now();
-  const span = { from: to - HOUR, to };
+  // A gap is three minutes with no point: the hour kept from before a restart is a point a
+  // minute, the live one a point every ten seconds.
+  const span = { from: to - HOUR, to, times, gapMs: 3 * 60_000 };
   const last = points.at(-1);
-  const memoryGb = Math.round(resources.memoryBytes / GB);
-  $('cpu-now').textContent = last ? `${Math.round(last.cpuVms + last.cpuOther)}% now` : '';
-  $('memory-now').textContent = last
-    ? `${gb(last.memVms + last.memOther)} of ${memoryGb} GB now`
-    : '';
-  const series = (vms, other) => [
-    { name: 'Everything else', values: points.map(other), color: 'other' },
-    { name: 'minitart VMs', values: points.map(vms), color: 'vm' },
+  // A line needs two points: until then, the figures alone.
+  const enough = points.length > 1;
+  const pair = (vms, other) => [
+    { values: points.map(other), color: 'other' },
+    { values: points.map(vms), color: 'vm' },
   ];
-  if (!inUse($('cpu'))) {
-    areaChart($('cpu'), {
+  const percent = (value) => `${Math.round(value)}%`;
+
+  const cpu = last ? last.cpuVms + last.cpuOther : null;
+  tile('cpu', {
+    value: cpu === null ? '–' : percent(cpu),
+    sub: last ? `minitart ${percent(last.cpuVms)}` : 'Not measured yet',
+    share: Boolean(last),
+    label: last ? `CPU ${percent(cpu)}, minitart ${percent(last.cpuVms)}` : 'CPU, not measured yet',
+    spark: enough && {
       ...span,
-      times,
-      series: series(
+      series: pair(
         (point) => point.cpuVms,
         (point) => point.cpuOther,
       ),
       max: 100,
-      ticks: [0, 50, 100],
-      format: (value) => `${Math.round(value)}%`,
-      height: 150,
-      label: `CPU over the last hour${last ? `, ${Math.round(last.cpuVms + last.cpuOther)}% now` : ''}`,
-    });
-  }
-  if (!inUse($('memory'))) {
-    areaChart($('memory'), {
+    },
+  });
+
+  const memoryGb = Math.round(resources.memoryBytes / GB);
+  const memory = last ? last.memVms + last.memOther : null;
+  tile('memory', {
+    value: memory === null ? '–' : gb(memory),
+    of: ` of ${memoryGb} GB`,
+    sub: last ? `minitart ${gb(last.memVms)}` : 'Not measured yet',
+    share: Boolean(last),
+    label: last
+      ? `Memory ${gb(memory)} of ${memoryGb} GB, minitart ${gb(last.memVms)}`
+      : 'Memory, not measured yet',
+    spark: enough && {
       ...span,
-      times,
-      series: series(
+      series: pair(
         (point) => point.memVms,
         (point) => point.memOther,
       ),
       max: memoryGb * 1024,
-      ticks: [0, (memoryGb / 2) * 1024, memoryGb * 1024],
-      format: gb,
-      height: 150,
-      label: `Memory over the last hour${last ? `, ${gb(last.memVms + last.memOther)} now` : ''}`,
-    });
-  }
+    },
+  });
 
-  // Down, by who: what a job fetches is what CI waits on. Up is in the heading.
+  // Down, by who: what a job fetches is what CI waits on. Up is under it.
   const down = (point) => (point.netVmsDown ?? 0) + (point.netOtherDown ?? 0);
   const up = (point) => (point.netVmsUp ?? 0) + (point.netOtherUp ?? 0);
-  $('network-now').textContent = last ? `${mbps(down(last))} down · ${mbps(up(last))} up now` : '';
-  if (!inUse($('network'))) {
-    const top = niceMax((Math.max(0, ...points.map(down)) * 8) / 1e6) * (1e6 / 8);
-    areaChart($('network'), {
+  const netTop = niceMax((Math.max(0, ...points.map(down)) * 8) / 1e6) * (1e6 / 8);
+  tile('network', {
+    value: last ? mbps(down(last)) : '–',
+    of: ' down',
+    sub: last ? `${mbps(up(last))} up` : 'Not measured yet',
+    label: last
+      ? `Network ${mbps(down(last))} down, ${mbps(up(last))} up`
+      : 'Network, not measured yet',
+    spark: enough && {
       ...span,
-      times,
-      series: series(
+      series: pair(
         (point) => point.netVmsDown ?? 0,
         (point) => point.netOtherDown ?? 0,
       ),
-      max: top,
-      ticks: [0, top / 2, top],
-      format: mbps,
-      height: 150,
-      label: `Network down over the last hour${last ? `, ${mbps(down(last))} now` : ''}`,
-    });
-  }
+      max: netTop,
+    },
+  });
 
   // Space in use on the disk VMs are on: not split by who, since a VM shares its image's
   // blocks until it writes. The VMs show as rises while they run and drops when deleted.
   const diskTotalMb = resources.disk ? resources.disk.totalBytes / 1024 ** 2 : null;
-  $('disk-now').textContent =
-    last?.diskUsed !== undefined && diskTotalMb
-      ? `${gb(diskTotalMb - last.diskUsed)} free of ${gb(diskTotalMb)}`
-      : '';
-  if (!diskTotalMb || !points.some((point) => point.diskUsed > 0)) {
-    emptyChart('disk-chart', 'Not measured yet.');
-  } else if (!inUse($('disk-chart'))) {
-    areaChart($('disk-chart'), {
-      ...span,
-      times,
-      series: [
-        { name: 'In use', values: points.map((point) => point.diskUsed ?? 0), color: 'whole' },
-      ],
-      // The hour's range, not the whole disk: a VM's few gigabytes would not show on a terabyte.
-      ...diskRange(
-        points.map((point) => point.diskUsed ?? 0),
-        diskTotalMb,
-      ),
-      format: gb,
-      height: 150,
-      label: `Disk in use over the last hour${last?.diskUsed !== undefined ? `, ${gb(last.diskUsed)} now` : ''}`,
-    });
-  }
+  const diskKnown = diskTotalMb && last?.diskUsed > 0;
+  const used = points.map((point) => point.diskUsed ?? 0);
+  tile('disk', {
+    value: diskKnown ? gb(diskTotalMb - last.diskUsed) : '–',
+    of: diskKnown ? ' free' : '',
+    sub: diskKnown ? `of ${gb(diskTotalMb)}` : 'Not measured yet',
+    label: diskKnown
+      ? `Disk ${gb(diskTotalMb - last.diskUsed)} free of ${gb(diskTotalMb)}`
+      : 'Disk, not measured yet',
+    spark: enough &&
+      diskKnown && {
+        ...span,
+        series: [{ values: used, color: 'whole', whole: true }],
+        // The hour's range, not the whole disk: a VM's few gigabytes would not show on a terabyte.
+        ...diskRange(used, diskTotalMb),
+      },
+  });
+
+  // How busy the GPU is: a macOS guest draws on it; a Linux one cannot use it (D29). Null
+  // where it was not measured: a gap, never a zero.
+  const gpuKnown = typeof last?.gpuVms === 'number';
+  const gpu = gpuKnown ? last.gpuVms + last.gpuOther : null;
+  tile('gpu', {
+    value: gpuKnown ? percent(gpu) : '–',
+    sub: gpuKnown ? `minitart ${percent(last.gpuVms)}` : 'Not measured',
+    share: gpuKnown,
+    label: gpuKnown ? `GPU ${percent(gpu)}, minitart ${percent(last.gpuVms)}` : 'GPU, not measured',
+    spark: enough &&
+      points.some((point) => typeof point.gpuVms === 'number') && {
+        ...span,
+        series: [
+          { values: points.map((point) => point.gpuOther ?? null), color: 'other' },
+          { values: points.map((point) => point.gpuVms ?? null), color: 'vm' },
+        ],
+        max: 100,
+      },
+  });
 
   drawStorage();
 }
@@ -1189,6 +1228,39 @@ function drawHistory() {
       ...diskRange(used, diskTotalMb),
       format: gb,
       label: 'Disk in use over the range',
+    });
+  }
+
+  // The GPU only where it was measured: minutes from before minitart read it are a gap (D29).
+  const gpuSamples = samples.filter((one) => typeof one.gpuVms === 'number');
+  $('history-gpu-now').textContent = gpuSamples.length
+    ? `peak ${Math.round(Math.max(0, ...gpuSamples.map((one) => one.gpuVmsMax ?? 0)))}% by the VMs`
+    : '';
+  if (!gpuSamples.length) {
+    emptyChart('history-gpu', 'Not measured for this range.');
+  } else {
+    areaChart($('history-gpu'), {
+      ...span,
+      times: gpuSamples.map((one) => one.at),
+      height: 150,
+      series: [
+        {
+          name: 'Everything else',
+          values: gpuSamples.map((one) => one.gpuOther),
+          peaks: gpuSamples.map((one) => one.gpuOtherMax),
+          color: 'other',
+        },
+        {
+          name: 'minitart VMs',
+          values: gpuSamples.map((one) => one.gpuVms),
+          peaks: gpuSamples.map((one) => one.gpuVmsMax),
+          color: 'vm',
+        },
+      ],
+      max: 100,
+      ticks: [0, 50, 100],
+      format: (value) => `${Math.round(value)}%`,
+      label: 'GPU over the range',
     });
   }
 }

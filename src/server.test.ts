@@ -62,6 +62,8 @@ async function setup(
           netOtherDown: 5_000,
           netOtherUp: 1_000,
           diskUsed: 300_000,
+          gpuVms: 12,
+          gpuOther: 3,
         },
       ],
       disk: null,

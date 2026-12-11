@@ -15,30 +15,45 @@ export const SERIES = [
   'netOtherDown',
   'netOtherUp',
   'diskUsed',
+  'gpuVms',
+  'gpuOther',
 ] as const;
 export type Series = (typeof SERIES)[number];
 
 export const MINUTE_MS = 60_000;
 
-/** A minute: when it began, and each series' average and peak over its points. */
-export type MinuteSample = { at: number } & Record<Series, number> & Record<`${Series}Max`, number>;
+/**
+ * A minute: when it began, and each series' average and peak over its points. Null for a
+ * series not measured in it: the GPU before minitart read it, or when it could not (D29).
+ */
+export type MinuteSample = { at: number } & Record<Series, number | null> &
+  Record<`${Series}Max`, number | null>;
 
-/** Averages a minute's points, and keeps their peaks. */
+/** Averages a minute's points, and keeps their peaks, of those that measured each series. */
 export function summarise(at: number, points: readonly ResourcePoint[]): MinuteSample {
   const sample = { at } as MinuteSample;
   for (const series of SERIES) {
-    const values = points.map((point) => point[series]);
-    sample[series] = round(values.reduce((sum, value) => sum + value, 0) / values.length);
-    sample[`${series}Max`] = round(Math.max(...values));
+    const values = points
+      .map((point) => point[series])
+      .filter((value): value is number => value !== null && value !== undefined);
+    sample[series] = values.length
+      ? round(values.reduce((sum, value) => sum + value, 0) / values.length)
+      : null;
+    sample[`${series}Max`] = values.length ? round(Math.max(...values)) : null;
   }
   return sample;
 }
 
+/** The series that may not have been measured; the others are always there. */
+const MAYBE: ReadonlySet<Series> = new Set(['gpuVms', 'gpuOther']);
+
 /** A minute as a chart point: its averages. */
 export function asPoint(sample: MinuteSample): ResourcePoint {
-  const point = { at: sample.at } as ResourcePoint;
-  for (const series of SERIES) point[series] = sample[series];
-  return point;
+  const point: Record<string, number | null> = { at: sample.at };
+  for (const series of SERIES) {
+    point[series] = sample[series] ?? (MAYBE.has(series) ? null : 0);
+  }
+  return point as unknown as ResourcePoint;
 }
 
 /**

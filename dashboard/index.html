@@ -167,29 +167,54 @@
           <div id="timeline" class="timeline"></div>
         </section>
 
-        <section class="pair" aria-label="CPU, memory, network and disk">
-          <div>
-            <h2>CPU <span class="aside num" id="cpu-now"></span></h2>
-            <div id="cpu" class="chart"></div>
+        <section aria-labelledby="mac-title">
+          <h2 id="mac-title">This Mac, the last hour</h2>
+          <div class="tiles">
+            <a class="tile" id="tile-cpu" href="#history">
+              <span class="tile-name"
+                >CPU<span class="tile-go" aria-hidden="true">History →</span></span
+              >
+              <b class="tile-value num"></b>
+              <span class="tile-sub num"></span>
+              <span class="tile-spark"></span>
+            </a>
+            <a class="tile" id="tile-memory" href="#history">
+              <span class="tile-name"
+                >Memory<span class="tile-go" aria-hidden="true">History →</span></span
+              >
+              <b class="tile-value num"></b>
+              <span class="tile-sub num"></span>
+              <span class="tile-spark"></span>
+            </a>
+            <a class="tile" id="tile-network" href="#history">
+              <span class="tile-name"
+                >Network<span class="tile-go" aria-hidden="true">History →</span></span
+              >
+              <b class="tile-value num"></b>
+              <span class="tile-sub num"></span>
+              <span class="tile-spark"></span>
+            </a>
+            <a class="tile" id="tile-disk" href="#history">
+              <span class="tile-name"
+                >Disk<span class="tile-go" aria-hidden="true">History →</span></span
+              >
+              <b class="tile-value num"></b>
+              <span class="tile-sub num"></span>
+              <span class="tile-spark"></span>
+            </a>
+            <a class="tile" id="tile-gpu" href="#history">
+              <span class="tile-name"
+                >GPU<span class="tile-go" aria-hidden="true">History →</span></span
+              >
+              <b class="tile-value num"></b>
+              <span class="tile-sub num"></span>
+              <span class="tile-spark"></span>
+            </a>
           </div>
-          <div>
-            <h2>Memory <span class="aside num" id="memory-now"></span></h2>
-            <div id="memory" class="chart"></div>
-          </div>
-          <div>
-            <h2>Network <span class="aside num" id="network-now"></span></h2>
-            <div id="network" class="chart"></div>
-          </div>
-          <div>
-            <h2>Disk <span class="aside num" id="disk-now"></span></h2>
-            <div id="disk-chart" class="chart"></div>
-          </div>
-          <div class="pair-legend">
-            <span class="legend">
-              <span class="legend-item"><span class="swatch vm"></span>minitart VMs</span>
-              <span class="legend-item"><span class="swatch other"></span>Everything else</span>
-            </span>
-          </div>
+          <span class="legend tiles-legend">
+            <span class="legend-item"><span class="swatch vm"></span>minitart VMs</span>
+            <span class="legend-item"><span class="swatch other"></span>Everything else</span>
+          </span>
         </section>
 
         <section class="split">
@@ -278,7 +303,7 @@
           </span>
         </section>
 
-        <section class="pair" aria-label="CPU, memory, network and disk over the range">
+        <section class="pair" aria-label="CPU, memory, network, disk and GPU over the range">
           <div>
             <h2>CPU <span class="aside num" id="history-cpu-now"></span></h2>
             <div id="history-cpu" class="chart"></div>
@@ -294,6 +319,10 @@
           <div>
             <h2>Disk <span class="aside num" id="history-disk-now"></span></h2>
             <div id="history-disk" class="chart"></div>
+          </div>
+          <div>
+            <h2>GPU <span class="aside num" id="history-gpu-now"></span></h2>
+            <div id="history-gpu" class="chart"></div>
           </div>
           <div class="pair-legend">
             <span class="legend">

@@ -4,8 +4,8 @@ Status: `DECIDED`
 
 ## Decision
 
-The Now view's charts are sampled every ten seconds (D23): CPU, memory, and now the network,
-each split between minitart's job VMs and the rest of the Mac. Each minute of those points
+The Now view's charts are sampled every ten seconds (D23): CPU, memory, the network and,
+since 0.1.37, the GPU (D29), each split between minitart's job VMs and the rest of the Mac. Each minute of those points
 is also kept in `~/.minitart/history.db`, in a table of its own: when the minute began, and
 each series' average and peak over it. The minutes are kept forever. This Mac's Settings can
 keep them a year, 90 days or 30 days instead.
