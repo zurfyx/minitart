@@ -1194,29 +1194,29 @@ h2 .legend {
   opacity: 1;
 }
 
+/* The figure is never cut: what it is out of goes under it where the tile is narrow. */
 .tile-value {
-  overflow: hidden;
   color: var(--ink);
   font-size: 20px;
   font-weight: 600;
-  white-space: nowrap;
-  text-overflow: ellipsis;
+  line-height: 1.25;
 }
 
 .tile-value small {
+  display: inline-block;
   color: var(--muted);
   font-size: 13px;
   font-weight: 500;
+  white-space: nowrap;
 }
 
 .tile-sub {
   display: flex;
   align-items: center;
   gap: 5px;
-  overflow: hidden;
+  flex-wrap: wrap;
   color: var(--muted);
   font-size: 12px;
-  white-space: nowrap;
 }
 
 .tile-spark {

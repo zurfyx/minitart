@@ -565,11 +565,14 @@ function gb(mb) {
  */
 function tile(id, { value, of, sub, share, spark, label }) {
   const root = $(`tile-${id}`);
-  root.querySelector('.tile-value').replaceChildren(value, ...(of ? [h('small', {}, of)] : []));
+  // The space outside what it is out of, which may wrap under: a line does not start with it.
+  root
+    .querySelector('.tile-value')
+    .replaceChildren(value, ...(of ? [' ', h('small', {}, of.trim())] : []));
   root
     .querySelector('.tile-sub')
     .replaceChildren(...(share ? [h('span', { class: 'swatch vm' })] : []), sub);
-  root.setAttribute('aria-label', `${label}. The last hour in History.`);
+  root.setAttribute('aria-label', `${label}. Opens History.`);
   const box = root.querySelector('.tile-spark');
   if (spark) sparkline(box, spark);
   else box.replaceChildren();
@@ -581,7 +584,9 @@ function drawResources() {
   const times = points.map((point) => point.at);
   // The hour up to the newest point, as the timeline shows it, however few points there are.
   const to = points.at(-1)?.at ?? Date.now();
-  const span = { from: to - HOUR, to, times, gapMs: 3 * (resources.stepMs ?? 10_000) };
+  // A gap is three minutes with no point: the hour kept from before a restart is a point a
+  // minute, the live one a point every ten seconds.
+  const span = { from: to - HOUR, to, times, gapMs: 3 * 60_000 };
   const last = points.at(-1);
   // A line needs two points: until then, the figures alone.
   const enough = points.length > 1;

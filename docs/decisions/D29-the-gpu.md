@@ -6,7 +6,7 @@ Status: `DECIDED`
 
 The Mac's hour on Now is five tiles: CPU, memory, network, disk and the GPU. Each shows its
 figure now, minitart's share or what it is out of, and a line of the hour. A tile opens
-History, where each has its full chart. The GPU is always shown, as the others are, and
+History, where each has its chart over a day or more, a point every few minutes. The GPU is always shown, as the others are, and
 kept a minute at a time with them (D27).
 
 How busy the GPU is, is the driver's "Device Utilization %" (`ioreg -c IOAccelerator`, no
@@ -17,7 +17,10 @@ minitart's share is by GPU time. Each client of the GPU counts the time its queu
 (`accumulatedGPUTime`, read with `ioreg -l`). A macOS guest's GPU work is done for it by
 `ParavirtualizedGraphicsGPUTask` processes, which macOS starts for the VM. Between two
 points, the GPU time those processes used, out of the GPU time every client used, is the
-VMs' share of how busy the GPU was. A Linux guest cannot use the GPU (Virtualization.framework
+VMs' share of how busy the GPU was. A client opened since the last point (its registry id is
+past every one counted then; they only grow) counts all its time. A busy GPU whose time no
+client counted, or whose clients could not be read, is not measured: its split is not known.
+A Linux guest cannot use the GPU (Virtualization.framework
 gives it 2D only), so a Mac of Linux jobs shows the rest of the Mac alone.
 
 ## Why
@@ -51,3 +54,7 @@ seconds of one loop), so it only splits how busy the GPU was, and never says it.
   null, and History draws a gap.
 - Minutes kept before minitart 0.1.37 have no GPU: History shows its chart from then on.
 - The disk tile is not split by who, as its chart was not (D23).
+- The hour's ten-second points, with a crosshair, are no longer on Now: a tile says the
+  figure now in text, and History's finest range is a day in five-minute steps.
+- A client that closed between two points loses what it used since the last: a GPU used by
+  short-lived programs only shares out what the long-lived ones did.

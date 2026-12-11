@@ -48,7 +48,8 @@ inverted.
 - **Charts are one hue and a gray**: minitart's VMs in `--viz-vm`, everything else in
   `--viz-other`, so the eye goes to minitart's share. The pair is checked for colour-blind
   separation in both themes. Every chart has a legend and its numbers in text beside it, and
-  a crosshair whose tooltip lists every series; the keyboard moves it too.
+  a crosshair whose tooltip lists every series; the keyboard moves it too. A tile's line is
+  not a chart: its figures are the tile's text, and its chart is in History.
 - **Charts are not redrawn under the pointer**, so a tooltip stays where it is read.
 - **Now shows the Mac as tiles, History as charts**
   ([D29](decisions/D29-the-gpu.md)): CPU, memory, network, disk and GPU each a tile with its

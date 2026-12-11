@@ -52,16 +52,30 @@ export function sparkline(root, { from, to, times, series, min = 0, max, gapMs }
     if (last && previous === i - 1 && !(gapMs && times[i] - times[previous] > gapMs)) last.push(i);
     else runs.push([i]);
   }
-  let below = times.map(() => min);
+  // Stacked from zero; a whole, not stacked, from the bottom of its range.
+  let below = times.map(() => 0);
   for (const one of series) {
     const top = one.values.map((value, i) => (one.whole ? value : below[i] + (value ?? 0)));
-    for (const run of runs.filter((r) => r.length > 1)) {
+    const base = one.whole ? times.map(() => min) : below;
+    for (const run of runs) {
+      // A point alone between gaps: a short tick, as a line needs two.
+      if (run.length === 1) {
+        const i = run[0];
+        svg.append(
+          s('path', {
+            d: `M${(x(times[i]) - 2).toFixed(1)},${y(top[i]).toFixed(1)}h4`,
+            class: `line ${one.color}`,
+            'vector-effect': 'non-scaling-stroke',
+          }),
+        );
+        continue;
+      }
       const line = run
         .map((i, k) => `${k ? 'L' : 'M'}${x(times[i]).toFixed(1)},${y(top[i]).toFixed(1)}`)
         .join('');
       let back = '';
       for (const i of [...run].reverse()) {
-        back += `L${x(times[i]).toFixed(1)},${y(below[i]).toFixed(1)}`;
+        back += `L${x(times[i]).toFixed(1)},${y(base[i]).toFixed(1)}`;
       }
       svg.append(
         s('path', { d: `${line}${back}Z`, class: `area ${one.color}` }),

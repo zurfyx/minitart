@@ -95,31 +95,35 @@ test('the GPU: how busy it is, and the time each client has used, by client', ()
 
 test('a share of the GPU is of the time all its clients used since the last counts', () => {
   const before = new Map([
-    ['a', { pid: 1, time: 100 }],
-    ['b', { pid: 2, time: 100 }],
-    ['gone', { pid: 3, time: 100 }],
+    ['0x10', { pid: 1, time: 100 }],
+    ['0x20', { pid: 2, time: 100 }],
+    ['0x30', { pid: 3, time: 100 }],
   ]);
   const now = new Map([
-    ['a', { pid: 1, time: 400 }],
-    ['b', { pid: 2, time: 200 }],
-    // Opened since: counts from the next point.
-    ['new', { pid: 1, time: 9_000 }],
+    ['0x10', { pid: 1, time: 400 }],
+    ['0x20', { pid: 2, time: 500 }],
+    // Opened since (its id is past every one before): all its time is since.
+    ['0x31', { pid: 1, time: 600 }],
+    // Not counted before but older than the newest: not known since when, so skipped.
+    ['0x15', { pid: 2, time: 9_000 }],
   ]);
+  // Of 300 + 400 + 600, pid 1 used 300 + 600.
   assert.equal(
     gpuShare(before, now, (pid) => pid === 1),
-    0.75,
+    900 / 1300,
   );
-  // A client whose count went back, or whose id now belongs to another process, is skipped.
+  // A client whose count went back, or whose id now belongs to another process, is skipped;
+  // with no time counted at all, the share is not known.
   assert.equal(
     gpuShare(
       before,
       new Map([
-        ['a', { pid: 1, time: 50 }],
-        ['b', { pid: 9, time: 900 }],
+        ['0x10', { pid: 1, time: 50 }],
+        ['0x20', { pid: 9, time: 900 }],
       ]),
       () => true,
     ),
-    0,
+    null,
   );
 });
 
@@ -401,19 +405,53 @@ test('the GPU: busy as the average of its readings, minitart’s share by GPU ti
   assert.deepEqual([shared?.gpuVms, shared?.gpuOther], [0, 60]);
 });
 
-test('a GPU that cannot be read is not measured, and is read again', async () => {
+test('a GPU that cannot be read, or whose share cannot be told, is not measured', async () => {
   const { world, resources } = mac();
   await resources.sample();
   tick(world);
   await resources.sample();
   assert.equal(resources.view().points.at(-1)?.gpuVms, null);
   assert.equal(resources.view().points.at(-1)?.gpuOther, null);
-  world.gpu = { busy: 30, clients: new Map() };
+  // Readable now: its first counts are where the next point's are counted from.
+  world.gpu = { busy: 30, clients: new Map([['0xa', { pid: 420, time: 0 }]]) };
   tick(world);
   await resources.sample();
-  // No clients counted before: all of it is the rest of the Mac's.
+  assert.equal(resources.view().points.at(-1)?.gpuVms, null);
+  world.gpu.clients.set('0xa', { pid: 420, time: 500 });
+  tick(world);
+  await resources.sample();
   assert.deepEqual(
     [resources.view().points.at(-1)?.gpuVms, resources.view().points.at(-1)?.gpuOther],
     [0, 30],
   );
+  // Busy, but no client's time moved: the split is not known, so neither is the point.
+  tick(world);
+  await resources.sample();
+  assert.equal(resources.view().points.at(-1)?.gpuOther, null);
+  // Idle, and no time moved: nobody's, and measured.
+  world.gpu.busy = 0;
+  tick(world);
+  await resources.sample();
+  assert.deepEqual(
+    [resources.view().points.at(-1)?.gpuVms, resources.view().points.at(-1)?.gpuOther],
+    [0, 0],
+  );
+});
+
+test('readings of the GPU wait for the next point, a minute of them at most', async () => {
+  const { world, resources } = mac();
+  world.gpu = { busy: 50, clients: new Map([['0xa', { pid: 420, time: 0 }]]) };
+  await resources.sample();
+  // ps failing: no points, while the readings go on.
+  world.failPs = true;
+  for (let i = 0; i < 40; i++) {
+    world.gpu.busy = i < 10 ? 0 : 100;
+    await resources.readGpu();
+  }
+  world.failPs = false;
+  world.gpu.clients.set('0xa', { pid: 420, time: 500 });
+  tick(world);
+  await resources.sample();
+  // The last 30 readings, all 100, and the point's own.
+  assert.equal(resources.view().points.at(-1)?.gpuOther, 100);
 });

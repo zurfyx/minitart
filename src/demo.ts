@@ -355,7 +355,9 @@ export function demoWorld(machine: Machine): {
     for (const series of SERIES) {
       const value = one[series] ?? 0;
       sample[series] = value;
-      sample[`${series}Max`] = Math.round(value * 1.25 * 10) / 10;
+      // A percent's peak is no more than all of it.
+      const peak = Math.round(value * 1.25 * 10) / 10;
+      sample[`${series}Max`] = /^(cpu|gpu)/.test(series) ? Math.min(100, peak) : peak;
     }
     samples.push(sample);
   }

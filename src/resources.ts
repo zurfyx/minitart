@@ -159,24 +159,36 @@ export function gpuClients(ioreg: string): Map<string, { pid: number; time: numb
 }
 
 /**
- * The share of the GPU time used since the last counts that `ours` used, from 0 to 1. A
- * client not counted before (just opened), or whose count went back, counts from its next
- * point. Queues overlap, so the times are compared with each other, never with the clock.
+ * The share of the GPU time used since the last counts that `ours` used, from 0 to 1, or
+ * null when no GPU time was counted. Registry ids only grow: a client with an id past every
+ * one counted before was opened since, and all its time is since. One whose count went back
+ * counts from its next point; one closed since is lost. Queues overlap, so the times are
+ * compared with each other, never with the clock.
  */
 export function gpuShare(
   before: ReadonlyMap<string, { pid: number; time: number }>,
   now: ReadonlyMap<string, { pid: number; time: number }>,
   ours: (pid: number) => boolean,
-): number {
+): number | null {
+  let newest = -1n;
+  for (const id of before.keys()) if (BigInt(id) > newest) newest = BigInt(id);
   let all = 0;
   let mine = 0;
   for (const [id, client] of now) {
     const last = before.get(id);
-    if (!last || last.pid !== client.pid || client.time < last.time) continue;
-    all += client.time - last.time;
-    if (ours(client.pid)) mine += client.time - last.time;
+    let used: number;
+    if (last) {
+      if (last.pid !== client.pid || client.time < last.time) continue;
+      used = client.time - last.time;
+    } else if (BigInt(id) > newest) {
+      used = client.time;
+    } else {
+      continue;
+    }
+    all += used;
+    if (ours(client.pid)) mine += used;
   }
-  return all > 0 ? mine / all : 0;
+  return all > 0 ? mine / all : null;
 }
 
 /** The VM whose files a process has open, from `lsof -Fn -p <pid>`. */
@@ -280,6 +292,7 @@ export class Resources {
   #sampling = false;
   /** How busy the GPU was at each reading since the last point. */
   #gpuReadings: number[] = [];
+  #readingGpu = false;
   /** The GPU's clients as last counted, or null when not read. */
   #gpuClients: Map<string, { pid: number; time: number }> | null = null;
 
@@ -316,15 +329,15 @@ export class Resources {
 
   /** Reads how busy the GPU is now, for the next point's average: every GPU_EVERY_MS. */
   async readGpu(): Promise<void> {
-    const ioreg = await this.#deps.run('ioreg', [
-      '-r',
-      '-d',
-      '1',
-      '-w',
-      '0',
-      '-c',
-      'IOAccelerator',
-    ]);
+    // One at a time: an ioreg that hangs is not joined by another every two seconds.
+    if (this.#readingGpu) return;
+    this.#readingGpu = true;
+    let ioreg: string | null;
+    try {
+      ioreg = await this.#deps.run('ioreg', ['-r', '-d', '1', '-w', '0', '-c', 'IOAccelerator']);
+    } finally {
+      this.#readingGpu = false;
+    }
     const busy = ioreg === null ? null : gpuBusy(ioreg);
     if (busy !== null) this.#gpuReadings.push(busy);
     // Points not taken for a while (ps failing) leave no more than a minute of readings.
@@ -429,9 +442,12 @@ export class Resources {
     const before = this.#gpuClients;
     // Counts not read now are no reason to forget the last: the next point counts from them.
     if (clients !== null) this.#gpuClients = clients;
-    if (!readings.length) return null;
+    if (!readings.length || before === null || clients === null) return null;
     const busy = readings.reduce((sum, one) => sum + one, 0) / readings.length;
-    const share = before === null || clients === null ? 0 : gpuShare(before, clients, ours);
+    const share = gpuShare(before, clients, ours);
+    // An idle GPU is nobody's; a busy one whose time no client counted cannot be split, and
+    // a split that is not known is not measured, rather than put on the rest of the Mac.
+    if (share === null) return busy === 0 ? { vms: 0, other: 0 } : null;
     return { vms: busy * share, other: busy * (1 - share) };
   }
 
