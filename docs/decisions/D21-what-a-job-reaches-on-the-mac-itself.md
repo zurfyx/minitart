@@ -37,8 +37,8 @@ minitart requires 0.24.1 or later. A Softnet older than 0.24 behind these rules 
 VM with no address, not with more of the Mac. The first version of the rules
 (`minitart firewall v1`) was written before that, and also let DHCP through, on UDP port 67
 and to 255.255.255.255. `doctor` says rules older than the current version, `v2`, are from
-an older minitart, and starts no VM on them; `doctor --fix`, which `minitart upgrade` runs,
-installs the current ones. A newer version's rules count.
+an older minitart, and minitart starts no VM on them; `doctor --fix`, which
+`minitart upgrade` runs, installs the current ones. A newer version's rules count.
 
 pf, because it is already on every Mac and it is what the owner's own rule uses. Its own
 anchor under `com.apple/`, because that needs no edit to a system file that macOS updates
