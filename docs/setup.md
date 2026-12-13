@@ -114,13 +114,13 @@ minitart selftest
 
 It boots a VM the way a job VM boots and, from inside it, tries to reach the internet (must
 work), your router and this Mac on every address it has (must not), and the VM's own
-gateway, which is also this Mac, on the ports this Mac serves to every network (none may be
-open).
+gateway, which is also this Mac, on the ports this Mac serves to every network (the
+firewall rule must drop them all).
 
 Check: it ends with `A job reaches the internet and nothing of yours.` **Do not go on until
 it does.** A `FAIL` line names what a job could reach. A port open at the VM's gateway is a
-service of this Mac that a job can talk to, with the program's name beside it; it means the
-firewall rule of step 2 is not installed or not loaded.
+service of this Mac that a job can talk to, with the program's name beside it. An open or
+refused port there means the firewall rule of step 2 is not installed or not loaded.
 
 ## 6. Start it
 

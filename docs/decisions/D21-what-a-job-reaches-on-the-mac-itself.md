@@ -31,12 +31,14 @@ itself. A rule that says what a VM may reach on the Mac, and drops the rest, nee
 the same reasoning as D04, and the owner's standing preference.
 
 DNS alone, because DHCP never reaches the Mac. Since 0.24 Softnet answers a VM's DHCP in its
-own process (its README says so, and on the Mac, with Softnet 0.26, macOS's DHCP server was
-not running and a VM's lease never expired). minitart requires 0.24.1 or later, so no VM
-starts on a Softnet that would still ask the Mac for an address. The
-first version of the rules (`minitart firewall v1`) was written for the Softnet before
-that, and also let DHCP through, on UDP port 67 and to 255.255.255.255. `doctor` counts
-those rules as not installed and installs the current ones, `v2`.
+own process (its README says it delivers the lease through its own DHCP server, and on the
+Mac, with Softnet 0.26, macOS's DHCP server was not running and a VM's lease never expired).
+minitart requires 0.24.1 or later. A Softnet older than 0.24 behind these rules would leave a
+VM with no address, not with more of the Mac. The first version of the rules
+(`minitart firewall v1`) was written before that, and also let DHCP through, on UDP port 67
+and to 255.255.255.255. `doctor` says rules older than the current version, `v2`, are from
+an older minitart, and starts no VM on them; `doctor --fix`, which `minitart upgrade` runs,
+installs the current ones. A newer version's rules count.
 
 pf, because it is already on every Mac and it is what the owner's own rule uses. Its own
 anchor under `com.apple/`, because that needs no edit to a system file that macOS updates
@@ -69,6 +71,8 @@ replace.
   one VM's network to another's, nor let a VM reach the Mac's address on another VM's
   network. `selftest` tries the Mac's addresses on the networks of the VMs running when it
   starts.
+- `selftest` passes the gateway only on silence: with the rules loaded, every port but DNS
+  times out, and a refusal means they are not.
 - `doctor` can see that the two files are in place, not that pf has the rules loaded:
   reading pf's state takes root. `selftest` is what shows they work.
 - A job still reaches the Mac's DNS resolver, and so can look up names the Mac can.

@@ -8,22 +8,22 @@ stands between the two, what is checked, and what is not covered.
 
 A job runs as an administrator inside its VM. Assume it controls the VM completely.
 
-| A job…                                              |          |                                                                                                                                |
-| --------------------------------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| reads this Mac's files, keychain or processes       | cannot   | The VM boundary: Apple's Virtualization framework. No folder is shared with a VM.                                              |
-| reads the clipboard                                 | cannot   | VMs start with `--no-clipboard`.                                                                                               |
-| reaches your router, NAS, printers, other computers | cannot   | Softnet forwards only to public internet addresses.                                                                            |
-| reaches your tailnet                                | cannot   | Same, and `100.64.0.0/10` is blocked by name.                                                                                  |
-| reaches other VMs                                   | cannot   | Each VM has its own network. Another VM's address is private, so Softnet drops it; macOS does not forward between them either. |
-| uses IPv6                                           | cannot   | Softnet drops every frame that is not IPv4 or ARP. Read in its source; `selftest` does not test it.                            |
-| reaches the internet                                | can      | It has to: checkouts, packages, GitHub itself.                                                                                 |
-| reaches this Mac at the VM's gateway address        | DNS only | The firewall rule of the setup drops everything else. See "The gateway" below.                                                 |
-| leaves something for the next job                   | cannot   | The VM is deleted. The next one is a new clone of the image.                                                                   |
-| reads the GitHub App's key                          | cannot   | The key never enters a VM.                                                                                                     |
-| registers more runners, or reads other repos        | cannot   | A VM holds the config of one runner for one job, already used.                                                                 |
-| reads the config of its own runner                  | can      | It runs as the runner's user. The config is good for that one job and nothing more.                                            |
-| uses the secrets its own workflow was given         | can      | Those are the job's. A job that leaks them is a GitHub Actions problem.                                                        |
-| uses the Mac's CPU, memory and disk                 | can      | Up to the VM's size. What a VM prints is kept up to 4 MB, for the newest 50 VMs.                                               |
+| A job…                                              |          |                                                                                                                                       |
+| --------------------------------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| reads this Mac's files, keychain or processes       | cannot   | The VM boundary: Apple's Virtualization framework. No folder is shared with a VM.                                                     |
+| reads the clipboard                                 | cannot   | VMs start with `--no-clipboard`.                                                                                                      |
+| reaches your router, NAS, printers, other computers | cannot   | Softnet forwards only to public internet addresses.                                                                                   |
+| reaches your tailnet                                | cannot   | Same, and `100.64.0.0/10` is blocked by name.                                                                                         |
+| reaches other VMs                                   | cannot   | Each VM has its own network. Another VM's address is private, so Softnet drops it; macOS does not forward between VM networks either. |
+| uses IPv6                                           | cannot   | Softnet drops every frame that is not IPv4 or ARP. Read in its source; `selftest` does not test it.                                   |
+| reaches the internet                                | can      | It has to: checkouts, packages, GitHub itself.                                                                                        |
+| reaches this Mac at the VM's gateway address        | DNS only | The firewall rule of the setup drops everything else. See "The gateway" below.                                                        |
+| leaves something for the next job                   | cannot   | The VM is deleted. The next one is a new clone of the image.                                                                          |
+| reads the GitHub App's key                          | cannot   | The key never enters a VM.                                                                                                            |
+| registers more runners, or reads other repos        | cannot   | A VM holds the config of one runner for one job, already used.                                                                        |
+| reads the config of its own runner                  | can      | It runs as the runner's user. The config is good for that one job and nothing more.                                                   |
+| uses the secrets its own workflow was given         | can      | Those are the job's. A job that leaks them is a GitHub Actions problem.                                                               |
+| uses the Mac's CPU, memory and disk                 | can      | Up to the VM's size. What a VM prints is kept up to 4 MB, for the newest 50 VMs.                                                      |
 
 ## The network is an allowlist
 
@@ -71,8 +71,8 @@ without being listed anywhere.
 
 The rule is for a VM's own gateway. Each VM has a network of its own and the Mac has an
 address on each, that VM's gateway. A VM does not reach the Mac's addresses on other VMs'
-networks because they are private, so Softnet drops them, and macOS does not forward between
-VM networks either; `selftest` tries them too.
+networks because they are private, so Softnet drops them, and macOS does not let a VM reach
+them either; `selftest` tries them too.
 
 The rule covers the 32 VM interfaces macOS creates first, `bridge100` to `bridge131`.
 minitart runs at most 28 VMs at once (2 macOS, 26 Linux), which leaves four for an image
@@ -84,7 +84,7 @@ wait on GitHub, and the dashboard says which step is missing.
 
 `minitart doctor` says whether the rules are installed, and `minitart selftest` is the
 proof: from inside a VM it tries the gateway on the ports a Mac commonly serves and on every
-port this Mac listens on for all networks, and fails for each one that opens.
+port this Mac listens on for all networks, and fails for each one that answers at all.
 
 The dashboard listens on `127.0.0.1`, which a VM cannot reach with or without the rules.
 
@@ -107,11 +107,10 @@ the way a job VM boots and, from inside it, tries to connect to:
 - this Mac, at its address on each other VM's network running when the test starts, on the
   same ports (must time out);
 - this Mac at the VM's gateway, on the ports a Mac commonly serves and every port your
-  programs listen on (nothing may accept the connection: it must be refused or time out).
+  programs listen on, all but DNS (must time out: the firewall rule drops them).
 
-Except at the gateway, a connection that is _refused_ counts as a failure of the test: a
-refusal means the packet arrived. Run it after setting up, and again after changing how the
-Mac is networked.
+A connection that is _refused_ counts as a failure of the test: a refusal means the packet
+arrived. Run it after setting up, and again after changing how the Mac is networked.
 
 ## Which repos, and who can run code
 

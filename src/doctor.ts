@@ -59,8 +59,20 @@ export const MIN_TART = '2.42.0';
  */
 export const MIN_SOFTNET = '0.24.1';
 const MIN_FREE_DISK_GB = 30;
-/** The first line firewall/install.sh writes. A change to the rules changes the version. */
-export const FIREWALL_VERSION = 'minitart firewall v2';
+/** The version of the rules firewall/install.sh writes. A change to the rules changes it. */
+const FIREWALL_RULES = 2;
+/** The first line firewall/install.sh writes. */
+export const FIREWALL_VERSION = `minitart firewall v${FIREWALL_RULES}`;
+
+/**
+ * Whether the rules a file holds are this version or a newer one: a newer minitart's rules
+ * are the ones it wants, and a manager still running while an upgrade installs them must not
+ * call them old.
+ */
+export function firewallCurrent(rules: string | null): boolean {
+  const have = rules === null ? undefined : /^# minitart firewall v(\d+)\./m.exec(rules)?.[1];
+  return have !== undefined && Number(have) >= FIREWALL_RULES;
+}
 const FIREWALL_SCRIPT = fileURLToPath(new URL('../firewall/install.sh', import.meta.url));
 
 export { atLeast };
@@ -238,7 +250,7 @@ export async function runChecks(input: DoctorInput): Promise<Check[]> {
   // firewall rules are what keep it to DNS (D21). Rules of an older version do not count:
   // the fix runs the installer again, which replaces them.
   const firewall = (input.firewall ?? readFirewall)();
-  const closed = firewall.daemon && (firewall.rules?.includes(FIREWALL_VERSION) ?? false);
+  const closed = firewall.daemon && firewallCurrent(firewall.rules);
   checks.push({
     id: 'firewall',
     ok: closed,
@@ -416,7 +428,7 @@ export function blockedBy(checks: readonly Check[], network: Network): string | 
 /** Whether the firewall rule's files are in place, for commands that boot a VM by themselves. */
 export function firewallInstalled(): boolean {
   const firewall = readFirewall();
-  return firewall.daemon && (firewall.rules?.includes(FIREWALL_VERSION) ?? false);
+  return firewall.daemon && firewallCurrent(firewall.rules);
 }
 
 /**

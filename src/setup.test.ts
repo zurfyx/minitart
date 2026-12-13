@@ -6,6 +6,7 @@ import {
   atLeast,
   blockedBy,
   FIREWALL_VERSION,
+  firewallCurrent,
   neverSleeps,
   runChecks,
   runnerCheck,
@@ -355,13 +356,20 @@ test("selftest: what this Mac serves to every network is looked for at the VM's 
   );
   assert.ok(gateway.some((probe) => probe.what === "this Mac at the VM's gateway, port 22"));
   assert.ok(gateway.every((probe) => probe.expect === 'closed'));
-  // The gateway answers by design, so only an open port is a failure there.
-  // A probe that could not find the gateway, or got no clear answer from it, proves nothing.
+  // The firewall rule drops every port at the gateway but DNS (D21): only silence passes. A
+  // refusal means the packet reached the Mac, so the rule is not loaded. A probe that could
+  // not find the gateway, or got no clear answer from it, proves nothing.
   assert.deepEqual(
     ['open', 'refused', 'timeout', 'unreachable', 'nogateway', 'not run'].map((saw) =>
       passed('closed', saw),
     ),
-    [false, true, true, false, false, false],
+    [false, false, true, false, false, false],
+  );
+  // DNS is let through by design: the gateway is not tried there.
+  assert.ok(
+    !probes({ addresses: [], gateway: null, listening: [{ port: 53, command: 'dnsd' }] }).some(
+      (probe) => 'gateway' in probe.target && probe.target.gateway === 53,
+    ),
   );
   assert.match(probeScript(gateway), /\[ -z "\$GW" \] && \{ echo "probe 0 nogateway"; exit; \}/);
   assert.deepEqual(
@@ -432,6 +440,13 @@ test('doctor: rules that still let DHCP through (v1) are from an older minitart 
   assert.equal(v2?.ok, true);
   assert.equal(v2?.detail, 'A VM reaches this Mac for DNS only');
   assert.equal(v2?.fix, null);
+  // A newer minitart's rules are not old ones (a manager still running while an upgrade
+  // installs them), and v20 is not v2.
+  assert.ok(firewallCurrent('# minitart firewall v3. Written by…'));
+  assert.ok(firewallCurrent('# minitart firewall v20.'));
+  assert.ok(!firewallCurrent('# minitart firewall v1.'));
+  assert.ok(!firewallCurrent('pass in … # minitart firewall v2'));
+  assert.ok(!firewallCurrent(null));
   // No VM starts on rules of an older version: the manager says how to put them right.
   const blocked = blockedBy(await checks(v1Rules), 'softnet');
   assert.match(blocked ?? '', /^Firewall: .*older minitart.*Run: minitart doctor --fix$/);
