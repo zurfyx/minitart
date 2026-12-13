@@ -1656,35 +1656,75 @@ test('nothing secret, and nothing a job printed, is kept: the runner’s config,
   assert.ok(!kept.includes('ghs_printedbythejob'), 'what a job printed is not kept');
 });
 
-test('a job keeps the size its kind gave its VM, and the runner the VM was cloned with (D22, D31)', async () => {
+test('a job keeps the size its kind gave its VM, and its image’s runner with that image’s date (D22, D31)', async () => {
+  // D31's copy of images.json is read again only now and then: it can be a build behind.
+  let image: { runner: string; builtAt: number } | null = {
+    runner: '2.338.2',
+    builtAt: Date.parse('2026-11-12T08:00:00Z'),
+  };
   const { github, tart, manager, history, settle } = setup({
     settings: sized({ cpu: 3, memoryMb: 6144 }, { cpu: 5, memoryMb: 12_288 }),
     deps: {
-      // images.json says one version; the VM was cloned when the image had another (D31).
-      image: () => ({ runner: '2.330.0', builtAt: Date.parse('2026-10-01T00:00:00Z') }),
-      runners: () => ({ macos: { version: '2.338.2', at: null, exact: true } }),
+      image: () => image,
+      runners: () => ({ macos: { version: '2.330.0', at: null, exact: true } }),
     },
   });
-  const job = github.queue('octo/app', ['minitart-macos'], 'mac');
-  await manager.tick();
-  await settle();
-  const [name] = tart.runners();
-  assert.ok(name);
-  github.take(name);
-  tart.print(name, 'Running job: mac');
-  github.complete(job);
-  tart.exit(name, 0);
-  await settle();
-  const [kept] = history.recent(0, 1);
+  const run = async () => {
+    const job = github.queue('octo/app', ['minitart-macos'], 'mac');
+    await manager.tick();
+    await settle();
+    const [name] = tart.runners();
+    assert.ok(name);
+    github.take(name);
+    tart.print(name, 'Running job: mac');
+    github.complete(job);
+    tart.exit(name, 0);
+    await settle();
+    return history.recent(0, 1)[0];
+  };
+  const kept = await run();
   assert.deepEqual(
     [kept?.vmCpu, kept?.vmMemoryMb, kept?.imageRunner, kept?.imageBuiltAt],
-    [5, 12_288, '2.338.2', Date.parse('2026-10-01T00:00:00Z')],
+    [5, 12_288, '2.338.2', Date.parse('2026-11-12T08:00:00Z')],
   );
+  // No images.json record: the version D31 knew, and no date that is not its own.
+  image = null;
+  const known = await run();
+  assert.deepEqual([known?.imageRunner, known?.imageBuiltAt], ['2.330.0', undefined]);
+});
+
+test('an older job of a kind GitHub gives no jobs is skipped, and memory held back only what it held', async () => {
+  let memory = { availableMb: 8 * 1024, pressure: false };
+  const t0 = Date.parse('2026-11-18T10:00:00Z');
+  const { github, tart, manager, advance, settle } = setup({
+    settings: sized({ cpu: 2, memoryMb: 4 * 1024 }, { cpu: 4, memoryMb: 12 * 1024 }),
+    deps: {
+      memory: () => memory,
+      // The macOS image's runner is past its date (D31): its job waits for a rebuild.
+      runners: () => ({ macos: { version: '2.330.0', at: t0 - 24 * 60 * 60_000, exact: true } }),
+    },
+  });
+  const minute = Math.floor(t0 / 60_000) * 60_000;
+  github.queue('octo/app', ['minitart-macos'], 'old mac');
+  advance(1000);
+  github.queue('octo/app', ['minitart-linux'], 'linux');
+  await manager.tick();
+  await settle();
+  assert.equal(tart.runners().length, 1, 'the Linux job starts past the macOS one');
+  assert.equal(manager.queueMinute(minute)?.memoryHeld, 0, 'only the skipped kind lacked room');
+  // A minute on, another Linux job does not fit: that one is held back.
+  advance(60_000);
+  memory = { availableMb: 2 * 1024, pressure: false };
+  github.queue('octo/app', ['minitart-linux'], 'linux 2');
+  await manager.tick();
+  assert.equal(manager.queueMinute(minute + 60_000)?.memoryHeld, 1);
+  await manager.stop();
 });
 
 test('a runner GitHub refuses as too old is kept as refused, not as a VM that failed (D31)', async () => {
   const { github, tart, manager, history, settle } = setup({
     settings: sized({ cpu: 3, memoryMb: 6144 }, { cpu: 5, memoryMb: 12_288 }),
+    deps: { runners: () => ({ linux: { version: '2.337.0', at: null, exact: true } }) },
   });
   github.queue('octo/app', ['minitart-linux'], 'test');
   await manager.tick();
@@ -1695,7 +1735,8 @@ test('a runner GitHub refuses as too old is kept as refused, not as a VM that fa
   await settle();
   const [vm] = history.unusedVms(0, Infinity);
   assert.deepEqual(
-    [vm?.stopReason, vm?.runnerExit, vm?.error, vm?.vmCpu, vm?.vmMemoryMb],
-    ['refused', RUNNER_TOO_OLD, undefined, 3, 6144],
+    [vm?.stopReason, vm?.runnerExit, vm?.error, vm?.vmCpu, vm?.vmMemoryMb, vm?.imageRunner],
+    ['refused', RUNNER_TOO_OLD, undefined, 3, 6144, '2.337.0'],
+    'and which runner GitHub refused',
   );
 });

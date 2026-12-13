@@ -556,7 +556,7 @@ for (const [kind, make] of [
     history.addEvent({
       at: NOW - 2 * MIN,
       kind: 'settings',
-      detail: { changed: { 'vm.memoryMb': [8192, 6144] } },
+      detail: { changed: { 'linux.memoryMb': [8192, 6144] } },
     });
     history.addEvent({ at: NOW - MIN, kind: 'drain', detail: { draining: true, by: null } });
     assert.deepEqual(
@@ -564,7 +564,11 @@ for (const [kind, make] of [
       ['started', 'settings', 'drain'],
     );
     assert.deepEqual(history.events(NOW - 2 * MIN, NOW - MIN), [
-      { at: NOW - 2 * MIN, kind: 'settings', detail: { changed: { 'vm.memoryMb': [8192, 6144] } } },
+      {
+        at: NOW - 2 * MIN,
+        kind: 'settings',
+        detail: { changed: { 'linux.memoryMb': [8192, 6144] } },
+      },
     ]);
     assert.deepEqual(history.lastEvent(['started', 'stopped'])?.detail, { version: '1.2.3' });
     assert.equal(history.lastEvent(['drain', 'settings'])?.kind, 'drain');
@@ -656,4 +660,35 @@ test('a history from before D30 gains its columns and tables; its rows know none
   const again = openHistory(dir, () => {});
   assert.equal(again.ended(0, NOW + 1).length, 2);
   again.close();
+});
+
+test('an unused_vms table from before it kept sizes and runners gains them; its rows know none', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'minitart-history-'));
+  // The table as the first build of D30 made it.
+  const old = new DatabaseSync(join(dir, 'history.db'));
+  old.exec(`CREATE TABLE unused_vms (
+    id INTEGER PRIMARY KEY, vm TEXT NOT NULL, repo TEXT NOT NULL, pool TEXT NOT NULL,
+    started_at INTEGER NOT NULL, cloned_at INTEGER, booted_at INTEGER, registered_at INTEGER,
+    listening_at INTEGER, runner_ended_at INTEGER, runner_exit INTEGER, deleted_at INTEGER,
+    stop_reason TEXT, error TEXT, ended_at INTEGER NOT NULL, UNIQUE (vm, ended_at)) STRICT`);
+  old.exec(`INSERT INTO unused_vms (vm, repo, pool, started_at, stop_reason, ended_at)
+    VALUES ('minitart-linux-000001', 'octo/app', 'linux', 1, 'idle', 2)`);
+  old.close();
+  const history = openHistory(dir, () => {});
+  history.addUnusedVm({
+    vm: 'minitart-linux-000002',
+    repo: 'octo/app',
+    pool: 'linux',
+    startedAt: 3,
+    vmCpu: 4,
+    vmMemoryMb: 8192,
+    imageRunner: '2.337.0',
+    stopReason: 'refused',
+    endedAt: 4,
+  });
+  const [before, after] = history.unusedVms(0, 10);
+  assert.equal(before?.vmCpu, undefined);
+  assert.equal(before?.imageRunner, undefined);
+  assert.deepEqual([after?.vmCpu, after?.vmMemoryMb, after?.imageRunner], [4, 8192, '2.337.0']);
+  history.close();
 });

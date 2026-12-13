@@ -74,8 +74,9 @@ minitart is improved from how it is used, so `history.db` keeps more than the pa
 - with each job, the steps of its VM (cloned, booted, runner registered and listening, job
   taken, runner exited and its code, deleted), the size its VM was given, when minitart
   first saw the job queued, its run id and attempt, why its VM stopped, its VM's peak memory
-  and CPU seconds, and the runner version it was cloned with and its image's build date;
-- the VMs that ran no job (failed to start, never reached GitHub, no job came), with why;
+  and CPU seconds, and its image's runner version and build date;
+- the VMs that ran no job (failed to start, never reached GitHub, its runner refused as too
+  old, no job came), with why, and their size and runner version;
 - in each minute's row of the charts, why jobs waited: how many were queued and how many VMs
   started and ran, of each kind, the memory the start check read and how often it held a VM
   back, draining, and how GitHub's readings went;

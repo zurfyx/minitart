@@ -17,10 +17,12 @@ Mac: minitart sends it nowhere, and it is read with `sqlite3` or `GET /api/recor
   its runner as too old, exit 7 (D31); `failed`; or what minitart stopped it for: `idle`,
   `draining`, `shutdown`, `lingered`, `unreached`, `unwatched`, `lifetime`, `blocked`), its
   VM's most memory in use and CPU seconds as `src/resources.ts` measures them every ten
-  seconds, and its runner version (the one its image had when the VM was cloned, D31, or
-  else `images.json`'s) and its image's build date. Columns of the `jobs` table.
+  seconds, and its image's runner version and build date, both from `images.json` as read
+  when the VM was made (the version D31 knew of the image only when `images.json` has none,
+  and then no date). Columns of the `jobs` table.
 - **The VMs that ran no job**: those that failed to start, never reached GitHub, whose runner
-  GitHub refused, or that no job came for. Their steps and size, why, and the error in Tart's or GitHub's words, at most 200
+  GitHub refused, or that no job came for. Their steps, size and runner version (for a refused
+  one, the version GitHub refused), why, and the error in Tart's or GitHub's words, at most 200
   characters. The `unused_vms` table, kept a year.
 - **Why jobs waited, a minute at a time**, in the charts' row of the minute: the most of
   minitart's jobs queued and VMs on their way and running at once, of each kind; the least

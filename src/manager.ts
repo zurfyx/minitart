@@ -118,6 +118,11 @@ export interface VmSteps {
   /** When `tart delete` was done. */
   deletedAt?: number;
   /**
+   * The runner version of the image it was cloned from: images.json's when the VM was made,
+   * else the one D31 knew. A refused runner (exit 7) says which version GitHub refused.
+   */
+  imageRunner?: string;
+  /**
    * Why the VM stopped: `exited` (minitart did not stop it: its runner exited, or the VM ended
    * under it), `refused` (GitHub refused its runner as too old, exit RUNNER_TOO_OLD, D31),
    * `failed` (minitart could not start it or run its runner), or what minitart stopped it
@@ -150,8 +155,7 @@ export interface DoneView extends VmSteps {
   /** The VM's most memory in use, in megabytes, and its CPU time, as measured every 10 s. */
   peakMemMb?: number;
   cpuSeconds?: number;
-  /** The runner version its image was built with, and when (images.json). */
-  imageRunner?: string;
+  /** When its image was built (images.json), for the runner version in VmSteps. */
   imageBuiltAt?: number;
   endedAt: number;
 }
@@ -1374,7 +1378,6 @@ export class Manager {
       const conclusion = lostWithVm ? 'lost' : (job?.conclusion ?? vm.result ?? 'lost');
       const queuedAt = job ? Date.parse(job.createdAt) : Number.NaN;
       const jobId = job?.id ?? vm.job?.id ?? null;
-      const imageRunner = vm.runnerVersion ?? vm.image?.runner ?? null;
       // GitHub's answer now, or what a poll saw, when GitHub cannot be asked at the end.
       const run = job ? { id: job.runId, attempt: job.runAttempt } : vm.run;
       const seenAt = jobId === null ? undefined : this.#seen.get(jobId);
@@ -1393,8 +1396,8 @@ export class Manager {
         ...(run === null ? {} : { runId: run.id }),
         ...(run?.attempt == null ? {} : { runAttempt: run.attempt }),
         ...(usage ?? {}),
-        // The runner version the VM was cloned with (D31), else what images.json says.
-        ...(imageRunner === null ? {} : { imageRunner }),
+        // The build date only with the runner version it goes with: images.json's, read when
+        // the VM was made (steps()), never paired with a version from elsewhere.
         ...(vm.image?.builtAt == null ? {} : { imageBuiltAt: vm.image.builtAt }),
         endedAt: this.#now(),
       };
@@ -1567,6 +1570,10 @@ function steps(vm: Vm): VmSteps {
   const found: VmSteps = {
     stopReason: vm.stopCode ?? (vm.error !== null ? 'failed' : refused ? 'refused' : 'exited'),
   };
+  // One source for the version: images.json read when the VM was made, which goes with its
+  // build date; else the one D31 knew of the image then.
+  const runner = vm.image?.runner ?? vm.runnerVersion;
+  if (runner !== null && runner !== undefined) found.imageRunner = runner;
   for (const key of [
     'clonedAt',
     'vmCpu',
@@ -1584,7 +1591,7 @@ function steps(vm: Vm): VmSteps {
   return found;
 }
 
-/** Settings that changed, by path (`vm.memoryMb`), each `[before, after]` (D30). */
+/** Settings that changed, by path (`linux.memoryMb`), each `[before, after]` (D30). */
 export function changes(
   before: unknown,
   after: unknown,

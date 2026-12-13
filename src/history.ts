@@ -434,6 +434,7 @@ const STEP_COLUMNS: readonly Column[] = [
   ['runner_exit', 'runnerExit', 'INTEGER'],
   ['deleted_at', 'deletedAt', 'INTEGER'],
   ['stop_reason', 'stopReason', 'TEXT'],
+  ['image_runner', 'imageRunner', 'TEXT'],
 ];
 
 /** What a job keeps since D30, besides the steps of its VM. Null where not known. */
@@ -444,7 +445,6 @@ const JOB_COLUMNS: readonly Column[] = [
   ['run_attempt', 'runAttempt', 'INTEGER'],
   ['peak_mem_mb', 'peakMemMb', 'INTEGER'],
   ['cpu_seconds', 'cpuSeconds', 'INTEGER'],
-  ['image_runner', 'imageRunner', 'TEXT'],
   ['image_built_at', 'imageBuiltAt', 'INTEGER'],
 ];
 
@@ -716,6 +716,12 @@ export class SqliteHistory implements History {
     for (const [table, had, added] of [
       ['jobs', columns, JOB_COLUMNS],
       ['samples', sampleColumns, QUEUE_COLUMNS],
+      // A table D30 made, which later gained columns of its own.
+      [
+        'unused_vms',
+        this.#db.prepare('PRAGMA table_info(unused_vms)').all() as { name: string }[],
+        STEP_COLUMNS,
+      ],
     ] as const) {
       for (const [column, , type] of added) {
         if (!had.some((one) => one.name === column)) {
