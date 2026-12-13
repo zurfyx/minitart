@@ -84,6 +84,13 @@ final class LabelTests: XCTestCase {
     XCTAssertTrue(needsOwner(state))
     XCTAssertEqual(missingSteps(state), ["Firewall"], "only what doctor --fix can put right")
   }
+
+  func testARunnerGitHubStopsGivingJobsAsksForTheOwner() {
+    let outdated: [[String: Any]] = [["pool": "linux", "past": false, "why": "GitHub stops giving runner 2.337.0 jobs on 25 Dec"]]
+    XCTAssertTrue(needsOwner(makeState(["outdated": outdated])))
+    XCTAssertEqual(barLabel(.running(makeState(["outdated": outdated])), showCount: true).mark, .attention)
+    XCTAssertFalse(needsOwner(makeState(["outdated": []])))
+  }
 }
 
 final class MenuTests: XCTestCase {

@@ -21,6 +21,9 @@ public struct State: Decodable, Sendable {
   public var version: String?
   /// The tailnet addresses the dashboard is also served at.
   public var tailnet: [String]?
+  /// The kinds whose runner GitHub stops giving jobs within a week, or already has: past
+  /// first. Sent since the runner's date is checked.
+  public var outdated: [Outdated]?
 
   public struct Present: Decodable, Sendable {
     public init(from decoder: Decoder) throws {}
@@ -46,6 +49,12 @@ public struct State: Decodable, Sendable {
     public var workflow: String
     public var url: String
     public var actor: String?
+  }
+
+  public struct Outdated: Decodable, Sendable {
+    public var pool: String
+    public var past: Bool
+    public var why: String
   }
 
   public struct Queued: Decodable, Sendable {

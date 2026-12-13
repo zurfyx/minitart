@@ -178,6 +178,12 @@ function render() {
   if (state.draining && said.lead !== 'Draining.') {
     alerts.push('Draining: the jobs that are running finish, and no new one starts.');
   }
+  // A runner GitHub stops giving jobs that the headline did not name (D31).
+  for (const kind of state.outdated ?? []) {
+    if (!words.includes(kind.why.toLowerCase())) {
+      alerts.push(`${kind.why}. Run: minitart image build ${kind.pool}`);
+    }
+  }
   if (state.shortOfMemory && !words.includes(state.shortOfMemory.toLowerCase())) {
     alerts.push(`${state.shortOfMemory}: jobs wait until there is room.`);
   }

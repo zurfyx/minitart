@@ -6,6 +6,7 @@ import { GitHubError, type GitHub, type Job, type Repo } from './github/types.ts
 import { LABELS, plan, route, type Waiting } from './schedule.ts';
 import type { History, Today } from './history.ts';
 import type { Memory } from './memory.ts';
+import { deadlineClause, deadlinePassed, SOON_MS, type Deadline } from './runner-deadline.ts';
 import { POOLS, type Pool, type Settings } from './settings.ts';
 import type { Network, Tart } from './tart.ts';
 
@@ -17,6 +18,13 @@ export function isJobVm(name: string): boolean {
 }
 
 /**
+ * How the runner exits when GitHub refuses it as too old, when it is asked to say so
+ * (`ACTIONS_RUNNER_RETURN_VERSION_DEPRECATED_EXIT_CODE=1`, runner 2.333.0 and later:
+ * `ReturnCode.RunnerVersionDeprecated` in actions/runner, PR #4285). An older runner exits 0.
+ */
+export const RUNNER_TOO_OLD = 7;
+
+/**
  * What runs in the guest. The runner's single-use config arrives on standard input and goes
  * to the runner through its environment, so it is never an argument a job could list.
  */
@@ -25,6 +33,7 @@ export const RUN_SCRIPT = [
   'cd "$HOME/actions-runner" 2>/dev/null || { echo "minitart: this image has no ~/actions-runner; build it with: minitart image build"; exit 78; }',
   'export ACTIONS_RUNNER_INPUT_JITCONFIG="$JIT"',
   'unset JIT',
+  `export ACTIONS_RUNNER_RETURN_VERSION_DEPRECATED_EXIT_CODE=1`,
   'exec ./run.sh',
 ].join('\n');
 
@@ -100,6 +109,17 @@ export interface DoneView {
   endedAt: number;
 }
 
+/**
+ * A kind whose runner GitHub has stopped giving jobs, or stops within a week (D31). `why` is
+ * the sentence that says so, without its full stop.
+ */
+export interface OutdatedView {
+  pool: Pool;
+  /** GitHub gives it no jobs now: its date is past, or it was refused. */
+  past: boolean;
+  why: string;
+}
+
 export interface RepoView {
   fullName: string;
   private: boolean;
@@ -143,6 +163,8 @@ export interface Snapshot {
   blocked: string | null;
   /** Why queued jobs are waiting, when it is for memory. */
   shortOfMemory: string | null;
+  /** The kinds whose runner GitHub stops giving jobs within a week, or already has: past first. */
+  outdated: OutdatedView[];
 }
 
 interface Vm extends VmView {
@@ -157,6 +179,8 @@ interface Vm extends VmView {
   retiring: boolean;
   /** Whether the runner has connected to GitHub and is waiting for its job. */
   listening: boolean;
+  /** The runner version of the image it was cloned from, where known (D31). */
+  runnerVersion: string | null;
   /** `tart delete` failed, so a sweep has to find this VM again. */
   removeFailed: boolean;
   /** When a running VM's job was first missing from GitHub's unfinished runs. */
@@ -184,6 +208,10 @@ export interface ManagerDeps {
    * The jobs wait on GitHub until it is.
    */
   blocked?: () => string | null;
+  /** When GitHub stops giving each image's runner jobs, where known (runner-deadline.ts). */
+  runners?: () => Partial<Record<Pool, Deadline>>;
+  /** Told when GitHub refused a runner as too old, so the dates are read again. */
+  runnerRefused?: (pool: Pool) => void;
 }
 
 /** The finished jobs the page is sent: every one of the last hour, and at least this many. */
@@ -274,6 +302,13 @@ export class Manager {
   #short: string | null = null;
   /** While set, no VM is started: the ones running finish, and then there are none (D16). */
   #draining = false;
+  /** When GitHub last refused a kind's runner as too old, and which version it was. */
+  readonly #refused: Record<Pool, { at: number; version: string | null } | null> = {
+    linux: null,
+    macos: null,
+  };
+  /** When a VM of each kind last took a job. */
+  readonly #tookJobAt: Record<Pool, number> = { linux: 0, macos: 0 };
 
   constructor(deps: ManagerDeps) {
     this.#deps = deps;
@@ -471,6 +506,7 @@ export class Manager {
   snapshot(): Snapshot {
     const jobs = [...this.#jobs.values()].flat();
     const limits = this.#limits();
+    const outdated = this.#outdated();
     const queued: QueuedView[] = [];
     for (const job of jobs) {
       if (job.status !== 'queued') continue;
@@ -487,6 +523,9 @@ export class Manager {
         note = 'The VMs on this Mac could not be listed; trying again within a minute';
       } else if (!this.#images[pool]) {
         note = `No ${pool} image yet: minitart image build ${pool}`;
+      } else if (outdated.some((kind) => kind.pool === pool && kind.past)) {
+        const why = outdated.find((kind) => kind.pool === pool)?.why ?? '';
+        note = `${why}: minitart image build ${pool}`;
       } else if (this.#now() < this.#startAfter[pool]) {
         const seconds = Math.ceil((this.#startAfter[pool] - this.#now()) / 1000);
         note = `The last ${pool} VM failed to start; trying again in ${seconds}s`;
@@ -552,7 +591,48 @@ export class Manager {
       draining: this.#draining,
       blocked: this.#blocked(),
       shortOfMemory: this.#short,
+      outdated,
     };
+  }
+
+  /**
+   * The kinds whose runner GitHub stops giving jobs within a week, or has stopped: past its
+   * date, or refused when it connected (D31). Not a kind that is turned off.
+   */
+  #outdated(): OutdatedView[] {
+    const now = this.#now();
+    const deadlines = this.#deps.runners?.() ?? {};
+    const found: OutdatedView[] = [];
+    for (const pool of POOLS) {
+      // Not a kind that is turned off or has no image: neither is one to rebuild.
+      if (this.#settings[pool].max === 0 || !this.#images[pool]) continue;
+      const deadline = deadlines[pool];
+      const refused = this.#refused[pool];
+      // A refusal of a runner the image no longer has (it was rebuilt since) is forgotten.
+      if (refused !== null && (deadline === undefined || refused.version === deadline.version)) {
+        found.push({
+          pool,
+          past: true,
+          why: `GitHub refuses ${refused.version === null ? 'the runner in this image' : `runner ${refused.version}`} as too old`,
+        });
+        continue;
+      }
+      if (deadline === undefined || deadline.at === null || deadline.at - now > SOON_MS) continue;
+      const dated = { ...deadline, at: deadline.at };
+      // Past its date, a runner that has taken a job since is not said to get none: one seen
+      // since minitart started, or one of the jobs kept that ended lately.
+      const tookSince =
+        this.#tookJobAt[pool] > dated.at ||
+        this.#done().done.some(
+          (job) => job.pool === pool && (job.jobAt ?? job.startedAt) > dated.at,
+        );
+      found.push({
+        pool,
+        past: deadlinePassed(dated, now, tookSince),
+        why: deadlineClause(dated, now, tookSince),
+      });
+    }
+    return found.sort((a, b) => Number(b.past) - Number(a.past));
   }
 
   /** What a VM printed: a live one, or one of the last few that ended. */
@@ -589,6 +669,15 @@ export class Manager {
       }
     }
     return { done: this.#recent.done, today: this.#recent.today };
+  }
+
+  /**
+   * A repo the App is on, a served one first: what GitHub is asked about runner versions
+   * with (D31). `null` until the repos have been read.
+   */
+  appRepo(): string | null {
+    const served = this.#repos.find((repo) => this.#repoState(repo) === 'watching');
+    return (served ?? this.#repos[0])?.fullName ?? null;
   }
 
   /** The repo of a job minitart ran, if `jobId` is one. Guards the job log endpoint. */
@@ -749,6 +838,8 @@ export class Manager {
       logFull: false,
       retiring: false,
       listening: false,
+      // The runner in the image it is cloned from: the image can be rebuilt while it boots.
+      runnerVersion: this.#deps.runners?.()[pool]?.version ?? null,
       removeFailed: false,
       missingSince: null,
     };
@@ -801,16 +892,29 @@ export class Manager {
         stdin: `${runner.jitConfig}\n`,
         onLine: print,
       });
-      if (vm.stopReason === null && vm.result === null) {
+      const noJob = vm.stopReason === null && vm.job === null && vm.result === null;
+      if (noJob && code === RUNNER_TOO_OLD) {
+        // Not a VM that failed: the image's runner is one GitHub no longer gives jobs (D31).
+        // The kind still waits before its next VM, as for any runner that took no job.
+        const version = vm.runnerVersion;
+        this.#refused[vm.pool] = { at: this.#now(), version };
+        const fix = `rebuild the image: minitart image build ${vm.pool}`;
+        print(`minitart: GitHub refuses this runner as too old; ${fix}`);
+        const runner = version === null ? 'its runner' : `runner ${version}`;
+        this.#say('warn', `${vm.name}: GitHub refuses ${runner} as too old; ${fix}`);
+        this.#startFailed(vm.pool);
+        this.#deps.runnerRefused?.(vm.pool);
+      } else if (noJob) {
+        // A runner that exits without ever taking a job (no runner in the image, a version
+        // GitHub refuses) would otherwise get a new VM on every round.
         print(`minitart: the runner exited with code ${code} before finishing a job`);
-      }
-      // A runner that exits without ever taking a job (no runner in the image, a version
-      // GitHub refuses) would otherwise get a new VM on every round.
-      if (vm.stopReason === null && vm.job === null && vm.result === null) {
         this.#say('warn', `${vm.name}: its runner exited with code ${code} without taking a job`);
         this.#startFailed(vm.pool);
-      } else if (vm.job !== null || vm.result !== null) {
-        this.#startFailures[vm.pool] = 0;
+      } else {
+        if (vm.stopReason === null && vm.result === null) {
+          print(`minitart: the runner exited with code ${code} before finishing a job`);
+        }
+        if (vm.job !== null || vm.result !== null) this.#startFailures[vm.pool] = 0;
       }
     } catch (error) {
       if (vm.stopReason === null) {
@@ -994,7 +1098,13 @@ export class Manager {
       if (vm.runnerId !== null) await github.removeRunner(vm.repo, vm.runnerId);
       vm.runnerId = null;
       if (vm.status === 'waiting') {
-        this.#stopVm(vm, this.#holding() ?? 'no job came for it');
+        // Past its runner's date, that is why (D31).
+        const outdated = this.#outdated().find((kind) => kind.pool === vm.pool && kind.past);
+        this.#stopVm(
+          vm,
+          this.#holding() ??
+            (outdated ? `no job came for it: ${outdated.why}` : 'no job came for it'),
+        );
       }
     } catch {
       // Still wanted, or GitHub is unreachable: the next round decides again.
@@ -1013,7 +1123,12 @@ export class Manager {
   #setStatus(vm: Vm, status: VmStatus): void {
     vm.status = status;
     vm.since = this.#now();
-    if (status === 'running') vm.jobAt ??= vm.since;
+    if (status === 'running') {
+      vm.jobAt ??= vm.since;
+      // GitHub gives this kind's runner jobs, whatever was said of it before.
+      this.#tookJobAt[vm.pool] = vm.since;
+      this.#refused[vm.pool] = null;
+    }
     this.#changed();
   }
 

@@ -47,6 +47,11 @@ export interface GitHub {
   removeRunner(repo: string, runnerId: number): Promise<void>;
   /** The log of a finished job. */
   jobLog(repo: string, jobId: number): Promise<string>;
+  /**
+   * When GitHub stops giving a runner version jobs, asked of one repo the App is on, or
+   * `null` when GitHub has set no date (runner-deadline.ts).
+   */
+  runnerDeprecation(repo: string, version: string): Promise<number | null>;
 }
 
 export class GitHubError extends Error {

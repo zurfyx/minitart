@@ -33,6 +33,21 @@ public func headline(_ state: State) -> Headline {
   if state.app == nil && state.repos.isEmpty {
     return Headline(lead: "Not connected to GitHub yet.", point: "Create the GitHub App below.")
   }
+  // A runner GitHub stops giving jobs within a week, or already has (D31).
+  if let first = state.outdated?.first, let outdated = state.outdated {
+    let kinds = outdated.filter { $0.past == first.past }
+    let names = kinds.map { $0.pool == "macos" ? "macOS" : "Linux" }.joined(separator: " and ")
+    let runners = kinds.count == 1 ? "runner" : "runners"
+    let commands = kinds.map { "minitart image build \($0.pool)" }.joined(separator: " and ")
+    // Each reason once: two images built together say the same.
+    var reasons: [String] = []
+    for kind in kinds where !reasons.contains(kind.why) { reasons.append(kind.why) }
+    return Headline(
+      lead: first.past
+        ? "GitHub gives the \(names) \(runners) no jobs."
+        : "The \(names) \(runners) \(kinds.count == 1 ? "is" : "are") out of date.",
+      point: "\(reasons.joined(separator: "; ")). Run: \(commands)")
+  }
   let running = state.vms.filter { $0.status == "running" }.count
   if state.draining {
     return Headline(

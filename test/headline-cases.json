@@ -327,5 +327,158 @@
       "lead": "Not connected to GitHub yet.",
       "point": "Create the GitHub App below."
     }
+  },
+  {
+    "case": "a runner GitHub stops giving jobs within a week beats jobs waiting",
+    "state": {
+      "app": {},
+      "repos": [{}],
+      "vms": [
+        {
+          "status": "running"
+        }
+      ],
+      "queued": [
+        {
+          "note": "Every Linux slot is in use (1 of 1)"
+        }
+      ],
+      "draining": false,
+      "blocked": null,
+      "githubError": null,
+      "today": {
+        "finished": 0
+      },
+      "outdated": [
+        {
+          "pool": "linux",
+          "past": false,
+          "why": "GitHub stops giving runner 2.337.0 jobs on 25 Dec"
+        }
+      ]
+    },
+    "headline": {
+      "lead": "The Linux runner is out of date.",
+      "point": "GitHub stops giving runner 2.337.0 jobs on 25 Dec. Run: minitart image build linux"
+    }
+  },
+  {
+    "case": "a runner GitHub gives no jobs beats draining, and one only going out of date",
+    "state": {
+      "app": {},
+      "repos": [{}],
+      "vms": [],
+      "queued": [],
+      "draining": true,
+      "blocked": null,
+      "githubError": null,
+      "today": {
+        "finished": 0
+      },
+      "outdated": [
+        {
+          "pool": "macos",
+          "past": true,
+          "why": "GitHub stopped giving runner 2.337.0 jobs on 25 Dec"
+        },
+        {
+          "pool": "linux",
+          "past": false,
+          "why": "GitHub stops giving runner 2.338.2 jobs around 9 Jan"
+        }
+      ]
+    },
+    "headline": {
+      "lead": "GitHub gives the macOS runner no jobs.",
+      "point": "GitHub stopped giving runner 2.337.0 jobs on 25 Dec. Run: minitart image build macos"
+    }
+  },
+  {
+    "case": "both runners refused",
+    "state": {
+      "app": {},
+      "repos": [{}],
+      "vms": [],
+      "queued": [],
+      "draining": false,
+      "blocked": null,
+      "githubError": null,
+      "today": {
+        "finished": 0
+      },
+      "outdated": [
+        {
+          "pool": "linux",
+          "past": true,
+          "why": "GitHub refuses runner 2.337.0 as too old"
+        },
+        {
+          "pool": "macos",
+          "past": true,
+          "why": "GitHub refuses runner 2.337.0 as too old"
+        }
+      ]
+    },
+    "headline": {
+      "lead": "GitHub gives the Linux and macOS runners no jobs.",
+      "point": "GitHub refuses runner 2.337.0 as too old. Run: minitart image build linux and minitart image build macos"
+    }
+  },
+  {
+    "case": "GitHub failing beats an outdated runner",
+    "state": {
+      "app": {},
+      "repos": [{}],
+      "vms": [],
+      "queued": [],
+      "draining": false,
+      "blocked": null,
+      "githubError": "x",
+      "today": {
+        "finished": 0
+      },
+      "outdated": [
+        {
+          "pool": "linux",
+          "past": true,
+          "why": "GitHub stopped giving runner 2.337.0 jobs on 25 Dec"
+        }
+      ]
+    },
+    "headline": {
+      "lead": "minitart cannot read GitHub.",
+      "point": "x"
+    }
+  },
+  {
+    "case": "two runners with different dates say both",
+    "state": {
+      "app": {},
+      "repos": [{}],
+      "vms": [],
+      "queued": [],
+      "draining": false,
+      "blocked": null,
+      "githubError": null,
+      "today": {
+        "finished": 0
+      },
+      "outdated": [
+        {
+          "pool": "linux",
+          "past": false,
+          "why": "GitHub stops giving runner 2.337.0 jobs on 25 Dec"
+        },
+        {
+          "pool": "macos",
+          "past": false,
+          "why": "GitHub stops giving runner 2.338.2 jobs on 28 Dec"
+        }
+      ]
+    },
+    "headline": {
+      "lead": "The Linux and macOS runners are out of date.",
+      "point": "GitHub stops giving runner 2.337.0 jobs on 25 Dec; GitHub stops giving runner 2.338.2 jobs on 28 Dec. Run: minitart image build linux and minitart image build macos"
+    }
   }
 ]

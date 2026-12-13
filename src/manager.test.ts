@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { isJobVm, Manager, RUN_SCRIPT } from './manager.ts';
+import { isJobVm, Manager, RUN_SCRIPT, RUNNER_TOO_OLD } from './manager.ts';
+import type { Deadline } from './runner-deadline.ts';
 import { defaultSettings, type Settings } from './settings.ts';
 import { FakeGitHub, FakeTart, SERVED } from './testing/fakes.ts';
 import { GitHubError } from './github/types.ts';
@@ -36,6 +37,7 @@ function setup(options: { settings?: Partial<Settings>; network?: Network } = {}
     saved,
     history,
     advance: (ms: number) => (now += ms),
+    now: () => now,
     /** Lets the VM lifecycles run as far as they can. */
     settle: async () => {
       for (let i = 0; i < 20; i++) await new Promise((resolve) => setImmediate(resolve));
@@ -776,4 +778,226 @@ test('a VM is started only when the Mac has the memory for it; otherwise the job
   await round();
   assert.equal(manager.snapshot().shortOfMemory, null);
   await manager.stop();
+});
+
+/** A manager told when GitHub stops giving the image's runner jobs (D31). */
+function withRunners(deadline: { linux?: Deadline }) {
+  const world = setup();
+  const refused: string[] = [];
+  const manager = new Manager({
+    github: () => world.github,
+    tart: world.tart,
+    network: 'softnet',
+    settings: { ...defaultSettings(machine), repos: SERVED },
+    saveSettings: () => {},
+    history: world.history,
+    now: () => world.now(),
+    sleep: () => new Promise((resolve) => setImmediate(resolve)),
+    runners: () => deadline,
+    runnerRefused: (pool) => refused.push(pool),
+  });
+  return { ...world, manager, refused };
+}
+
+test('the runner is asked to exit with its own code when GitHub refuses it as too old', () => {
+  assert.equal(RUNNER_TOO_OLD, 7);
+  assert.match(RUN_SCRIPT, /^export ACTIONS_RUNNER_RETURN_VERSION_DEPRECATED_EXIT_CODE=1$/m);
+  // Before the runner starts, so that run.sh sees it.
+  assert.ok(
+    RUN_SCRIPT.indexOf('DEPRECATED_EXIT_CODE') < RUN_SCRIPT.indexOf('exec ./run.sh'),
+    'set before the runner starts',
+  );
+});
+
+test('a runner GitHub refuses as too old is said plainly, and the queue says why it waits', async () => {
+  const deadline: { linux?: Deadline } = {
+    linux: { version: '2.337.0', at: null, exact: true },
+  };
+  const { github, tart, manager, settle, refused } = withRunners(deadline);
+  github.queue('octo/app', ['minitart-linux'], 'test');
+  await manager.tick();
+  await settle();
+  const [name] = tart.runners();
+  assert.ok(name);
+  tart.exit(name, RUNNER_TOO_OLD);
+  await settle();
+
+  const said = manager.snapshot().log.map((line) => line.text);
+  assert.ok(
+    said.includes(
+      `${name}: GitHub refuses runner 2.337.0 as too old; rebuild the image: minitart image build linux`,
+    ),
+  );
+  assert.ok(!said.some((text) => text.includes('exited with code')), 'not a generic failure');
+  assert.match(manager.vmLog(name)?.join('\n') ?? '', /GitHub refuses this runner as too old/);
+  assert.deepEqual(refused, ['linux'], 'the dates are read again');
+  assert.deepEqual(manager.snapshot().outdated, [
+    { pool: 'linux', past: true, why: 'GitHub refuses runner 2.337.0 as too old' },
+  ]);
+  assert.equal(
+    manager.snapshot().queued[0]?.note,
+    'GitHub refuses runner 2.337.0 as too old: minitart image build linux',
+  );
+
+  // Rebuilt, the image's runner is another one: what was said of the old one is forgotten.
+  deadline.linux = { version: '2.339.0', at: null, exact: true };
+  assert.deepEqual(manager.snapshot().outdated, []);
+});
+
+test('a refused runner is forgotten once one of its kind takes a job', async () => {
+  const { github, tart, manager, settle, advance } = withRunners({});
+  const job = github.queue('octo/app', ['minitart-linux'], 'test');
+  await manager.tick();
+  await settle();
+  const [first] = tart.runners();
+  assert.ok(first);
+  tart.exit(first, RUNNER_TOO_OLD);
+  await settle();
+  // Without a date read, the refusal is said all the same.
+  assert.deepEqual(manager.snapshot().outdated, [
+    { pool: 'linux', past: true, why: 'GitHub refuses the runner in this image as too old' },
+  ]);
+
+  advance(10 * 60_000);
+  await manager.tick();
+  await settle();
+  const [second] = tart.runners();
+  assert.ok(second);
+  assert.equal(github.take(second)?.id, job.id);
+  tart.print(second, '2026-11-18 10:10:05Z: Running job: test');
+  assert.deepEqual(manager.snapshot().outdated, []);
+});
+
+test("a runner's date is named from a week before it, and past it, explains the queue", async () => {
+  const deadline: { linux?: Deadline } = {};
+  const { github, tart, manager: m, settle, now } = withRunners(deadline);
+  const day = 24 * 60 * 60_000;
+  await m.tick();
+  deadline.linux = { version: '2.337.0', at: now() + 8 * day, exact: true };
+  assert.deepEqual(m.snapshot().outdated, [], 'more than a week off: Health says it, not this');
+
+  deadline.linux = { version: '2.337.0', at: Date.parse('2026-11-24T00:00:00Z'), exact: true };
+  assert.deepEqual(m.snapshot().outdated, [
+    { pool: 'linux', past: false, why: 'GitHub stops giving runner 2.337.0 jobs on 24 Nov' },
+  ]);
+
+  // Only an estimate gone by: it may have stopped, and the queue is not said to wait for it.
+  deadline.linux = { version: '2.337.0', at: Date.parse('2026-11-16T00:00:00Z'), exact: false };
+  github.queue('octo/app', ['minitart-linux'], 'test');
+  await m.tick();
+  await settle();
+  assert.deepEqual(m.snapshot().outdated, [
+    {
+      pool: 'linux',
+      past: false,
+      why: 'GitHub may have stopped giving runner 2.337.0 jobs around 16 Nov',
+    },
+  ]);
+  assert.equal(m.snapshot().queued[0]?.note, null);
+
+  // GitHub's own date gone by: it gives the runner no jobs, and the queue says so.
+  deadline.linux = { version: '2.337.0', at: Date.parse('2026-11-16T00:00:00Z'), exact: true };
+  assert.deepEqual(m.snapshot().outdated, [
+    { pool: 'linux', past: true, why: 'GitHub stopped giving runner 2.337.0 jobs on 16 Nov' },
+  ]);
+  assert.equal(
+    m.snapshot().queued[0]?.note,
+    'GitHub stopped giving runner 2.337.0 jobs on 16 Nov: minitart image build linux',
+  );
+
+  // Past its date and still given a job: it is out of date, not refused.
+  const [name] = tart.runners();
+  assert.ok(name);
+  github.take(name);
+  tart.print(name, '2026-11-18 10:00:05Z: Running job: test');
+  assert.deepEqual(m.snapshot().outdated, [
+    { pool: 'linux', past: false, why: 'GitHub was to stop giving runner 2.337.0 jobs on 16 Nov' },
+  ]);
+
+  // A kind that is turned off is not one to rebuild.
+  m.updateSettings({ ...m.settings, linux: { ...m.settings.linux, max: 0 } });
+  assert.deepEqual(m.snapshot().outdated, []);
+});
+
+test('a job kept since the date says GitHub still gave the runner jobs, after a restart too', async () => {
+  const deadline = {
+    linux: { version: '2.337.0', at: Date.parse('2026-11-16T00:00:00Z'), exact: true },
+  };
+  const { manager, history } = withRunners(deadline);
+  history.add({
+    vm: 'minitart-linux-a1b2c3',
+    repo: 'octo/app',
+    pool: 'linux',
+    job: { id: 1, name: 'test', workflow: 'CI', url: '' },
+    conclusion: 'success',
+    startedAt: Date.parse('2026-11-18T09:40:00Z'),
+    jobAt: Date.parse('2026-11-18T09:41:00Z'),
+    endedAt: Date.parse('2026-11-18T09:50:00Z'),
+  });
+  await manager.tick();
+  assert.deepEqual(manager.snapshot().outdated, [
+    { pool: 'linux', past: false, why: 'GitHub was to stop giving runner 2.337.0 jobs on 16 Nov' },
+  ]);
+});
+
+test('a kind with no image has no runner to rebuild', async () => {
+  const { tart, manager } = withRunners({
+    linux: { version: '2.337.0', at: Date.parse('2026-11-16T00:00:00Z'), exact: true },
+  });
+  tart.vms.delete('minitart-base-linux');
+  await manager.tick();
+  assert.deepEqual(manager.snapshot().outdated, []);
+});
+
+test('a refusal is filed under the runner of the image the VM was cloned from', async () => {
+  const deadline: { linux?: Deadline } = {
+    linux: { version: '2.337.0', at: null, exact: true },
+  };
+  const { github, tart, manager, settle } = withRunners(deadline);
+  github.queue('octo/app', ['minitart-linux'], 'test');
+  await manager.tick();
+  await settle();
+  const [name] = tart.runners();
+  assert.ok(name);
+  // Rebuilt while the VM booted: the refusal is the old runner's, and the new one is not blamed.
+  deadline.linux = { version: '2.339.0', at: null, exact: true };
+  tart.exit(name, RUNNER_TOO_OLD);
+  await settle();
+  assert.ok(
+    manager
+      .snapshot()
+      .log.some((line) => line.text.includes('GitHub refuses runner 2.337.0 as too old')),
+  );
+  assert.deepEqual(manager.snapshot().outdated, []);
+});
+
+test("a VM no job came for, past its runner's date, says why when it is removed", async () => {
+  const deadline = {
+    linux: { version: '2.337.0', at: Date.parse('2026-11-16T00:00:00Z'), exact: true },
+  };
+  const { github, tart, manager, settle, advance } = withRunners(deadline);
+  const job = github.queue('octo/app', ['minitart-linux'], 'test');
+  await manager.tick();
+  await settle();
+  assert.equal(tart.runners().length, 1);
+  // The job goes elsewhere (cancelled): the VM waits its idle time, then goes.
+  github.complete(job, 'cancelled');
+  advance(10 * 60_000);
+  await manager.tick();
+  await settle();
+  await manager.tick();
+  await settle();
+  assert.ok(
+    manager
+      .snapshot()
+      .log.some((line) =>
+        line.text.endsWith(
+          'removed (no job came for it: GitHub stopped giving runner 2.337.0 jobs on 16 Nov)',
+        ),
+      ),
+    manager
+      .snapshot()
+      .log.map((line) => line.text)
+      .join('\n'),
+  );
 });

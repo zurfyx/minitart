@@ -39,8 +39,8 @@ inverted.
   text colour except on hover.
 - **Scrollbars have no track**: a quiet thumb over the page's own colour.
 - **Numbers are tabular**, so a ticking duration does not shift its row.
-- **The headline says what needs the owner**, most important first: no job can start; jobs
-  wait, and why; all is flowing; idle
+- **The headline says what needs the owner**, most important first: no job can start; a
+  runner GitHub stops giving jobs; jobs wait, and why; all is flowing; idle
   ([D23](decisions/D23-what-the-dashboard-leads-with.md)). A resource is named only as the
   reason a job waits: a busy CPU is the Mac doing its work, and says nothing to do.
 - **The timeline is the slots**: a lane per VM the kind may run, a bar per VM, light while

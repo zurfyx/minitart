@@ -44,7 +44,9 @@ or remove one only with the app.
    runner that exists for one job, named after the VM.
 6. **Run.** `tart exec` starts the runner in the guest. The config goes in on standard input
    and reaches the runner through its environment, never as an argument. The runner takes
-   one job, and its output is the VM's log.
+   one job, and its output is the VM's log. A runner GitHub refuses as too old exits with
+   code 7, which minitart says as "rebuild the image", not as a VM that failed
+   ([D31](decisions/D31-the-runner-has-a-date.md)).
 7. **Delete.** When the runner exits, `tart stop`, `tart delete`. The job is added to the
    done list with GitHub's link to it.
 
@@ -111,25 +113,26 @@ manifest flow) and installs on the repos of their choice. A repo is served when 
 installed on it and the owner has turned it on in the dashboard
 ([D03](decisions/D03-a-github-app-is-the-allowlist.md)).
 
-| Permission                     | Why                                              |
-| ------------------------------ | ------------------------------------------------ |
-| Administration: read and write | Register and remove a repo's self-hosted runners |
-| Actions: read                  | List workflow runs and jobs; read job logs       |
-| Metadata: read                 | Required by GitHub for every App                 |
+| Permission                     | Why                                                                                                |
+| ------------------------------ | -------------------------------------------------------------------------------------------------- |
+| Administration: read and write | Register and remove a repo's self-hosted runners, and ask when a runner version stops getting jobs |
+| Actions: read                  | List workflow runs and jobs; read job logs                                                         |
+| Metadata: read                 | Required by GitHub for every App                                                                   |
 
 The App subscribes to no events and its webhook is inactive.
 
-| Request                                                    | When                                                                               |
-| ---------------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| `GET /app/installations`, `GET /installation/repositories` | Once a minute: what the App can see                                                |
-| `POST /app/installations/{id}/access_tokens`               | When a token nears its hour                                                        |
-| `GET /repos/{repo}/actions/runs?status={status}`           | Every poll, per watched repo, once for each status of a run that has not completed |
-| `GET /repos/{repo}/actions/runs`                           | Every poll, per watched repo: the newest 100, for a run the lists by status miss   |
-| `GET /repos/{repo}/actions/runs/{id}/jobs`                 | Every poll, per active run                                                         |
-| `GET /repos/{repo}/actions/runs/{id}`                      | Once per run not seen in the lists: who triggered it                               |
-| `POST /repos/{repo}/actions/runners/generate-jitconfig`    | Once per VM                                                                        |
-| `DELETE /repos/{repo}/actions/runners/{id}`                | For a VM that got no job                                                           |
-| `GET /repos/{repo}/actions/jobs/{id}/logs`                 | When a log is opened                                                               |
+| Request                                                    | When                                                                                                                                                               |
+| ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `GET /app/installations`, `GET /installation/repositories` | Once a minute: what the App can see                                                                                                                                |
+| `POST /app/installations/{id}/access_tokens`               | When a token nears its hour                                                                                                                                        |
+| `GET /repos/{repo}/actions/runs?status={status}`           | Every poll, per watched repo, once for each status of a run that has not completed                                                                                 |
+| `GET /repos/{repo}/actions/runs`                           | Every poll, per watched repo: the newest 100, for a run the lists by status miss                                                                                   |
+| `GET /repos/{repo}/actions/runs/{id}/jobs`                 | Every poll, per active run                                                                                                                                         |
+| `GET /repos/{repo}/actions/runs/{id}`                      | Once per run not seen in the lists: who triggered it                                                                                                               |
+| `POST /repos/{repo}/actions/runners/generate-jitconfig`    | Once per VM                                                                                                                                                        |
+| `DELETE /repos/{repo}/actions/runners/{id}`                | For a VM that got no job                                                                                                                                           |
+| `GET /repos/{repo}/actions/jobs/{id}/logs`                 | When a log is opened                                                                                                                                               |
+| `GET /repos/{repo}/actions/runners/deprecations/{version}` | Once a day per runner version in an image, of one repo: when it stops getting jobs. An hour after a failed read; after a refused runner, at most every ten minutes |
 
 ## On disk
 

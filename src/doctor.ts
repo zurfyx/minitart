@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import type { Pool, Settings } from './settings.ts';
 import type { TailnetName } from './tailnet.ts';
 import type { Network } from './tart.ts';
+import { atLeast, deadlineClause, SOON_MS, type Deadline } from './runner-deadline.ts';
 import { DEVELOPMENT } from './version.ts';
 
 export interface Check {
@@ -58,15 +59,7 @@ const MIN_FREE_DISK_GB = 30;
 export const FIREWALL_VERSION = 'minitart firewall v1';
 const FIREWALL_SCRIPT = fileURLToPath(new URL('../firewall/install.sh', import.meta.url));
 
-/** Whether dotted version `have` is at least `want`. */
-export function atLeast(have: string, want: string): boolean {
-  const parse = (version: string) => (version.match(/\d+/g) ?? []).slice(0, 3).map(Number);
-  const [a, b] = [parse(have), parse(want)];
-  for (let i = 0; i < 3; i++) {
-    if ((a[i] ?? 0) !== (b[i] ?? 0)) return (a[i] ?? 0) > (b[i] ?? 0);
-  }
-  return true;
-}
+export { atLeast };
 
 export interface DoctorInput {
   network: Network;
@@ -82,8 +75,17 @@ export interface DoctorInput {
   softnet?: () => { path: string; uid: number; mode: number } | null;
   /** Whether the rules that close this Mac to its VMs are installed, and at which version. */
   firewall?: () => { rules: string | null; daemon: boolean };
-  /** The runner version in each kind's image, and GitHub's newest, where known. */
-  runners?: { have: Partial<Record<Pool, string>>; latest: string | null };
+  /**
+   * The runner version in each kind's image, GitHub's newest, and when GitHub stops giving
+   * each image's runner jobs, where known (runner-deadline.ts).
+   */
+  runners?: {
+    have: Partial<Record<Pool, string>>;
+    latest: string | null;
+    deadlines?: Partial<Record<Pool, Deadline>>;
+  };
+  /** The time the dates are told against. */
+  now?: number;
   /** The version running, and the newest one released, where known. */
   versions?: { running: string; latest: string | null };
   /** Free space on the disk that holds the VMs, in GB. */
@@ -95,6 +97,47 @@ export interface DoctorInput {
    * Softnet, since it drains first and puts Softnet's pin and permission back.
    */
   fromBrew?: boolean;
+}
+
+/**
+ * The runner in a kind's image, when there is something to say of it. Its image never
+ * updates it, and GitHub stops giving an old runner jobs (runner-deadline.ts): with a date,
+ * the check says it, and from a week before, or once past, it is no longer only advice.
+ */
+export function runnerCheck(
+  pool: Pool,
+  runners: DoctorInput['runners'],
+  now: number,
+): Check | null {
+  const have = runners?.have[pool];
+  if (have === undefined) return null;
+  const latest = runners?.latest ?? null;
+  const deadline = runners?.deadlines?.[pool];
+  const title = pool === 'linux' ? 'Linux runner' : 'macOS runner';
+  const fix = `minitart image build ${pool}`;
+  if (deadline !== undefined && deadline.version === have && deadline.at !== null) {
+    const at = deadline.at;
+    return {
+      id: `runner-${pool}`,
+      ok: false,
+      ...(at - now > SOON_MS ? { optional: true } : {}),
+      title,
+      detail: `${deadlineClause({ ...deadline, at }, now)}: rebuild the image`,
+      fix,
+    };
+  }
+  if (latest === null || atLeast(have, latest)) return null;
+  return {
+    id: `runner-${pool}`,
+    ok: false,
+    optional: true,
+    title,
+    detail:
+      deadline?.exact === true
+        ? `The image has runner ${have}; ${latest} is out. GitHub has set no date to stop it yet`
+        : `The image has runner ${have}; ${latest} is out. GitHub stops giving old runners jobs`,
+    fix,
+  };
 }
 
 /** Softnet creates a network interface, which takes root: the binary must be setuid root. */
@@ -215,20 +258,8 @@ export async function runChecks(input: DoctorInput): Promise<Check[]> {
       detail: off ? 'Turned off' : present ? name : `${name} has not been built`,
       fix: present || off ? null : `minitart image build ${pool}`,
     });
-    // GitHub stops accepting a runner some weeks after a newer one is out, and a job
-    // handed to a retired runner fails instead of waiting.
-    const have = input.runners?.have[pool];
-    const latest = input.runners?.latest ?? null;
-    if (present && !off && have !== undefined && latest !== null && have !== latest) {
-      checks.push({
-        id: `runner-${pool}`,
-        ok: false,
-        optional: true,
-        title: pool === 'linux' ? 'Linux runner' : 'macOS runner',
-        detail: `The image has runner ${have}; the newest is ${latest}. GitHub retires old runners`,
-        fix: `minitart image build ${pool}`,
-      });
-    }
+    const runner = runnerCheck(pool, input.runners, input.now ?? Date.now());
+    if (present && !off && runner !== null) checks.push(runner);
   }
 
   checks.push({

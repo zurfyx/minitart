@@ -435,3 +435,25 @@ test('the App is known by what GitHub calls it now, so a rename does not leave a
     await assert.rejects(appIdentity(app, odd.fetch));
   }
 });
+
+test("a runner's date is asked of the repo, and only a plain version goes into the path", async () => {
+  const { fetch, calls } = fakeFetch({
+    'GET /repos/octo/app/actions/runners/deprecations/2.337.0': () =>
+      Response.json({
+        runner_version: '2.337.0',
+        registration_deprecates_at: null,
+        runtime_deprecates_at: '2026-12-25T15:32:22Z',
+      }),
+  });
+  const client = new GitHubClient(auth, fetch);
+  assert.equal(
+    await client.runnerDeprecation('octo/app', '2.337.0'),
+    Date.parse('2026-12-25T15:32:22Z'),
+  );
+  // A version is read from images.json on this Mac: nothing else in it reaches a URL.
+  for (const version of ['../../../user', '2.337.0?x=1', '2.337', '']) {
+    await assert.rejects(client.runnerDeprecation('octo/app', version), /Not a runner version/);
+  }
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0]?.headers['authorization'], 'Bearer ghs_x');
+});
