@@ -100,10 +100,10 @@ test('room: how many more VMs of each kind could start, by memory and by free sl
   // VM already waits for, counted once.
   const next = { ...queued(null), pool: 'macos' };
   assert.equal(room(state({ room: { linux: 2, macos: 1 }, queued: [next] })), 'Room for 2 Linux');
-  const idle = { ...vm('waiting'), name: 'minitart-macos-0000aa', pool: 'macos' };
+  // Counted once: a Linux VM with no job yet is the VM on its way for the Linux job queued.
   assert.equal(
-    room(state({ room: { linux: 2, macos: 1 }, queued: [next], vms: [idle] })),
-    'Room for 2 Linux',
+    room(state({ room: { linux: 2, macos: 1 }, queued: [queued(null)], vms: [vm('waiting')] })),
+    'Room for 1 Linux or 1 macOS',
   );
   // A job that waits for memory is not on its way.
   const short = { ...queued('This Mac has 3 GB of memory to spare'), pool: 'macos' };
