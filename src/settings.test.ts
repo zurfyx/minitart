@@ -320,6 +320,24 @@ test('a file saved with one size for every VM gives both kinds that size', () =>
   assert.deepEqual([tiny.macos.cpu, tiny.macos.memoryMb], [2, 4096]);
   assert.deepEqual(tiny.repos, ['octo/app']);
 
+  // A file that fit the Mac only with macOS VMs below their floor: fewer of them, at the
+  // floor, and nothing else lost. 6 × 2 GB and 2 × 2 GB were all of 16 GB.
+  const small = { cpus: 8, memoryBytes: 16 * GB };
+  const tight = mergeSettings(
+    defaultSettings(small),
+    { ...before, linux: { max: 6, image: 'minitart-base-linux' }, vm: { cpu: 2, memoryMb: 2048 } },
+    small,
+    { saved: true },
+  );
+  assert.deepEqual([tight.linux.max, tight.linux.memoryMb], [6, 2048]);
+  assert.deepEqual([tight.macos.max, tight.macos.memoryMb], [1, 4096]);
+  assert.deepEqual(tight.repos, ['octo/app']);
+  // What the dashboard sends is not lowered for it.
+  assert.throws(
+    () => mergeSettings(tight, { macos: { max: 2 } }, small),
+    /need more memory than this Mac has/,
+  );
+
   // A one size out of range is still refused, by its own name.
   assert.throws(
     () => mergeSettings(base, { vm: { memoryMb: 1 } }, mini, { saved: true }),

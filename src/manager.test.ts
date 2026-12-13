@@ -1057,6 +1057,11 @@ test('each kind is cloned at its own size, and the start check sets aside each k
     manager.snapshot().shortOfMemory ?? '',
     /10 GB of memory to spare and a macOS VM needs 12 GB/,
   );
+  // Each says why: the macOS job for room, the Linux job behind the older macOS one.
+  assert.deepEqual(
+    manager.snapshot().queued.map((job) => job.note?.replace(/^.*: /, '')),
+    ['the job waits until there is room', 'an older macOS job starts first'],
+  );
 
   // 14 GB: the macOS VM starts at its size, and the 2 GB left is no room for a Linux one.
   memory = { availableMb: 14 * 1024, pressure: false };
@@ -1085,13 +1090,14 @@ test('each kind is cloned at its own size, and the start check sets aside each k
   assert.deepEqual(manager.snapshot().room, { linux: 4, macos: 1 });
 
   // A size changed later is what the next VM gets; the ones up keep theirs.
-  manager.updateSettings(sized({ cpu: 3, memoryMb: 6 * 1024 }, { cpu: 6, memoryMb: 12 * 1024 }));
-  assert.deepEqual(manager.snapshot().room, { linux: 2, macos: 1 }, '16 GB left of 20, at 6 GB');
+  // Set aside for the VM up is its own 4 GB, not the new 8: 16 GB left of 20.
+  manager.updateSettings(sized({ cpu: 3, memoryMb: 8 * 1024 }, { cpu: 6, memoryMb: 12 * 1024 }));
+  assert.deepEqual(manager.snapshot().room, { linux: 2, macos: 1 });
   github.queue('octo/app', ['minitart-linux'], 'test');
   await round();
   const second = ofKind('linux').find((name) => name !== linux);
   assert.ok(second);
-  assert.deepEqual(tart.sizes.get(second), { cpu: 3, memoryMb: 6 * 1024 });
+  assert.deepEqual(tart.sizes.get(second), { cpu: 3, memoryMb: 8 * 1024 });
   assert.deepEqual(tart.sizes.get(linux), { cpu: 2, memoryMb: 4 * 1024 });
 
   // macOS short of memory: no room, whatever the numbers say. Not known: no figure at all.

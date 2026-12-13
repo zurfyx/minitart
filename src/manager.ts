@@ -311,6 +311,8 @@ export class Manager {
   #stopping = false;
   /** Why the last round started fewer VMs than the queue wanted, when memory was why. */
   #short: string | null = null;
+  /** The kind of the VM memory was short for, when it was its size and not macOS's pressure. */
+  #shortFor: Pool | null = null;
   /** While set, no VM is started: the ones running finish, and then there are none (D16). */
   #draining = false;
   /** When GitHub last refused a kind's runner as too old, and which version it was. */
@@ -490,6 +492,7 @@ export class Manager {
       let leftMb =
         memory === null ? Number.POSITIVE_INFINITY : memory.availableMb - this.#setAsideMb();
       this.#short = null;
+      this.#shortFor = null;
       // Oldest first, also across kinds: a smaller VM does not start ahead of an older job
       // waiting for a bigger one, or Linux jobs that keep coming could keep a macOS job
       // waiting for good.
@@ -499,6 +502,7 @@ export class Manager {
           this.#short = memory.pressure
             ? 'macOS says this Mac is short of memory'
             : `This Mac has ${gb(Math.max(0, leftMb))} GB of memory to spare and a ${KIND[launch.pool]} VM needs ${gb(needMb)} GB`;
+          this.#shortFor = memory.pressure ? null : launch.pool;
           break;
         }
         leftMb -= needMb;
@@ -572,7 +576,13 @@ export class Manager {
         if (covered > 0) spare.set(key, covered - 1);
         else if (count[job.pool] < limits[job.pool]) {
           count[job.pool]++;
-          if (this.#short !== null) job.note = `${this.#short}: the job waits until there is room`;
+          if (this.#short !== null) {
+            // A job of the other kind waits behind the older one that does not fit yet.
+            job.note =
+              this.#shortFor !== null && this.#shortFor !== job.pool
+                ? `${this.#short}: an older ${KIND[this.#shortFor]} job starts first`
+                : `${this.#short}: the job waits until there is room`;
+          }
         } else if (limits[job.pool] > 0) {
           const kind = job.pool === 'macos' ? 'macOS' : 'Linux';
           job.note = `Every ${kind} slot is in use (${count[job.pool]} of ${limits[job.pool]})`;

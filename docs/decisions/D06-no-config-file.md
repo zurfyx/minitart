@@ -9,7 +9,9 @@ There is no file the owner writes. Each thing that could be configuration has on
 - **Which repos**: the App's installation on GitHub, and a switch per repo in the dashboard
   ([D03](D03-a-github-app-is-the-allowlist.md)).
 - **How many VMs, and how big**: computed from the Mac's memory and cores on first start,
-  changed in the dashboard. Each VM gets a fifth of the memory, between 4 and 8 GB. As many
+  changed in the dashboard, each kind on its own. Each VM, Linux or macOS, starts with a
+  fifth of the memory, between 4 and 8 GB, and the owner can then size each kind for its
+  jobs. As many
   may run at once as fit in three quarters of the memory, with two CPUs' worth of the Mac
   each at least: two macOS ones, which is Apple's limit, and the rest Linux. All of them
   busy want about as many CPUs as the Mac has.
@@ -46,5 +48,5 @@ more than there is only slows things for a while.
   ([D10](D10-the-dashboard.md), [D20](D20-the-dashboard-on-a-tailnet.md)), or by editing the
   file while minitart is stopped.
 - A setting is added only when a default cannot be right. The list stays short.
-- One size for every job. A job that needs more than the default (a large build) has no way
-  to ask for it; raising the size raises it for all.
+- One size for every job of a kind. A job that needs more than its kind's size (a large
+  build) has no way to ask for it; raising the size raises it for every job of that kind.

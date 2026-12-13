@@ -59,7 +59,8 @@ inverted.
   tile says, quietly under its figures, how many more VMs of each kind could start now:
   as many as the memory to spare holds at the kind's size, no more than its free slots
   ("Room for 2 Linux or 1 macOS", [D22](decisions/D22-a-vm-needs-its-memory-first.md)).
-  A kind with no slot free is left out; with none free, or memory not known, nothing.
+  A kind with no slot free or no image is left out; with none free, while no VM may start,
+  or with memory not known, nothing.
 - **Seven views, named in the address**: Now (`#now`), Jobs (`#jobs`, with its page and
   filters: `#jobs?repo=octo/app&page=2`), History (`#history?days=7`), Usage
   (`#usage?days=30`), and the Mac's GitHub (`#github`), Health (`#health`) and Settings

@@ -96,6 +96,11 @@ test('room: how many more VMs of each kind could start, by memory and by free sl
   // Every slot in use, or both kinds off: nothing to say about memory.
   const full = [...busy, { ...vm('running'), name: 'minitart-macos-000001', pool: 'macos' }];
   assert.equal(room(state({ vms: full, room: { linux: 3, macos: 1 } })), null);
+  // A kind with no image cannot start a VM; while none may start, nothing is said.
+  const noMac = { linux: true, macos: false };
+  assert.equal(room(state({ room: { linux: 2, macos: 1 }, images: noMac })), 'Room for 2 Linux');
+  assert.equal(room(state({ room: { linux: 2, macos: 1 }, draining: true })), null);
+  assert.equal(room(state({ room: { linux: 2, macos: 1 }, blocked: 'Firewall' })), null);
   // Not known: macOS could not be asked, or an older minitart sent no figure.
   assert.equal(room(state({ room: null })), null);
   assert.equal(room(state()), null);

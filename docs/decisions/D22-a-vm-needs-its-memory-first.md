@@ -19,12 +19,13 @@ top of the dashboard say why, naming the kind and its size. It is asked again ev
 seconds.
 
 Jobs start oldest first across both kinds: when the oldest job's VM does not fit, a newer
-job does not start ahead of it, even if its kind is smaller and would fit.
+job does not start ahead of it, even if its kind is smaller and would fit. Its note says an
+older job of the other kind starts first.
 
 The memory tile on Now says how many more VMs of each kind the memory to spare holds, by
 the same arithmetic ("Room for 2 Linux or 1 macOS"), no more than each kind's free slots. A
-kind with no slot free is left out; with none free, and when macOS cannot be asked, it says
-nothing.
+kind with no slot free, or no image, is left out; with none free, while no VM may start
+(draining, or the network not closed), and when macOS cannot be asked, it says nothing.
 
 This is on top of the settings' own limit: the VMs that may run at once, each kind at its
 own size, must fit, together, in the Mac's memory.
@@ -79,7 +80,9 @@ given, early in the job and near its end.
 ## Consequences
 
 - A job can wait while a slot is free, when the Mac is busy with something else.
-- A newer Linux job can wait behind an older macOS job that does not fit yet.
+- A newer Linux job can wait behind an older macOS job that does not fit yet. A macOS size
+  the Mac seldom has to spare holds Linux jobs back with it, until the owner lowers it; the
+  settings check sizes against the Mac's memory, not against what it usually has spare.
 - It is a judgement at the moment a VM starts. VMs that were started in leaner times can
   still grow to their size later, together; the settings' limit is what bounds that.
 - A VM that is running its job is counted by what it has taken so far, not by its size, so

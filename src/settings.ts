@@ -170,6 +170,8 @@ export function mergeSettings(
         ? undefined
         : integer(oneSize['memoryMb'], 'vm.memoryMb', VM_MINIMUM.linux.memoryMb, maxMemoryMb),
   };
+  /** Whether macOS VMs were raised from a one size below their floor, as the file was read. */
+  let raised = false;
   const pool = (name: Pool, limit: number): PoolSettings => {
     const value =
       input[name] === undefined
@@ -180,7 +182,9 @@ export function mergeSettings(
     // was refused by Tart all along, so the floor is what it gets.
     const old = (field: 'cpu' | 'memoryMb') => {
       const one = shared[field];
-      return one === undefined ? undefined : Math.max(one, least[field]);
+      if (one === undefined || one >= least[field]) return one;
+      if (field === 'memoryMb' && value['memoryMb'] === undefined) raised = true;
+      return least[field];
     };
     return {
       max: integer(given(value['max'], base[name].max), `${name}.max`, 0, limit),
@@ -216,8 +220,14 @@ export function mergeSettings(
     cost: input['cost'] === undefined ? base.cost : costSettings(input['cost'], base.cost, saved),
   };
   // Each value can be in range while the whole is not: the VMs run at the same time.
-  const needMb = POOLS.reduce((sum, kind) => sum + next[kind].max * next[kind].memoryMb, 0);
-  if (needMb > maxMemoryMb) {
+  const needMb = () => POOLS.reduce((sum, kind) => sum + next[kind].max * next[kind].memoryMb, 0);
+  // A file with one size that macOS VMs were raised from can fit the Mac only as it was. Those
+  // VMs never ran at that size (Tart refused them), so there are fewer of them, not none of
+  // the owner's settings.
+  if (raised) {
+    while (needMb() > maxMemoryMb && next.macos.max > 0) next.macos.max--;
+  }
+  if (needMb() > maxMemoryMb) {
     const kinds = POOLS.filter((kind) => next[kind].max > 0).map(
       (kind) =>
         `${next[kind].max} ${KIND[kind]} ${next[kind].max === 1 ? 'VM' : 'VMs'} of ${Math.round(next[kind].memoryMb / 1024)} GB`,

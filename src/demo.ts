@@ -263,9 +263,11 @@ export function demoWorld(machine: Machine): {
   history.sort((a, b) => a.endedAt - b.endedAt);
 
   // Made-up CPU and memory: what each VM of the past hour, and each one running now, would
-  // have used. The rest of the Mac idles around 8% and 16 GB.
+  // have used. The rest of the Mac idles around 8% and 16 GB, or a quarter of a smaller Mac's
+  // memory, so that one has room for VMs too.
   const cores = machine.cpus;
   const totalGb = machine.memoryBytes / 1024 ** 3;
+  const restGb = Math.min(16, totalGb / 4);
   const points: ResourcePoint[] = [];
   let wobble = 0;
   const point = (
@@ -307,7 +309,7 @@ export function demoWorld(machine: Machine): {
       cpuVms: Math.round(Math.min(100 - other, (busyCores / cores) * 100) * 10) / 10,
       cpuOther: Math.round(other * 10) / 10,
       memVms: Math.round(gb * 1024),
-      memOther: Math.round(Math.min(totalGb - gb, 16 + wobble) * 1024),
+      memOther: Math.round(Math.min(totalGb - gb, restGb + wobble) * 1024),
       netVmsDown: Math.round(down),
       netVmsUp: Math.round(up),
       netOtherDown: Math.round(250_000 + wobble * 150_000),
