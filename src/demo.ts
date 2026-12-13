@@ -3,7 +3,8 @@
 
 import type { AppCredentials } from './github/app.ts';
 import type { ApiUsage } from './github/meter.ts';
-import type { DoneView, VmView } from './manager.ts';
+import type { MinitartEvent, QueueMinute } from './history.ts';
+import type { DoneView, ImageIdentity, UnusedVm, VmUsage, VmView } from './manager.ts';
 import type { Memory } from './memory.ts';
 import { POINTS, STEP_MS, type ResourcePoint, type ResourcesView } from './resources.ts';
 import { SERIES, type MinuteSample } from './samples.ts';
@@ -59,6 +60,94 @@ export interface DemoResources {
   seed?(points: readonly ResourcePoint[]): void;
   /** What the made-up Mac has to spare, by its newest point: what the rest and the VMs leave. */
   memory(): Memory;
+  /** What a VM used, as minitart measures a real one's process, once it is gone. */
+  vmUsage(name: string): VmUsage | null;
+}
+
+const DAY_MS = 24 * 60 * 60_000;
+
+/**
+ * The images the demo's VMs were cloned from, made up: the newest built six days ago, and the
+ * two before it, for the jobs of the weeks before (D30).
+ */
+const IMAGES: { runner: string; daysAgo: number; from: string }[] = [
+  { runner: '2.338.2', daysAgo: 6, from: 'ghcr.io/cirruslabs/ubuntu:latest' },
+  { runner: '2.337.0', daysAgo: 38, from: 'ghcr.io/cirruslabs/ubuntu:latest' },
+  { runner: '2.336.0', daysAgo: 71, from: 'ghcr.io/cirruslabs/ubuntu:latest' },
+];
+
+/** The image the demo's VMs are cloned from now. */
+export const DEMO_IMAGE: ImageIdentity = imageAt(Date.now());
+
+/** The image a VM cloned at `at` was cloned from: the newest built by then. */
+function imageAt(at: number): ImageIdentity {
+  const now = Date.now();
+  const image = IMAGES.find((one) => now - one.daysAgo * DAY_MS <= at) ?? IMAGES[IMAGES.length - 1];
+  return {
+    runner: image?.runner ?? '2.336.0',
+    builtAt: now - (image?.daysAgo ?? 71) * DAY_MS,
+  };
+}
+
+/** What one VM uses at `time`, cores busy and memory in GB: little until its job starts. */
+function load(vm: { createdAt: number; jobAt: number | null }, time: number) {
+  if (vm.jobAt === null || time < vm.jobAt) return { cores: 1.8, gb: 1.2 };
+  const minutes = (time - vm.jobAt) / 60_000;
+  return {
+    cores: 2.6 + Math.sin(time / 47_000 + vm.createdAt) * 0.8,
+    gb: Math.min(7.6, 1.6 + minutes * 1.3),
+  };
+}
+
+/**
+ * The rest of what minitart keeps of a job (D30), made up for one that took its job at
+ * `jobAt` in a VM cloned at `startedAt`: the steps of its VM's life, its run, what its VM
+ * used, and its image. `n` varies them.
+ */
+function recorded(
+  entry: Pick<DoneView, 'pool' | 'conclusion' | 'startedAt' | 'queuedAt' | 'endedAt'> & {
+    jobAt: number;
+  },
+  n: number,
+  /** The size its kind's VMs are given. */
+  size: { cpu: number; memoryMb: number },
+): Omit<DoneView, 'vm' | 'repo' | 'pool' | 'job' | 'conclusion' | 'startedAt' | 'endedAt'> {
+  const { startedAt, jobAt, endedAt } = entry;
+  const clonedAt = startedAt + (entry.pool === 'macos' ? 900 : 400);
+  // Booting is most of the wait for a job: a macOS guest's more than a Linux one's.
+  const bootedAt = clonedAt + Math.round((jobAt - clonedAt) * 0.6);
+  const registeredAt = bootedAt + 500 + (n % 3) * 200;
+  const listeningAt = registeredAt + 2000 + (n % 4) * 400;
+  const lost = entry.conclusion === 'lost';
+  const jobSeconds = Math.max(0, endedAt - jobAt) / 1000;
+  const image = imageAt(startedAt);
+  return {
+    clonedAt,
+    vmCpu: size.cpu,
+    vmMemoryMb: size.memoryMb,
+    bootedAt,
+    registeredAt,
+    listeningAt,
+    jobAt,
+    runnerEndedAt: endedAt - 3000,
+    runnerExit: lost ? 137 : 0,
+    deletedAt: endedAt - 900,
+    stopReason: lost ? 'shutdown' : 'exited',
+    ...(entry.queuedAt === undefined
+      ? {}
+      : { queuedAt: entry.queuedAt, seenAt: entry.queuedAt + 1500 + (n % 3) * 1000 }),
+    runId: 7_310_000 + n * 3,
+    // Now and then a run is run again.
+    runAttempt: n % 17 === 6 ? 2 : 1,
+    // A VM uses no more than it was given.
+    peakMemMb: Math.min(
+      size.memoryMb,
+      Math.round(load({ createdAt: startedAt, jobAt }, endedAt).gb * 1024),
+    ),
+    cpuSeconds: Math.round(((jobAt - startedAt) / 1000) * 1.8 + jobSeconds * 2.6),
+    imageRunner: image.runner,
+    ...(image.builtAt === null ? {} : { imageBuiltAt: image.builtAt }),
+  };
 }
 
 /**
@@ -108,6 +197,8 @@ export function demoWorld(machine: Machine): {
   history: DoneView[];
   /** Ninety days of the charts' minutes, for the History view. */
   samples: MinuteSample[];
+  /** The rest of what minitart keeps (D30): VMs that ran no job, its events, why jobs waited. */
+  more: { unusedVms: UnusedVm[]; events: MinitartEvent[]; queues: QueueMinute[] };
   resources: (vms: () => VmView[]) => DemoResources;
   stop: () => void;
 } {
@@ -227,7 +318,7 @@ export function demoWorld(machine: Machine): {
     });
   }
   // And the ninety days before those: work on weekdays, by day, little at weekends.
-  const DAY = 24 * 60 * 60_000;
+  const DAY = DAY_MS;
   for (let day = 4; day < 90; day++) {
     const date = new Date(now - day * DAY);
     const weekend = date.getDay() === 0 || date.getDay() === 6;
@@ -261,6 +352,91 @@ export function demoWorld(machine: Machine): {
   }
   // Oldest first, as the manager keeps it.
   history.sort((a, b) => a.endedAt - b.endedAt);
+  // And the rest a job keeps (D30): the steps of its VM, its run, what it used, its image.
+  const sizes = demoSettings(machine);
+  history.forEach((entry, n) => {
+    if (entry.jobAt !== undefined) {
+      Object.assign(entry, recorded({ ...entry, jobAt: entry.jobAt }, n, sizes[entry.pool]));
+    }
+  });
+
+  // VMs that ran no job: a run cancelled before its VM was up, now and then one that never
+  // reached GitHub, and once a VM that did not boot (D30).
+  const unusedVms: UnusedVm[] = [];
+  for (let day = 1; day < 90; day += 3) {
+    const startedAt = now - day * DAY_MS + 10.5 * 60 * 60_000;
+    const pool = day % 2 ? ('linux' as const) : ('macos' as const);
+    const kind = day % 27 === 1 ? 'failed' : day % 9 === 4 ? 'unreached' : 'idle';
+    const clonedAt = startedAt + 500;
+    const bootedAt = clonedAt + (pool === 'macos' ? 38_000 : 14_000);
+    const registeredAt = bootedAt + 600;
+    const endedAt =
+      kind === 'failed'
+        ? clonedAt + 120_000
+        : kind === 'unreached'
+          ? registeredAt + 180_000
+          : registeredAt + 180_000 + 4000;
+    unusedVms.push({
+      vm: `minitart-${pool}-${(0xd00000 + day * 97).toString(16)}`,
+      repo: REPOS[day % REPOS.length] ?? 'octo/app',
+      pool,
+      startedAt,
+      clonedAt,
+      ...(kind === 'failed'
+        ? { stopReason: 'failed', error: 'the VM did not come up in time' }
+        : {
+            bootedAt,
+            registeredAt,
+            ...(kind === 'idle' ? { listeningAt: registeredAt + 2400 } : {}),
+            runnerEndedAt: endedAt - 2000,
+            runnerExit: 137,
+            stopReason: kind,
+          }),
+      deletedAt: endedAt - 800,
+      endedAt,
+    });
+  }
+
+  // What minitart did: started, images built, an upgrade (drained, stopped, started again),
+  // and the settings changed once (D30).
+  const events: MinitartEvent[] = [];
+  const dayAt = (days: number, hour: number) => now - days * DAY_MS + hour * 60 * 60_000;
+  events.push({ at: dayAt(90, 8), kind: 'started', detail: { version: '0.1.30' } });
+  for (const image of IMAGES) {
+    for (const pool of ['linux', 'macos'] as const) {
+      events.push({
+        at: dayAt(image.daysAgo, pool === 'linux' ? 7 : 7.5),
+        kind: 'image',
+        detail: {
+          pool,
+          runner: image.runner,
+          from: pool === 'linux' ? image.from : 'ghcr.io/cirruslabs/macos-tahoe-base:latest',
+          ok: true,
+        },
+      });
+    }
+  }
+  for (const [days, version] of [
+    [52, '0.1.33'],
+    [20, '0.1.36'],
+  ] as const) {
+    events.push(
+      { at: dayAt(days, 19), kind: 'drain', detail: { draining: true, by: 'upgrade' } },
+      { at: dayAt(days, 19.1), kind: 'stopped', detail: { reason: 'upgrade', signal: 'SIGTERM' } },
+      { at: dayAt(days, 19.11), kind: 'started', detail: { version } },
+    );
+  }
+  // And a moment ago, the upgrade to the version the demo runs: its manager says it started.
+  events.push(
+    { at: now - 2 * 60_000, kind: 'drain', detail: { draining: true, by: 'upgrade' } },
+    { at: now - 60_000, kind: 'stopped', detail: { reason: 'upgrade', signal: 'SIGTERM' } },
+  );
+  events.push({
+    at: dayAt(45, 11),
+    kind: 'settings',
+    detail: { changed: { 'linux.max': [4, 6], idleSeconds: [120, 180] } },
+  });
+  events.sort((a, b) => a.at - b.at);
 
   // Made-up CPU and memory: what each VM of the past hour, and each one running now, would
   // have used. The rest of the Mac idles around 8% and 16 GB, or a quarter of a smaller Mac's
@@ -283,14 +459,13 @@ export function demoWorld(machine: Machine): {
     let down = 0;
     let up = 0;
     for (const vm of vms) {
+      const used = load(vm, time);
+      busyCores += used.cores;
+      gb += used.gb;
       if (vm.jobAt === null || time < vm.jobAt) {
-        busyCores += 1.8;
-        gb += 1.2;
         down += 40_000;
       } else {
         const minutes = (time - vm.jobAt) / 60_000;
-        busyCores += 2.6 + Math.sin(time / 47_000 + vm.createdAt) * 0.8;
-        gb += Math.min(7.6, 1.6 + minutes * 1.3);
         down +=
           Math.max(0.2, 9 - minutes * 3) *
           1_000_000 *
@@ -341,6 +516,18 @@ export function demoWorld(machine: Machine): {
     endedAt: number;
     pool: 'linux' | 'macos';
   }[] = [];
+  // And why jobs waited in each (D30), for the last week only, as if minitart had kept them
+  // since then: the jobs queued, the VMs on their way and running. A phone need not hold more.
+  const queues: QueueMinute[] = [];
+  const queuesFrom = now - 7 * DAY_MS;
+  const byQueued = history
+    .filter((entry) => entry.queuedAt !== undefined && entry.jobAt !== undefined)
+    .sort((a, b) => (a.queuedAt ?? 0) - (b.queuedAt ?? 0));
+  let queuedNext = 0;
+  let waiting: DoneView[] = [];
+  const drains = events
+    .filter((event) => event.kind === 'drain')
+    .map((event) => [event.at, event.at + 7 * 60_000] as const);
   const firstMinute = Math.floor((now - 90 * DAY) / 60_000) * 60_000;
   // Up to now: the last hour too, so the History view has no gap before the live minutes.
   for (let minute = firstMinute; minute < now; minute += 60_000) {
@@ -365,6 +552,39 @@ export function demoWorld(machine: Machine): {
       sample[`${series}Max`] = /^(cpu|gpu)/.test(series) ? Math.min(100, peak) : peak;
     }
     samples.push(sample);
+    while (
+      queuedNext < byQueued.length &&
+      (byQueued[queuedNext]?.queuedAt ?? Infinity) < minute + 60_000
+    ) {
+      const entry = byQueued[queuedNext++];
+      if (entry) waiting.push(entry);
+    }
+    waiting = waiting.filter((entry) => (entry.jobAt ?? 0) > minute);
+    if (minute < queuesFrom) continue;
+    const count = (list: readonly { pool: string }[], pool: string) =>
+      list.filter((one) => one.pool === pool).length;
+    const running = up.filter((vm) => vm.jobAt !== null && vm.jobAt <= minute);
+    const starting = up.filter((vm) => vm.jobAt === null || vm.jobAt > minute);
+    const n = (minute - firstMinute) / 60_000;
+    const draining = drains.some(([from, to]) => minute >= from - 60_000 && minute < to);
+    queues.push({
+      at: minute,
+      queuedLinux: count(waiting, 'linux'),
+      queuedMacos: count(waiting, 'macos'),
+      runningLinux: count(running, 'linux'),
+      runningMacos: count(running, 'macos'),
+      startingLinux: count(starting, 'linux'),
+      startingMacos: count(starting, 'macos'),
+      availableMb: Math.max(0, Math.round(totalGb * 1024 - one.memOther - one.memVms)),
+      // While draining no VM is started, so memory is not asked about.
+      memoryHeld: draining ? null : 0,
+      polls: 12,
+      pollFailed: n % 4801 === 77 ? 1 : 0,
+      pollMs: 180 + ((n * 37) % 220),
+      backoff: 0,
+      draining: draining ? 1 : 0,
+      blocked: 0,
+    });
   }
   for (let time = now - (POINTS - 1) * STEP_MS; time <= now; time += STEP_MS) {
     const vms = history
@@ -387,11 +607,14 @@ export function demoWorld(machine: Machine): {
     at: now,
   };
 
+  // What each VM of the demo's manager used, as minitart measures a real one's process.
+  const usage = new Map<string, VmUsage>();
   return {
     github,
     tart,
     history,
     samples,
+    more: { unusedVms, events, queues },
     resources: (vms) => ({
       view: () => ({
         stepMs: STEP_MS,
@@ -401,8 +624,23 @@ export function demoWorld(machine: Machine): {
         disk,
       }),
       sample: async () => {
-        points.push(point(Date.now(), vms()));
+        const time = Date.now();
+        const live = vms();
+        points.push(point(time, live));
         if (points.length > POINTS) points.splice(0, points.length - POINTS);
+        for (const vm of live) {
+          const used = load(vm, time);
+          const before = usage.get(vm.name);
+          usage.set(vm.name, {
+            peakMemMb: Math.max(before?.peakMemMb ?? 0, Math.round(used.gb * 1024)),
+            cpuSeconds: (before?.cpuSeconds ?? 0) + Math.round((used.cores * STEP_MS) / 1000),
+          });
+        }
+      },
+      vmUsage: (name) => {
+        const used = usage.get(name) ?? null;
+        usage.delete(name);
+        return used;
       },
       memory: () => {
         const newest = points.at(-1);

@@ -29,6 +29,38 @@ export const MINUTE_MS = 60_000;
 export type MinuteSample = { at: number } & Record<Series, number | null> &
   Record<`${Series}Max`, number | null>;
 
+/**
+ * Why jobs waited in a minute, as the manager saw it on each round (D30): kept in the same
+ * row as the minute's charts. Whole numbers, and null where not known.
+ */
+export const QUEUE_FIELDS = [
+  /** The most of minitart's jobs queued on GitHub at once, of each kind. */
+  'queuedLinux',
+  'queuedMacos',
+  /** The most VMs running a job at once, of each kind. */
+  'runningLinux',
+  'runningMacos',
+  /** The most VMs on their way at once (cloning, booting, waiting for a job), of each kind. */
+  'startingLinux',
+  'startingMacos',
+  /** The least memory macOS had to spare when the start check read it, in megabytes. */
+  'availableMb',
+  /** Rounds in which memory held back a VM the queue wanted (D22). */
+  'memoryHeld',
+  /** Rounds that read GitHub, and how many of those failed (a repo, or all of them). */
+  'polls',
+  'pollFailed',
+  /** The slowest of those readings, in milliseconds. */
+  'pollMs',
+  /** Rounds that asked GitHub nothing, because GitHub said to wait (a rate limit). */
+  'backoff',
+  /** 1 when minitart was draining, or the Mac's network was not closed (D21), in the minute. */
+  'draining',
+  'blocked',
+] as const;
+export type QueueField = (typeof QUEUE_FIELDS)[number];
+export type MinuteQueue = Record<QueueField, number | null>;
+
 /** Averages a minute's points, and keeps their peaks, of those that measured each series. */
 export function summarise(at: number, points: readonly ResourcePoint[]): MinuteSample {
   const sample = { at } as MinuteSample;

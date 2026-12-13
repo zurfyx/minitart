@@ -66,6 +66,27 @@ When the manager stops, it deletes every VM. A job that was running fails on Git
 "runner lost" and can be re-run. minitart records a job as lost, not failed, whenever its VM
 ended before its runner said how the job ended.
 
+## What is kept to improve minitart
+
+minitart is improved from how it is used, so `history.db` keeps more than the pages show
+([D30](decisions/D30-what-is-kept-to-improve-minitart.md)), on the Mac only:
+
+- with each job, the steps of its VM (cloned, booted, runner registered and listening, job
+  taken, runner exited and its code, deleted), the size its VM was given, when minitart
+  first saw the job queued, its run id and attempt, why its VM stopped, its VM's peak memory
+  and CPU seconds, and the runner version it was cloned with and its image's build date;
+- the VMs that ran no job (failed to start, never reached GitHub, no job came), with why;
+- in each minute's row of the charts, why jobs waited: how many were queued and how many VMs
+  started and ran, of each kind, the memory the start check read and how often it held a VM
+  back, draining, and how GitHub's readings went;
+- an event when minitart starts and stops, a drain begins or ends, the settings change, or an
+  image is built.
+
+The manager records each as it happens: the VM's steps in its lifecycle and in the runner's
+output, the minute's counts on every round, the events where they are decided.
+`GET /api/records` returns them, a week at most at a time. No secret and nothing a job prints
+is kept.
+
 ## Parts
 
 | File                                                                         | What it is                                                                                                                      |
@@ -139,13 +160,13 @@ The App subscribes to no events and its webhook is inactive.
 
 `~/.minitart/`, readable by the owner only:
 
-| File            | What                                                                                                        |
-| --------------- | ----------------------------------------------------------------------------------------------------------- |
-| `app.json`      | The App's id and private key. The one secret.                                                               |
-| `settings.json` | The repos that are served, and what the owner changed in the dashboard                                      |
-| `images.json`   | The runner version each image was built with, and when                                                      |
-| `history.db`    | Every job that ran, a year of them (D24), and the charts' minutes, kept forever by default (D27), in SQLite |
-| `logs/`         | The manager's log and each VM's output                                                                      |
+| File            | What                                                                                                                                                |
+| --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `app.json`      | The App's id and private key. The one secret.                                                                                                       |
+| `settings.json` | The repos that are served, and what the owner changed in the dashboard                                                                              |
+| `images.json`   | The runner version each image was built with, from what, when, and the image's name                                                                 |
+| `history.db`    | Every job that ran, a year of them (D24), the charts' minutes, kept forever by default (D27), and what is kept to improve minitart (D30), in SQLite |
+| `logs/`         | The manager's log and each VM's output                                                                                                              |
 
 Everything else is rebuilt from GitHub and Tart on start.
 
@@ -175,11 +196,15 @@ Everything else is rebuilt from GitHub and Tart on start.
 - `GET /api/history?days=&end=`: the History view's range: the charts' minutes in steps that
   fit it, and the VMs up in each step (`src/history-view.ts`,
   [D27](decisions/D27-the-charts-are-kept.md)).
+- `GET /api/records?from=&to=`: what is kept to improve minitart, of up to a week (the last
+  day when not asked, a week from `from` when only it is): the jobs that ended, the VMs that ran no job, the events, and why jobs
+  waited each minute ([D30](decisions/D30-what-is-kept-to-improve-minitart.md)).
 - `GET /api/storage`: what the history, the VM logs and minitart's own log take, and how
   long jobs are kept.
 - `POST /api/settings`: which repos are served, each kind's VM count and size, timings, and the Usage
   view's choices: the providers and runners compared, and what this Mac costs.
-- `POST /api/drain`: start no new jobs and let the running ones finish, or resume.
+- `POST /api/drain`: start no new jobs and let the running ones finish, or resume. It may say
+  who asks (`dashboard`, `app`, `cli`, `upgrade`), which is kept with the drain.
 - `GET /setup/manifest`, `GET /setup/callback`: creating the GitHub App.
 - `GET /manifest.webmanifest` and the icons: what makes the page an app a browser can
   install. There is no service worker: the page is live from minitart or nothing, and one

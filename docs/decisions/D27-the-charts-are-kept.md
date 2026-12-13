@@ -43,3 +43,5 @@ little disk. Jobs stay kept a year (D24).
   the Mac's clock, a day's from its midnight, and the last holds now. Its VMs chart comes
   from the jobs kept (D24), so it goes back a year: each step's average, and the most up at
   once in it. It counts the VMs that took a job, as those are the ones kept.
+- Since D30 each minute's row also keeps why jobs waited in it: whole numbers, about 20 bytes
+  a minute more.

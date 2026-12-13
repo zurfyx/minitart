@@ -26,17 +26,18 @@ function world() {
   const tart = new FakeTart();
   tart.addImage('minitart-base-linux');
   tart.addImage('minitart-base-macos');
+  const history = new MemoryHistory();
   const manager = new Manager({
     github: () => github,
     tart,
     network: 'softnet',
     settings: { ...defaultSettings(machine), repos: SERVED },
     saveSettings: () => {},
-    history: new MemoryHistory(),
+    history,
     now: () => now,
     sleep: () => new Promise((resolve) => setImmediate(resolve)),
   });
-  return { github, tart, manager, advance: (ms: number) => (now += ms) };
+  return { github, tart, manager, history, advance: (ms: number) => (now += ms) };
 }
 
 test('the version is the one a release wrote, and a checkout is a development copy', () => {
@@ -187,7 +188,7 @@ test('an upgrade restarts the service with the flags it already runs with', () =
 });
 
 test('an upgrade waits for the running job, through the running minitart', async () => {
-  const { github, tart, manager } = world();
+  const { github, tart, manager, history } = world();
   const port = await new Promise<number>((resolve) => {
     const probe = createServer().listen(0, '127.0.0.1', () => {
       const { port: free } = probe.address() as { port: number };
@@ -233,6 +234,8 @@ test('an upgrade waits for the running job, through the running minitart', async
   assert.equal(drained, true);
   assert.deepEqual(said, ['Waiting for 1 VM to finish its job']);
   assert.equal(manager.snapshot().draining, true, 'still draining: the restart is what ends it');
+  // Kept as the upgrade's drain, so the restart after it is kept as an upgrade (D30).
+  assert.deepEqual(history.lastEvent(['drain'])?.detail, { draining: true, by: 'upgrade' });
   assert.equal(manager.snapshot().done[0]?.conclusion, 'success', 'the job was not cut short');
 
   // The drain endpoint is as guarded as the settings one.
@@ -247,6 +250,7 @@ test('an upgrade waits for the running job, through the running minitart', async
   assert.equal(manager.snapshot().draining, true);
   assert.equal(await running.drain(false), true);
   assert.equal(manager.snapshot().draining, false);
+  assert.deepEqual(history.lastEvent(['drain'])?.detail, { draining: false, by: 'cli' });
 
   // Nothing listening: there is nothing to wait for, and the upgrade carries on.
   assert.equal(await new Running(1).drained(() => {}), false);

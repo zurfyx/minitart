@@ -129,6 +129,7 @@ export class GitHubClient implements GitHub {
     return jobs.map((job) => ({
       id: job.id,
       runId: job.run_id,
+      runAttempt: typeof job.run_attempt === 'number' ? job.run_attempt : null,
       repo,
       name: job.name,
       workflow: job.workflow_name ?? '',
@@ -257,6 +258,7 @@ interface RawRun {
 interface RawJob {
   id: number;
   run_id: number;
+  run_attempt?: number | null;
   name: string;
   workflow_name?: string | null;
   labels?: string[];

@@ -4,11 +4,12 @@
 // tests run them in Node, built as the page gets them.
 
 import { createApi, type Api } from './api.ts';
-import { DEMO_APP, demoGitHubUsage, demoSettings, demoWorld } from './demo.ts';
+import { DEMO_APP, DEMO_IMAGE, demoGitHubUsage, demoSettings, demoWorld } from './demo.ts';
 import { MemoryHistory } from './history.ts';
 import { Manager } from './manager.ts';
 import { STEP_MS } from './resources.ts';
 import { Minutes } from './samples.ts';
+import { VERSION } from './version.ts';
 
 const GB = 1024 ** 3;
 /** A Mac mini with an M4 Pro, as the demo's numbers are drawn for. */
@@ -25,8 +26,8 @@ export interface Demo {
 /** The made-up Mac, running: its manager polls, its jobs come and go, its charts are kept. */
 export async function startDemo(machine = DEMO_MAC): Promise<Demo> {
   const demo = demoWorld(machine);
-  const history = new MemoryHistory(demo.history, demo.samples);
-  // The manager and the made-up charts ask each other: its VMs, their memory.
+  const history = new MemoryHistory(demo.history, demo.samples, demo.more);
+  // The manager and the made-up charts ask each other: its VMs, their memory, what each used.
   const resources = demo.resources(() => manager.snapshot().vms);
   const manager = new Manager({
     github: () => demo.github,
@@ -36,6 +37,9 @@ export async function startDemo(machine = DEMO_MAC): Promise<Demo> {
     saveSettings: () => {},
     history,
     memory: () => resources.memory(),
+    version: VERSION,
+    image: () => DEMO_IMAGE,
+    vmUsage: (name) => resources.vmUsage(name),
   });
   const api = createApi({
     manager,
@@ -58,7 +62,7 @@ export async function startDemo(machine = DEMO_MAC): Promise<Demo> {
       .then(() => {
         const newest = resources.view().points.at(-1);
         const minute = newest ? minutes.add(newest) : null;
-        if (minute) history.addSample(minute);
+        if (minute) history.addSample(minute, manager.queueMinute(minute.at));
       })
       .catch((error: unknown) => console.error(error));
   void sample();

@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, statSync } from 'node:fs';
-import { DEMO_APP, demoGitHubUsage, demoSettings, demoWorld } from './demo.ts';
+import { DEMO_APP, DEMO_IMAGE, demoGitHubUsage, demoSettings, demoWorld } from './demo.ts';
 import { applyFixes, blockedBy, firewallInstalled, runChecks, type Check } from './doctor.ts';
 import { AppAuth, appIdentity, parseAppCredentials, type AppCredentials } from './github/app.ts';
 import { GitHubClient } from './github/client.ts';
@@ -21,7 +21,7 @@ import {
   runnerReleases,
   type Deadline,
 } from './runner-deadline.ts';
-import { Manager, type LogLine, type VmView } from './manager.ts';
+import { Manager, type ImageIdentity, type LogLine, type VmView } from './manager.ts';
 import { KEEP_MS, MemoryHistory, openHistory, type History } from './history.ts';
 import { readMemory, type Memory } from './memory.ts';
 import { GPU_EVERY_MS, liveResources, STEP_MS, type Resources } from './resources.ts';
@@ -121,6 +121,23 @@ function builtRunners(home: Home): Partial<Record<Pool, string>> {
   return have;
 }
 
+/**
+ * What the image a kind's VMs are cloned from was built with, as `image build` wrote it, or
+ * null when not known. A record of another image (the settings name a new one) is not it.
+ */
+function builtImage(home: Home, pool: Pool, name: string): ImageIdentity | null {
+  let built: BuiltImage | undefined;
+  try {
+    built = ((home.readJson('images.json') ?? {}) as Partial<Record<Pool, BuiltImage>>)[pool];
+  } catch {
+    return null;
+  }
+  if (typeof built?.runner !== 'string') return null;
+  if (built.name !== undefined && built.name !== name) return null;
+  const builtAt = Date.parse(built.builtAt);
+  return { runner: built.runner, builtAt: Number.isFinite(builtAt) ? builtAt : null };
+}
+
 /** The newest minitart released, as `1.2.3`, or `null` when GitHub cannot be asked. */
 async function newestMinitart(): Promise<string | null> {
   try {
@@ -159,6 +176,7 @@ function printChecks(checks: readonly Check[]): boolean {
 type Charts = Pick<Resources, 'view' | 'sample'> & {
   seed?: Resources['seed'];
   readGpu?: Resources['readGpu'];
+  vmUsage?: Resources['vmUsage'];
 };
 
 /**
@@ -185,6 +203,8 @@ interface Host {
   check: () => Promise<void>;
   /** Why no VM may start now, or null (D04, D21). */
   blocked: () => string | null;
+  /** What the image a kind's VMs are cloned from was built with (images.json). */
+  image: (pool: Pool, name: string) => ImageIdentity | null;
   /** What macOS had to spare when last read. */
   memory: () => Memory | null;
   /** Reads what macOS has to spare again. */
@@ -341,6 +361,7 @@ function thisMac(options: {
       check().catch((error: unknown) => console.error(error));
     },
     blocked: () => blockedBy(health, network),
+    image: (pool, name) => builtImage(home, pool, name),
     memory: () => memory,
     readMemory: readMemoryNow,
     charts: liveResources({
@@ -381,13 +402,14 @@ function demoMac(running: Started): Host {
   const charts = demo.resources(running.vms);
   return {
     tart: demo.tart,
+    image: () => DEMO_IMAGE,
     app: () => DEMO_APP,
     githubUsage: demoGitHubUsage,
     github: () => demo.github,
     saveApp: () => {},
     settings: demoSettings(machine),
     saveSettings: () => {},
-    history: new MemoryHistory(demo.history, demo.samples),
+    history: new MemoryHistory(demo.history, demo.samples, demo.more),
     health: () => [],
     check: async () => {},
     blocked: () => null,
@@ -452,6 +474,9 @@ async function start(flags: { port: number; network: Network; demo: boolean }): 
     saveSettings: host.saveSettings,
     history,
     ...(host.vmLog ? { vmLog: host.vmLog } : {}),
+    version: VERSION,
+    image: host.image,
+    vmUsage: (name) => charts.vmUsage?.(name) ?? null,
     log: (line: LogLine) =>
       console.log(`${stamp(line.at)} ${line.level === 'warn' ? 'WARN ' : ''}${line.text}`),
   });
@@ -484,7 +509,8 @@ async function start(flags: { port: number; network: Network; demo: boolean }): 
       .then(() => {
         const newest = charts.view().points.at(-1);
         const minute = newest ? minutes.add(newest) : null;
-        if (minute) history.addSample(minute);
+        // With why jobs waited in that minute, as the manager saw it (D30).
+        if (minute) history.addSample(minute, manager.queueMinute(minute.at));
       })
       .catch((error: unknown) => console.error(error));
   void sampleCharts();
@@ -536,8 +562,10 @@ async function start(flags: { port: number; network: Network; demo: boolean }): 
     if (greeting) console.log(`minitart: ${greeting}`);
   });
 
+  // An error nothing caught ends minitart as before, and is kept first (D30).
+  process.on('uncaughtExceptionMonitor', (error) => manager.crashed(error));
   let stopping = false;
-  const shutdown = () => {
+  const shutdown = (signal: NodeJS.Signals) => {
     if (stopping) return;
     stopping = true;
     console.log('minitart: stopping, and deleting every VM');
@@ -549,18 +577,24 @@ async function start(flags: { port: number; network: Network; demo: boolean }): 
     // The minute being gathered is kept as far as it went.
     try {
       const minute = minutes.flush();
-      if (minute) history.addSample(minute);
+      if (minute) history.addSample(minute, manager.queueMinute(minute.at));
     } catch (error) {
       console.error(error);
     }
     host.stop();
     server.close();
     server.closeAllConnections();
-    void manager.stop().then(() => process.exit(0));
+    void manager.stop(signal).then(() => process.exit(0));
   };
   process.on('SIGINT', shutdown);
   process.on('SIGTERM', shutdown);
-  await manager.start();
+  try {
+    await manager.start();
+  } catch (error) {
+    // minitart ends on it, as before (main's catch), and keeps why first (D30).
+    manager.crashed(error);
+    throw error;
+  }
   // The first poll has read the repos: GitHub can now be asked for the runners' dates (D31).
   host.check().catch((error: unknown) => console.error(error));
 }
@@ -719,19 +753,45 @@ async function main(): Promise<number> {
         'minitart: the firewall rule is not installed, so the VM that builds the image can reach what this Mac serves to every network. `minitart doctor --fix` installs it.',
       );
     }
-    await buildImage({
-      tart: new TartCli(),
-      pool: pool satisfies Pool,
-      from: values.from ?? UPSTREAM[pool],
-      name: settings[pool].image,
-      network,
-      runner: await latestRunner(pool),
-      print: (line) => console.log(line),
-      record: (built) => {
-        const all = (home.readJson('images.json') ?? {}) as Record<string, BuiltImage>;
-        home.writeJson('images.json', { ...all, [pool]: built });
-      },
-    });
+    const from = values.from ?? UPSTREAM[pool];
+    const runner = await latestRunner(pool);
+    // Kept with minitart's events (D30), beside the history a running minitart writes to.
+    const keep = (detail: Record<string, unknown>) => {
+      try {
+        const history = openHistory(home.dir, () => {});
+        history.addEvent({ at: Date.now(), kind: 'image', detail });
+        history.close();
+      } catch (error) {
+        console.warn(
+          `minitart: could not keep the build in history.db: ${(error as Error).message}`,
+        );
+      }
+    };
+    try {
+      await buildImage({
+        tart: new TartCli(),
+        pool: pool satisfies Pool,
+        from,
+        name: settings[pool].image,
+        network,
+        runner,
+        print: (line) => console.log(line),
+        record: (built) => {
+          const all = (home.readJson('images.json') ?? {}) as Record<string, BuiltImage>;
+          home.writeJson('images.json', { ...all, [pool]: built });
+        },
+      });
+    } catch (error) {
+      keep({
+        pool,
+        runner: runner.version,
+        from,
+        ok: false,
+        error: (error instanceof Error ? error.message : String(error)).slice(0, 200),
+      });
+      throw error;
+    }
+    keep({ pool, runner: runner.version, from, ok: true });
     return 0;
   }
 

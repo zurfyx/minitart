@@ -41,6 +41,7 @@ export class FakeGitHub implements GitHub {
     const job: Job = {
       id,
       runId,
+      runAttempt: 1,
       repo,
       name,
       workflow,

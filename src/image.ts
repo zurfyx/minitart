@@ -69,6 +69,8 @@ export interface BuiltImage {
   runner: string;
   from: string;
   builtAt: string;
+  /** The image's name. Absent from records written before minitart kept it. */
+  name?: string;
 }
 
 /** Upstream Linux images have a 20 GB disk, which one Docker build fills. */
@@ -121,6 +123,6 @@ export async function buildImage(options: BuildOptions): Promise<void> {
   // The old image goes only once the new one is whole.
   if (existing.has(name)) await tart.remove(name);
   await tart.rename(staging, name);
-  options.record?.({ runner: runner.version, from, builtAt: new Date().toISOString() });
+  options.record?.({ runner: runner.version, from, builtAt: new Date().toISOString(), name });
   print(`${name} is ready`);
 }
