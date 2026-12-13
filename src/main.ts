@@ -15,7 +15,12 @@ import { ApiMeter, type ApiUsage } from './github/meter.ts';
 import type { GitHub } from './github/types.ts';
 import { Home } from './home.ts';
 import { buildImage, latestRunner, UPSTREAM, type BuiltImage } from './image.ts';
-import { RunnerDeadlines, runnerReleases, type Deadline } from './runner-deadline.ts';
+import {
+  readDeadlines,
+  RunnerDeadlines,
+  runnerReleases,
+  type Deadline,
+} from './runner-deadline.ts';
 import { Manager, type LogLine, type VmView } from './manager.ts';
 import { KEEP_MS, MemoryHistory, openHistory, type History } from './history.ts';
 import { readMemory, type Memory } from './memory.ts';
@@ -139,28 +144,6 @@ function runAttached(command: readonly string[]): number | null {
   // No such program is told apart from a program that failed.
   if ((result.error as NodeJS.ErrnoException | undefined)?.code === 'ENOENT') return null;
   return result.status ?? 1;
-}
-
-/**
- * When GitHub stops giving each image's runner jobs (D31): GitHub's own date, asked of `repo`
- * with the App, or the estimate from the releases when it cannot be asked.
- */
-async function readDeadlines(
-  deadlines: RunnerDeadlines,
-  have: Partial<Record<Pool, string>>,
-  github: GitHub | null,
-  repo: string | null,
-): Promise<Partial<Record<Pool, Deadline>>> {
-  await deadlines.refresh(
-    Object.values(have),
-    github === null || repo === null ? null : (version) => github.runnerDeprecation(repo, version),
-  );
-  const found: Partial<Record<Pool, Deadline>> = {};
-  for (const pool of ['linux', 'macos'] as const) {
-    const version = have[pool];
-    if (version !== undefined) found[pool] = deadlines.deadline(version);
-  }
-  return found;
 }
 
 function printChecks(checks: readonly Check[]): boolean {
@@ -301,7 +284,9 @@ function thisMac(options: {
         newestAt = Date.now();
       }
       const have = builtRunners(home);
-      deadlines = await readDeadlines(runnerDates, have, github, running.repo());
+      // Kept as they were until the manager knows a repo to ask GitHub with; it checks again
+      // right after its first poll.
+      deadlines = (await readDeadlines(runnerDates, have, github, running.repo())) ?? deadlines;
       health = await runChecks({
         network,
         settings: running.settings(),
@@ -575,6 +560,8 @@ async function start(flags: { port: number; network: Network; demo: boolean }): 
   process.on('SIGINT', shutdown);
   process.on('SIGTERM', shutdown);
   await manager.start();
+  // The first poll has read the repos: GitHub can now be asked for the runners' dates (D31).
+  host.check().catch((error: unknown) => console.error(error));
 }
 
 async function main(): Promise<number> {
@@ -624,7 +611,14 @@ async function main(): Promise<number> {
     const github = app ? new GitHubClient(new AppAuth(app)) : null;
     const check = async () => {
       const have = builtRunners(home);
-      const deadlines = await readDeadlines(runnerDates, have, github, settings.repos[0] ?? null);
+      // A repo the App is on, a served one first, to ask GitHub with.
+      const installed = github ? await github.repos().catch(() => []) : [];
+      const served = settings.repos.map((name) => name.toLowerCase());
+      const repo = (
+        installed.find((one) => served.includes(one.fullName.toLowerCase())) ?? installed[0]
+      )?.fullName;
+      const deadlines =
+        (await readDeadlines(runnerDates, have, repo ? github : null, repo ?? null)) ?? {};
       return runChecks({
         network,
         settings,

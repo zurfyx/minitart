@@ -180,7 +180,7 @@ function render() {
   }
   // A runner GitHub stops giving jobs that the headline did not name (D31).
   for (const kind of state.outdated ?? []) {
-    if (!words.includes(`minitart image build ${kind.pool}`)) {
+    if (!words.includes(kind.why.toLowerCase())) {
       alerts.push(`${kind.why}. Run: minitart image build ${kind.pool}`);
     }
   }

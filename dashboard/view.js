@@ -31,7 +31,8 @@ export function headline(state) {
       lead: first.past
         ? `GitHub gives the ${names} ${runners} no jobs.`
         : `The ${names} ${runners} ${kinds.length === 1 ? 'is' : 'are'} out of date.`,
-      point: `${first.why}. Run: ${kinds.map((kind) => `minitart image build ${kind.pool}`).join(' and ')}`,
+      // Each reason once: two images built together say the same.
+      point: `${[...new Set(kinds.map((kind) => kind.why))].join('; ')}. Run: ${kinds.map((kind) => `minitart image build ${kind.pool}`).join(' and ')}`,
     };
   }
   const running = state.vms.filter((vm) => vm.status === 'running').length;

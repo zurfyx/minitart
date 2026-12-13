@@ -449,5 +449,36 @@
       "lead": "minitart cannot read GitHub.",
       "point": "x"
     }
+  },
+  {
+    "case": "two runners with different dates say both",
+    "state": {
+      "app": {},
+      "repos": [{}],
+      "vms": [],
+      "queued": [],
+      "draining": false,
+      "blocked": null,
+      "githubError": null,
+      "today": {
+        "finished": 0
+      },
+      "outdated": [
+        {
+          "pool": "linux",
+          "past": false,
+          "why": "GitHub stops giving runner 2.337.0 jobs on 25 Dec"
+        },
+        {
+          "pool": "macos",
+          "past": false,
+          "why": "GitHub stops giving runner 2.338.2 jobs on 28 Dec"
+        }
+      ]
+    },
+    "headline": {
+      "lead": "The Linux and macOS runners are out of date.",
+      "point": "GitHub stops giving runner 2.337.0 jobs on 25 Dec; GitHub stops giving runner 2.338.2 jobs on 28 Dec. Run: minitart image build linux and minitart image build macos"
+    }
   }
 ]

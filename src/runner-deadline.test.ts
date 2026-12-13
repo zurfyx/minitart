@@ -3,14 +3,17 @@ import { test } from 'node:test';
 import {
   day,
   deadlineClause,
+  deadlinePassed,
   estimatedDeadline,
   GRACE_MS,
   newestRelease,
   parseDeprecation,
   parseReleases,
+  readDeadlines,
   RunnerDeadlines,
   type Release,
 } from './runner-deadline.ts';
+import { FakeGitHub } from './testing/fakes.ts';
 
 const DAY = 24 * 60 * 60_000;
 const at = (iso: string) => Date.parse(iso);
@@ -196,16 +199,53 @@ test('what is read is kept: a day for an answer, an hour after a failure, at onc
   assert.equal(calls, 4);
 });
 
-test('a date is said as the owner reads it, with "around" for an estimate', () => {
+test('a date is said as GitHub gives it, in UTC, with "around" for an estimate', () => {
   const now = at('2026-12-13T12:00:00Z');
-  assert.equal(day(at('2026-12-25T12:00:00Z'), now), '25 Dec');
-  assert.equal(day(at('2027-01-09T12:00:00Z'), now), '9 Jan 2027');
+  // Midnight UTC is that day wherever the Mac is (the tests run in a far time zone too).
+  assert.equal(day(at('2026-12-25T00:00:00Z'), now), '25 Dec');
+  assert.equal(day(at('2026-12-25T23:59:00Z'), now), '25 Dec');
+  assert.equal(day(at('2027-01-09T00:00:00Z'), now), '9 Jan 2027');
+  const exact = { version: '2.337.0', exact: true };
+  const estimate = { version: '2.337.0', exact: false };
   assert.equal(
-    deadlineClause({ version: '2.337.0', at: at('2026-12-25T12:00:00Z'), exact: true }, now),
+    deadlineClause({ ...exact, at: at('2026-12-25T00:00:00Z') }, now),
     'GitHub stops giving runner 2.337.0 jobs on 25 Dec',
   );
   assert.equal(
-    deadlineClause({ version: '2.337.0', at: at('2026-12-01T12:00:00Z'), exact: false }, now),
-    'GitHub stopped giving runner 2.337.0 jobs around 1 Dec',
+    deadlineClause({ ...exact, at: at('2026-12-01T00:00:00Z') }, now),
+    'GitHub stopped giving runner 2.337.0 jobs on 1 Dec',
   );
+  // Only GitHub's own date says it stopped: an estimate says it may have.
+  assert.equal(
+    deadlineClause({ ...estimate, at: at('2026-12-01T00:00:00Z') }, now),
+    'GitHub may have stopped giving runner 2.337.0 jobs around 1 Dec',
+  );
+  assert.equal(
+    deadlineClause({ ...exact, at: at('2026-12-01T00:00:00Z') }, now, true),
+    'GitHub was to stop giving runner 2.337.0 jobs on 1 Dec',
+  );
+  assert.equal(deadlinePassed({ ...exact, at: at('2026-12-01T00:00:00Z') }, now), true);
+  assert.equal(deadlinePassed({ ...exact, at: at('2026-12-01T00:00:00Z') }, now, true), false);
+  assert.equal(deadlinePassed({ ...estimate, at: at('2026-12-01T00:00:00Z') }, now), false);
+  assert.equal(deadlinePassed({ ...exact, at: at('2026-12-25T00:00:00Z') }, now), false);
+});
+
+test('at start, with an App and no repo known yet, no estimate is said: GitHub is asked first', async () => {
+  const { dates, listed } = deadlines();
+  const github = new FakeGitHub();
+  github.deprecations.set('2.337.0', at('2026-12-25T15:32:22Z'));
+  const have = { linux: '2.337.0', macos: '2.338.2' };
+  // The manager has not read the repos yet: nothing is said, and nothing is read.
+  assert.equal(await readDeadlines(dates, have, github, null), null);
+  assert.deepEqual([listed(), github.deprecationsAsked], [0, []]);
+  // After its first poll: GitHub's own dates.
+  assert.deepEqual(await readDeadlines(dates, have, github, 'octo/app'), {
+    linux: { version: '2.337.0', at: at('2026-12-25T15:32:22Z'), exact: true },
+    macos: { version: '2.338.2', at: null, exact: true },
+  });
+  // With no App at all, the estimate is all there is.
+  const { dates: other } = deadlines();
+  assert.deepEqual(await readDeadlines(other, { linux: '2.337.0' }, null, null), {
+    linux: { version: '2.337.0', at: at('2026-10-06T13:55:11Z') + 30 * DAY, exact: false },
+  });
 });

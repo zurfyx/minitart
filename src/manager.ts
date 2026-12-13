@@ -6,7 +6,7 @@ import { GitHubError, type GitHub, type Job, type Repo } from './github/types.ts
 import { LABELS, plan, route, type Waiting } from './schedule.ts';
 import type { History, Today } from './history.ts';
 import type { Memory } from './memory.ts';
-import { deadlineWhen, SOON_MS, type Deadline } from './runner-deadline.ts';
+import { deadlineClause, deadlinePassed, SOON_MS, type Deadline } from './runner-deadline.ts';
 import { POOLS, type Pool, type Settings } from './settings.ts';
 import type { Network, Tart } from './tart.ts';
 
@@ -179,6 +179,8 @@ interface Vm extends VmView {
   retiring: boolean;
   /** Whether the runner has connected to GitHub and is waiting for its job. */
   listening: boolean;
+  /** The runner version of the image it was cloned from, where known (D31). */
+  runnerVersion: string | null;
   /** `tart delete` failed, so a sweep has to find this VM again. */
   removeFailed: boolean;
   /** When a running VM's job was first missing from GitHub's unfinished runs. */
@@ -602,7 +604,8 @@ export class Manager {
     const deadlines = this.#deps.runners?.() ?? {};
     const found: OutdatedView[] = [];
     for (const pool of POOLS) {
-      if (this.#settings[pool].max === 0) continue;
+      // Not a kind that is turned off or has no image: neither is one to rebuild.
+      if (this.#settings[pool].max === 0 || !this.#images[pool]) continue;
       const deadline = deadlines[pool];
       const refused = this.#refused[pool];
       // A refusal of a runner the image no longer has (it was rebuilt since) is forgotten.
@@ -615,29 +618,19 @@ export class Manager {
         continue;
       }
       if (deadline === undefined || deadline.at === null || deadline.at - now > SOON_MS) continue;
-      const at = deadline.at;
-      const when = deadlineWhen({ ...deadline, at }, now);
-      // Past its date, a runner that has taken a job since is not said to get none.
-      const tookSince = this.#tookJobAt[pool] > at;
-      found.push(
-        at > now
-          ? {
-              pool,
-              past: false,
-              why: `GitHub stops giving runner ${deadline.version} jobs ${when}`,
-            }
-          : tookSince
-            ? {
-                pool,
-                past: false,
-                why: `GitHub was to stop giving runner ${deadline.version} jobs ${when}`,
-              }
-            : {
-                pool,
-                past: true,
-                why: `GitHub stopped giving runner ${deadline.version} jobs ${when}`,
-              },
-      );
+      const dated = { ...deadline, at: deadline.at };
+      // Past its date, a runner that has taken a job since is not said to get none: one seen
+      // since minitart started, or one of the jobs kept that ended lately.
+      const tookSince =
+        this.#tookJobAt[pool] > dated.at ||
+        this.#done().done.some(
+          (job) => job.pool === pool && (job.jobAt ?? job.startedAt) > dated.at,
+        );
+      found.push({
+        pool,
+        past: deadlinePassed(dated, now, tookSince),
+        why: deadlineClause(dated, now, tookSince),
+      });
     }
     return found.sort((a, b) => Number(b.past) - Number(a.past));
   }
@@ -845,6 +838,8 @@ export class Manager {
       logFull: false,
       retiring: false,
       listening: false,
+      // The runner in the image it is cloned from: the image can be rebuilt while it boots.
+      runnerVersion: this.#deps.runners?.()[pool]?.version ?? null,
       removeFailed: false,
       missingSince: null,
     };
@@ -901,7 +896,7 @@ export class Manager {
       if (noJob && code === RUNNER_TOO_OLD) {
         // Not a VM that failed: the image's runner is one GitHub no longer gives jobs (D31).
         // The kind still waits before its next VM, as for any runner that took no job.
-        const version = this.#deps.runners?.()[vm.pool]?.version ?? null;
+        const version = vm.runnerVersion;
         this.#refused[vm.pool] = { at: this.#now(), version };
         const fix = `rebuild the image: minitart image build ${vm.pool}`;
         print(`minitart: GitHub refuses this runner as too old; ${fix}`);

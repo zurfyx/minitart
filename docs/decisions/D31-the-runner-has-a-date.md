@@ -12,11 +12,15 @@ louder as the date comes:
   longer run jobs (`runtime_deprecates_at`) and no longer register
   (`registration_deprecates_at`). Each VM registers a runner of its own, so the earlier of the
   two is the date. minitart asks it with the App's installation token, of a repo the App is
-  on, once a day for each version in an image.
+  on (a served one first), once a day for each version in an image, an hour after a read that
+  failed, and again after a runner is refused, at most once in ten minutes. While minitart
+  starts, before it has read the repos, it says no date at all, and asks right after its
+  first poll. Dates are said in UTC, as GitHub gives them.
 - **Without GitHub, an estimate.** When the API cannot be read (no App yet, no repo, GitHub
   failing), the date is the day the first runner release newer than the image's was
-  published, plus 30 days, and is said as "around" that day. The releases are read once a
-  day, without the App.
+  published, plus 30 days, and is said as "around" that day. Gone by, it says GitHub "may
+  have stopped" giving the runner jobs, never that it did. The releases are read once a day,
+  without the App.
 - **Health has the date** from the moment there is one, as advice. From a week before it, and
   past it, it is something to fix: `doctor` fails, Health counts it, the menu bar asks for
   the owner, and the dashboard's headline names it, after "no job can start", "cannot read
@@ -26,11 +30,14 @@ louder as the date comes:
   `ACTIONS_RUNNER_RETURN_VERSION_DEPRECATED_EXIT_CODE=1`, so that a runner GitHub refuses as
   too old exits with code 7 instead of 0. minitart takes that exit as "rebuild the image",
   not as a VM that failed: the activity list says it, the headline names it, the queue's jobs
-  say why they wait, and the date is asked again at once.
-- **Past the date, the queue explains itself.** A queued job of that kind says GitHub stopped
-  giving its runner jobs, and the command; a VM no job came for says the same when it is
-  removed. VMs are still started: a date GitHub has not yet enforced costs nothing, and the
-  first job a runner takes past its date turns "gives no jobs" into "out of date".
+  say why they wait, and the date is asked again.
+- **Past GitHub's date, the queue explains itself.** A queued job of that kind says GitHub
+  stopped giving its runner jobs, and the command; a VM no job came for says the same when it
+  is removed. VMs are still started: a date GitHub has not yet enforced costs nothing, and a
+  job a runner of that kind took past its date (one seen since minitart started, or among the
+  jobs that ended lately) turns "gives no jobs" into "out of date". Only GitHub's own date or
+  a refusal says jobs stopped; an estimate does not.
+- **Only a kind that runs.** A kind that is turned off, or has no image, is not named.
 
 Rebuilding stays the owner's command (D11).
 
@@ -59,7 +66,10 @@ the API needs (read), and the answer is one request per version a day.
   image built otherwise has no date.
 - A runner older than 2.333.0 does not know the exit code and exits 0 when refused; the date
   still says it.
-- A date only estimated can be early: the headline may name a runner that GitHub still
-  serves, until its first job past the date.
+- A date only estimated can be early (GitHub's dates come later than the 30 days, so far):
+  from a week before it the headline says the runner is out of date, and that GitHub "may
+  have stopped", while GitHub may still serve it. With an App and the API answering, that
+  happens only when GitHub cannot be read.
+- With an App installed on no repo, there is no repo to ask with, and no date is said.
 - A critical release GitHub has not put in the API yet is found when a runner is refused, not
   before.

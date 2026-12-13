@@ -13,6 +13,8 @@
 // releases: the first one newer than the image's, plus 30 days.
 
 import type { Fetch } from './github/client.ts';
+import type { GitHub } from './github/types.ts';
+import type { Pool } from './settings.ts';
 
 /** How long GitHub gives a runner to update once a newer one is published. */
 export const GRACE_MS = 30 * 24 * 60 * 60_000;
@@ -185,13 +187,17 @@ export class RunnerDeadlines {
   }
 }
 
-/** A date as the owner reads it: `9 Jan`, and the year when it is not this one. */
+/**
+ * A date as the owner reads it: `9 Jan`, and the year when it is not this one. In UTC, as
+ * GitHub gives its dates: a date at midnight is that day wherever the Mac is.
+ */
 export function day(at: number, now: number): string {
-  const date = new Date(at);
-  return date.toLocaleDateString('en-GB', {
+  const sameYear = new Date(at).getUTCFullYear() === new Date(now).getUTCFullYear();
+  return new Date(at).toLocaleDateString('en-GB', {
     day: 'numeric',
     month: 'short',
-    ...(date.getFullYear() === new Date(now).getFullYear() ? {} : { year: 'numeric' }),
+    timeZone: 'UTC',
+    ...(sameYear ? {} : { year: 'numeric' }),
   });
 }
 
@@ -201,10 +207,59 @@ export function deadlineWhen(deadline: Deadline & { at: number }, now: number): 
 }
 
 /**
- * A runner's date as a clause: "GitHub stops giving runner 2.337.0 jobs on 25 Dec", or
- * "stopped" once it has gone by.
+ * Whether GitHub gives the runner no jobs now, as far as minitart can say: only GitHub's own
+ * date, gone by, with no job taken since. An estimate gone by says only that it may have.
  */
-export function deadlineClause(deadline: Deadline & { at: number }, now: number): string {
-  const tense = deadline.at <= now ? 'stopped' : 'stops';
+export function deadlinePassed(
+  deadline: Deadline & { at: number },
+  now: number,
+  tookJobSince = false,
+): boolean {
+  return deadline.exact && deadline.at <= now && !tookJobSince;
+}
+
+/**
+ * A runner's date as a clause: "GitHub stops giving runner 2.337.0 jobs on 25 Dec". Gone by:
+ * "stopped" for GitHub's own date, "may have stopped" for an estimate, and "was to stop" when
+ * a runner of that version has taken a job since.
+ */
+export function deadlineClause(
+  deadline: Deadline & { at: number },
+  now: number,
+  tookJobSince = false,
+): string {
+  const tense =
+    deadline.at > now
+      ? 'stops'
+      : !deadline.exact
+        ? 'may have stopped'
+        : tookJobSince
+          ? 'was to stop'
+          : 'stopped';
   return `GitHub ${tense} giving runner ${deadline.version} jobs ${deadlineWhen(deadline, now)}`;
+}
+
+/**
+ * The dates of each image's runner: GitHub's own, asked of `repo` with the App, or the
+ * estimate from the releases when there is no App. `null` while there is an App and no repo
+ * known to ask with (the manager has not read the repos yet): an estimate then would be said
+ * where GitHub's date is a moment away.
+ */
+export async function readDeadlines(
+  deadlines: RunnerDeadlines,
+  have: Partial<Record<Pool, string>>,
+  github: Pick<GitHub, 'runnerDeprecation'> | null,
+  repo: string | null,
+): Promise<Partial<Record<Pool, Deadline>> | null> {
+  if (github !== null && repo === null) return null;
+  await deadlines.refresh(
+    Object.values(have),
+    github === null || repo === null ? null : (version) => github.runnerDeprecation(repo, version),
+  );
+  const found: Partial<Record<Pool, Deadline>> = {};
+  for (const pool of ['linux', 'macos'] as const) {
+    const version = have[pool];
+    if (version !== undefined) found[pool] = deadlines.deadline(version);
+  }
+  return found;
 }
