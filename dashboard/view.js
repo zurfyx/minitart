@@ -101,7 +101,12 @@ export function room(state) {
   if (!state.room || state.blocked || state.draining) return null;
   const counts = [];
   for (const pool of ['linux', 'macos']) {
-    const used = state.vms.filter((vm) => vm.pool === pool).length;
+    const vms = state.vms.filter((vm) => vm.pool === pool);
+    // A queued job with nothing against it has a VM on its way: one that has no job yet, or
+    // one the next round starts, which takes a slot as good as one running.
+    const coming = state.queued.filter((job) => job.pool === pool && !job.note).length;
+    const idle = vms.filter((vm) => vm.job === null && vm.status !== 'stopping').length;
+    const used = vms.length + Math.max(0, coming - idle);
     // A kind with no image to clone, or whose runner GitHub no longer gives jobs, has no slot
     // to start a useful VM in: rebuilding is what it waits for, not memory.
     const stopped = (state.outdated ?? []).some((kind) => kind.pool === pool && kind.past);

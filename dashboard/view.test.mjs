@@ -96,6 +96,21 @@ test('room: how many more VMs of each kind could start, by memory and by free sl
   // Every slot in use, or both kinds off: nothing to say about memory.
   const full = [...busy, { ...vm('running'), name: 'minitart-macos-000001', pool: 'macos' }];
   assert.equal(room(state({ vms: full, room: { linux: 3, macos: 1 } })), null);
+  // A job a VM is on its way for takes its slot: one the next round starts, or one an idle
+  // VM already waits for, counted once.
+  const next = { ...queued(null), pool: 'macos' };
+  assert.equal(room(state({ room: { linux: 2, macos: 1 }, queued: [next] })), 'Room for 2 Linux');
+  const idle = { ...vm('waiting'), name: 'minitart-macos-0000aa', pool: 'macos' };
+  assert.equal(
+    room(state({ room: { linux: 2, macos: 1 }, queued: [next], vms: [idle] })),
+    'Room for 2 Linux',
+  );
+  // A job that waits for memory is not on its way.
+  const short = { ...queued('This Mac has 3 GB of memory to spare'), pool: 'macos' };
+  assert.equal(
+    room(state({ room: { linux: 2, macos: 0 }, queued: [short] })),
+    'Room for 2 Linux, no macOS',
+  );
   // A kind with no image cannot start a VM; while none may start, nothing is said.
   const noMac = { linux: true, macos: false };
   assert.equal(room(state({ room: { linux: 2, macos: 1 }, images: noMac })), 'Room for 2 Linux');
