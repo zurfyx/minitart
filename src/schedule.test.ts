@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { plan, route } from './schedule.ts';
+import { plan, route, room } from './schedule.ts';
 
 test("route: a job is minitart's only when it asks for a minitart label", () => {
   assert.equal(route(['ubuntu-latest']), null);
@@ -53,4 +53,22 @@ test('plan: the oldest job gets the last slot, whichever repo it is in', () => {
 test('plan: the kinds do not share slots', () => {
   const queued = [job(1, 'a/x', 'macos'), job(2, 'a/x', 'linux')];
   assert.deepEqual(plan(queued, [], { linux: 0, macos: 1 }), [{ repo: 'a/x', pool: 'macos' }]);
+});
+
+test('room: how many more of each kind the memory to spare holds, each at its own size', () => {
+  const sizes = { linux: 4096, macos: 12_288 };
+  const spare = (availableMb: number, pressure = false) => ({ availableMb, pressure });
+  // 30 GB: 7 Linux VMs of 4 GB, or 2 macOS VMs of 12 GB. Whole VMs only.
+  assert.deepEqual(room(spare(30 * 1024), 0, sizes), { linux: 7, macos: 2 });
+  // What VMs with no job yet have set aside is not there to give.
+  assert.deepEqual(room(spare(30 * 1024), 12_288, sizes), { linux: 4, macos: 1 });
+  // More set aside than there is to spare is no room, never less than none.
+  assert.deepEqual(room(spare(8 * 1024), 12_288, sizes), { linux: 0, macos: 0 });
+  assert.deepEqual(room(spare(0), 0, sizes), { linux: 0, macos: 0 });
+  // Exactly one VM's worth is room for it, as the start check counts it.
+  assert.deepEqual(room(spare(12_288), 0, sizes), { linux: 3, macos: 1 });
+  // macOS saying it is short: no room, whatever the numbers.
+  assert.deepEqual(room(spare(60 * 1024, true), 0, sizes), { linux: 0, macos: 0 });
+  // Not known: no figure, since nothing is held back either.
+  assert.equal(room(null, 0, sizes), null);
 });

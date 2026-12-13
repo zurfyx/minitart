@@ -4,6 +4,7 @@
 import type { AppCredentials } from './github/app.ts';
 import type { ApiUsage } from './github/meter.ts';
 import type { DoneView, VmView } from './manager.ts';
+import type { Memory } from './memory.ts';
 import { POINTS, STEP_MS, type ResourcePoint, type ResourcesView } from './resources.ts';
 import { SERIES, type MinuteSample } from './samples.ts';
 import { defaultSettings, type Machine, type Settings } from './settings.ts';
@@ -56,6 +57,8 @@ export interface DemoResources {
   sample(): Promise<void>;
   /** Points kept from before a restart; the demo has its own hour, so none are taken. */
   seed?(points: readonly ResourcePoint[]): void;
+  /** What the made-up Mac has to spare, by its newest point: what the rest and the VMs leave. */
+  memory(): Memory;
 }
 
 /**
@@ -398,6 +401,11 @@ export function demoWorld(machine: Machine): {
       sample: async () => {
         points.push(point(Date.now(), vms()));
         if (points.length > POINTS) points.splice(0, points.length - POINTS);
+      },
+      memory: () => {
+        const newest = points.at(-1);
+        const usedMb = newest ? newest.memVms + newest.memOther : 0;
+        return { availableMb: Math.max(0, totalGb * 1024 - usedMb), pressure: false };
       },
     }),
     stop: () => {

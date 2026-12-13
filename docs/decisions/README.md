@@ -50,7 +50,7 @@ How expensive is this to get wrong?
 | [D09](D09-a-launchagent-in-your-account.md) | The manager is a LaunchAgent in whichever account runs it                                               | MED    | `DECIDED` |
 | [D10](D10-the-dashboard.md)                 | The dashboard listens on the Mac itself only, and GitHub keeps the logs                                 | MED    | `DECIDED` |
 | [D11](D11-images-are-built-on-the-mac.md)   | Images are built on the Mac from an upstream image and a readable script                                | MED    | `DECIDED` |
-| [D22](D22-a-vm-needs-its-memory-first.md)   | A VM is started only when the Mac has the memory for it                                                 | LOW    | `DECIDED` |
+| [D22](D22-a-vm-needs-its-memory-first.md)   | A VM is started only when the Mac has the memory for it, each kind at its own size                      | LOW    | `DECIDED` |
 | [D15](D15-a-static-site-on-vercel.md)       | minitart.rovira.sh is one static page, on Vercel                                                        | LOW    | `DECIDED` |
 | [D20](D20-the-dashboard-on-a-tailnet.md)    | The dashboard on the tailnet, through Tailscale Serve, with the same access as at the Mac               | MED    | `DECIDED` |
 | [D23](D23-what-the-dashboard-leads-with.md) | The dashboard leads with what needs the owner, then shows the Mac's last hour                           | LOW    | `DECIDED` |

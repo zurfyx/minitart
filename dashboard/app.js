@@ -14,7 +14,7 @@ import {
   totals,
   usd,
 } from './cost.js';
-import { GB, headline, lanes, stats } from './view.js';
+import { GB, headline, lanes, room, stats } from './view.js';
 import { findRepos, findViews, marked } from './find.js';
 
 const $ = (id) => /** @type {HTMLElement} */ (document.getElementById(id));
@@ -209,6 +209,8 @@ function render() {
   $('stat-wait').replaceChildren(
     figures.medianWaitMs === null ? '–' : duration(figures.medianWaitMs),
   );
+  $('memory-room').textContent = room(state) ?? '';
+  labelTile($('tile-memory'));
 
   drawTimeline();
 
@@ -318,7 +320,9 @@ function render() {
     ),
   );
 
-  $('settings-cores').textContent = `this Mac’s ${state.machine.cpus}`;
+  for (const cores of document.querySelectorAll('#settings-form .cores')) {
+    cores.textContent = `this Mac’s ${state.machine.cpus}`;
+  }
   // Never overwrite a field while it is being typed in, nor a change not yet saved.
   const form = $('settings-form');
   if (!form.contains(document.activeElement) && !form.dataset.dirty) fillSettings(settings);
@@ -578,10 +582,18 @@ function tile(id, { value, of, sub, share, spark, label }) {
   root
     .querySelector('.tile-sub')
     .replaceChildren(...(share ? [h('span', { class: 'swatch vm' })] : []), sub);
-  root.setAttribute('aria-label', `${label}. Opens History.`);
+  root.dataset.label = label;
+  labelTile(root);
   const box = root.querySelector('.tile-spark');
   if (spark) sparkline(box, spark);
   else box.replaceChildren();
+}
+
+/** A tile's name for a screen reader: its figures, the room the memory leaves, where it goes. */
+function labelTile(root) {
+  const roomText = root.querySelector('.tile-room')?.textContent;
+  const label = root.dataset.label ?? root.querySelector('.tile-name').firstChild.textContent;
+  root.setAttribute('aria-label', `${label}${roomText ? `. ${roomText}` : ''}. Opens History.`);
 }
 
 function drawResources() {
@@ -820,12 +832,15 @@ function settingsChange() {
   if (!filled) return {};
   const value = (name) => Number(settingsForm.elements[name].value);
   const patch = {};
-  if (value('linux') !== filled.linux.max) patch.linux = { max: value('linux') };
-  if (value('macos') !== filled.macos.max) patch.macos = { max: value('macos') };
-  const vm = {};
-  if (value('cpu') !== filled.vm.cpu) vm.cpu = value('cpu');
-  if (value('memory') * 1024 !== filled.vm.memoryMb) vm.memoryMb = value('memory') * 1024;
-  if (Object.keys(vm).length > 0) patch.vm = vm;
+  for (const pool of ['linux', 'macos']) {
+    const kind = {};
+    if (value(pool) !== filled[pool].max) kind.max = value(pool);
+    if (value(`${pool}Cpu`) !== filled[pool].cpu) kind.cpu = value(`${pool}Cpu`);
+    // In whole GB: a size saved in MB that is not one shows rounded, and is no change.
+    const gb = value(`${pool}Memory`);
+    if (gb !== Math.round(filled[pool].memoryMb / 1024)) kind.memoryMb = gb * 1024;
+    if (Object.keys(kind).length > 0) patch[pool] = kind;
+  }
   if (value('poll') !== filled.pollSeconds) patch.pollSeconds = value('poll');
   if (value('idle') !== filled.idleSeconds) patch.idleSeconds = value('idle');
   const allowPublic = settingsForm.elements.public.checked;
@@ -840,11 +855,12 @@ function settingsChange() {
 function fillSettings(settings) {
   const form = settingsForm;
   filled = settings;
-  form.elements.linux.value = settings.linux.max;
-  form.elements.macos.value = settings.macos.max;
-  form.elements.cpu.value = settings.vm.cpu;
-  form.elements.cpu.max = state.machine.cpus;
-  form.elements.memory.value = Math.round(settings.vm.memoryMb / 1024);
+  for (const pool of ['linux', 'macos']) {
+    form.elements[pool].value = settings[pool].max;
+    form.elements[`${pool}Cpu`].value = settings[pool].cpu;
+    form.elements[`${pool}Cpu`].max = state.machine.cpus;
+    form.elements[`${pool}Memory`].value = Math.round(settings[pool].memoryMb / 1024);
+  }
   form.elements.poll.value = settings.pollSeconds;
   form.elements.idle.value = settings.idleSeconds;
   form.elements.public.checked = settings.allowPublicRepos;

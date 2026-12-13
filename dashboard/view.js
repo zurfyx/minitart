@@ -88,6 +88,29 @@ export function stats(state) {
 }
 
 /**
+ * How many more VMs of each kind could start now, for the memory tile: as many as the memory
+ * to spare holds at the kind's size (D22), and no more than the kind's free slots. "Room for
+ * 2 Linux or 1 macOS": the kinds share the memory, so it is one or the other. A kind with no
+ * slot free is left out, since memory is not what holds it back, and with none free there is
+ * nothing to say. `null` too when the memory is not known (macOS could not be asked, or a
+ * minitart from before it was sent).
+ */
+export function room(state) {
+  if (!state.room) return null;
+  const counts = [];
+  for (const pool of ['linux', 'macos']) {
+    const used = state.vms.filter((vm) => vm.pool === pool).length;
+    const free = state.settings[pool].max - used;
+    if (free > 0) counts.push([POOL[pool], Math.min(free, state.room[pool])]);
+  }
+  if (counts.length === 0) return null;
+  if (counts.every(([, count]) => count === 0)) return 'No room for another VM';
+  const some = counts.filter(([, count]) => count > 0).map(([kind, count]) => `${count} ${kind}`);
+  const none = counts.filter(([, count]) => count === 0).map(([kind]) => `, no ${kind}`);
+  return `Room for ${some.join(' or ')}${none.join('')}`;
+}
+
+/**
  * The timeline's lanes: one per slot of each kind, macOS first, and as many more as VMs
  * that overlapped need (the limit was higher then). Each VM of the window goes in the first
  * lane of its kind that was free when it was cloned.

@@ -3,12 +3,14 @@
 // only things it keeps on disk are the settings and the list of finished jobs.
 
 import { GitHubError, type GitHub, type Job, type Repo } from './github/types.ts';
-import { LABELS, plan, route, type Waiting } from './schedule.ts';
+import { LABELS, plan, room, route, type Waiting } from './schedule.ts';
 import type { History, Today } from './history.ts';
 import type { Memory } from './memory.ts';
 import { deadlineClause, deadlinePassed, SOON_MS, type Deadline } from './runner-deadline.ts';
 import { POOLS, type Pool, type Settings } from './settings.ts';
 import type { Network, Tart } from './tart.ts';
+
+const KIND: Record<Pool, string> = { linux: 'Linux', macos: 'macOS' };
 
 /** Job VMs are `minitart-<kind>-<6 hex>`. Anything on this Mac with such a name is ours to delete. */
 const VM_NAME = /^minitart-(linux|macos)-[0-9a-f]{6}$/;
@@ -165,9 +167,18 @@ export interface Snapshot {
   shortOfMemory: string | null;
   /** The kinds whose runner GitHub stops giving jobs within a week, or already has: past first. */
   outdated: OutdatedView[];
+  /**
+   * How many more VMs of each kind the Mac has the memory for now, as the start check counts
+   * it (D22): what macOS has to spare, less what VMs that have no job yet have set aside,
+   * over the kind's size. The kinds share it: room for 2 Linux or 1 macOS. Slots are not
+   * counted. `null` when what macOS has to spare is not known.
+   */
+  room: Record<Pool, number> | null;
 }
 
 interface Vm extends VmView {
+  /** The memory it was given, in MB: what is set aside for it until it has its job. */
+  memoryMb: number;
   runnerId: number | null;
   /** What the runner itself said about how the job ended. */
   result: string | null;
@@ -476,20 +487,18 @@ export class Manager {
       // A VM is started only when the Mac has the memory for it now (D22): each one started
       // this round counts against what is available, since none has taken its share yet.
       const memory = this.#deps.memory?.() ?? null;
-      const needMb = this.#settings.vm.memoryMb;
-      // A VM takes its memory only as its job uses it: one that has no job yet has taken
-      // almost none, and its share is set aside as if it had.
-      const promised = [...this.#vms.values()].filter(
-        (vm) => vm.status === 'cloning' || vm.status === 'booting' || vm.status === 'waiting',
-      ).length;
       let leftMb =
-        memory === null ? Number.POSITIVE_INFINITY : memory.availableMb - promised * needMb;
+        memory === null ? Number.POSITIVE_INFINITY : memory.availableMb - this.#setAsideMb();
       this.#short = null;
+      // Oldest first, also across kinds: a smaller VM does not start ahead of an older job
+      // waiting for a bigger one, or Linux jobs that keep coming could keep a macOS job
+      // waiting for good.
       for (const launch of plan(this.#waiting(jobs), this.#slots(), limits)) {
+        const needMb = this.#settings[launch.pool].memoryMb;
         if (memory !== null && (memory.pressure || leftMb < needMb)) {
           this.#short = memory.pressure
             ? 'macOS says this Mac is short of memory'
-            : `This Mac has ${gb(Math.max(0, leftMb))} GB of memory to spare and a VM needs ${gb(needMb)} GB`;
+            : `This Mac has ${gb(Math.max(0, leftMb))} GB of memory to spare and a ${KIND[launch.pool]} VM needs ${gb(needMb)} GB`;
           break;
         }
         leftMb -= needMb;
@@ -592,6 +601,10 @@ export class Manager {
       blocked: this.#blocked(),
       shortOfMemory: this.#short,
       outdated,
+      room: room(this.#deps.memory?.() ?? null, this.#setAsideMb(), {
+        linux: this.#settings.linux.memoryMb,
+        macos: this.#settings.macos.memoryMb,
+      }),
     };
   }
 
@@ -633,6 +646,20 @@ export class Manager {
       });
     }
     return found.sort((a, b) => Number(b.past) - Number(a.past));
+  }
+
+  /**
+   * The memory set aside for the VMs that have no job yet (D22): a VM takes its memory only
+   * as its job uses it, so one that has no job yet has taken almost none of it.
+   */
+  #setAsideMb(): number {
+    let mb = 0;
+    for (const vm of this.#vms.values()) {
+      if (vm.status === 'cloning' || vm.status === 'booting' || vm.status === 'waiting') {
+        mb += vm.memoryMb;
+      }
+    }
+    return mb;
   }
 
   /** What a VM printed: a live one, or one of the last few that ended. */
@@ -830,6 +857,7 @@ export class Manager {
       since: now,
       jobAt: null,
       job: null,
+      memoryMb: this.#settings[pool].memoryMb,
       runnerId: null,
       result: null,
       stopReason: null,
@@ -867,7 +895,9 @@ export class Manager {
     try {
       await tart.clone(this.#settings[vm.pool].image, vm.name);
       cloned = true;
-      await tart.configure(vm.name, this.#settings.vm);
+      const { cpu, memoryMb } = this.#settings[vm.pool];
+      vm.memoryMb = memoryMb;
+      await tart.configure(vm.name, { cpu, memoryMb });
       if (vm.stopReason !== null) return;
 
       this.#setStatus(vm, 'booting');

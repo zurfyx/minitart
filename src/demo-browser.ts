@@ -26,6 +26,8 @@ export interface Demo {
 export async function startDemo(machine = DEMO_MAC): Promise<Demo> {
   const demo = demoWorld(machine);
   const history = new MemoryHistory(demo.history, demo.samples);
+  // The manager and the made-up charts ask each other: its VMs, their memory.
+  const resources = demo.resources(() => manager.snapshot().vms);
   const manager = new Manager({
     github: () => demo.github,
     tart: demo.tart,
@@ -33,8 +35,8 @@ export async function startDemo(machine = DEMO_MAC): Promise<Demo> {
     settings: demoSettings(machine),
     saveSettings: () => {},
     history,
+    memory: () => resources.memory(),
   });
-  const resources = demo.resources(() => manager.snapshot().vms);
   const api = createApi({
     manager,
     github: () => demo.github,

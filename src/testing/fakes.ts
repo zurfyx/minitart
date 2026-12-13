@@ -163,6 +163,8 @@ export class FakeTart implements Tart {
   /** Called when the runner command starts in a VM. */
   onRun: ((name: string) => void) | null = null;
   readonly resized: [name: string, diskGb: number][] = [];
+  /** The size each VM was set to, by name. */
+  readonly sizes = new Map<string, { cpu: number; memoryMb: number }>();
   /** How many times `list` was called. */
   lists = 0;
   /** Whether a started runner reaches GitHub and says so. */
@@ -241,8 +243,9 @@ export class FakeTart implements Tart {
     this.vms.set(name, { running: false, source: 'local', halt: null, run: null });
   }
 
-  async configure(): Promise<void> {
+  async configure(name: string, size: { cpu: number; memoryMb: number }): Promise<void> {
     this.#failIfAsked('configure');
+    this.sizes.set(name, { cpu: size.cpu, memoryMb: size.memoryMb });
   }
 
   boot(name: string, network: Network, onLine: (line: string) => void): Promise<void> {

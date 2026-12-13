@@ -28,8 +28,9 @@ how it keeps your Mac and your network out of a job's reach.
   install on repos; a repo is served once you also turn it on in the dashboard. Installing
   the App on your whole account by mistake serves nothing. Public repos are skipped unless
   you turn them on.
-- **Nothing to configure by hand.** No file to write. VM counts start from what the Mac can
-  hold and change in the dashboard, which saves them as plain JSON you can back up.
+- **Nothing to configure by hand.** No file to write. VM counts and sizes start from what
+  the Mac can hold and change in the dashboard, Linux and macOS each sized for its jobs. It
+  saves them as plain JSON you can back up.
 - **A dashboard**: one line that says what needs you, a timeline of the last hour's VMs, the
   Mac's CPU, memory, network, disk and GPU, and every job of the past year, with its log while GitHub
   keeps it. On the Mac itself, or on your Tailscale tailnet if you want it there, and as an

@@ -44,7 +44,7 @@ function setup(options: { settings?: Partial<Settings> } = {}) {
 }
 
 const jobVms = (tart: FakeTart) => [...tart.vms.keys()].filter(isJobVm);
-const oneLinux = { linux: { max: 1, image: 'minitart-base-linux' } };
+const oneLinux = { linux: { max: 1, image: 'minitart-base-linux', cpu: 4, memoryMb: 8192 } };
 
 // After ephemerd pkg/github/api_test.go: TestIsSelfHosted_EdgeCases
 test('route: a label that only starts like a minitart label, or no label at all, is not minitart', () => {
