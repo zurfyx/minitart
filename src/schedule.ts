@@ -1,6 +1,7 @@
 // Which queued jobs are minitart's, and which VMs to start for them. Pure functions: the
 // manager (manager.ts) feeds them what it sees and does what they say.
 
+import type { Memory } from './memory.ts';
 import type { Pool } from './settings.ts';
 
 /**
@@ -76,4 +77,21 @@ export function plan(
 
 function key(item: { repo: string; pool: Pool }): string {
   return `${item.pool} ${item.repo}`;
+}
+
+/**
+ * How many more VMs of each kind the Mac has the memory for now, by the start check's own
+ * arithmetic (D22): what macOS has to spare, less `setAsideMb` for the VMs that have no job
+ * yet, over each kind's size in MB. The kinds share the one figure, so it is either kind's
+ * count, not both. None while macOS says it is short; `null` when the memory is not known.
+ */
+export function room(
+  memory: Memory | null,
+  setAsideMb: number,
+  sizes: Record<Pool, number>,
+): Record<Pool, number> | null {
+  if (memory === null) return null;
+  const leftMb = memory.pressure ? 0 : Math.max(0, memory.availableMb - setAsideMb);
+  const fit = (pool: Pool) => Math.floor(leftMb / sizes[pool]);
+  return { linux: fit('linux'), macos: fit('macos') };
 }

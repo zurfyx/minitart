@@ -36,9 +36,10 @@ or remove one only with the app.
    `minitart-macos` ([D08](decisions/D08-two-labels.md)). Other jobs are ignored.
 3. **Plan** (`src/schedule.ts`, pure). Oldest job first: a job is covered by a VM already
    starting or waiting for its repo; otherwise it gets a new VM if its kind has a free slot.
-4. **Start.** If the Mac has the memory for one more VM right now
+4. **Start.** If the Mac has the memory for one more VM of the job's kind right now
    ([D22](decisions/D22-a-vm-needs-its-memory-first.md)); otherwise the job waits.
-   `tart clone` the kind's image (copy-on-write, under a second), set CPU and memory,
+   `tart clone` the kind's image (copy-on-write, under a second), set the kind's CPUs and
+   memory,
    `tart run` it headless on the isolated network, and wait for the guest agent.
 5. **Register.** The manager asks GitHub for a just-in-time runner config for that repo: a
    runner that exists for one job, named after the VM.
@@ -153,7 +154,8 @@ Everything else is rebuilt from GitHub and Tart on start.
 `http://127.0.0.1:4141`, served by the manager ([D10](decisions/D10-the-dashboard.md)).
 
 - `GET /api/state`, and `GET /api/events` (server-sent events): running, queued, done,
-  repos, health, activity.
+  repos, health, activity, and how many more VMs of each kind the memory to spare holds
+  (`room`, null when macOS could not be asked).
 - `GET /api/resources`: the last hour of CPU, memory, network, disk and GPU, a point every ten seconds
   (a point a minute from before a restart),
   and the disk (`src/resources.ts`, [D23](decisions/D23-what-the-dashboard-leads-with.md)).
@@ -175,7 +177,7 @@ Everything else is rebuilt from GitHub and Tart on start.
   [D27](decisions/D27-the-charts-are-kept.md)).
 - `GET /api/storage`: what the history, the VM logs and minitart's own log take, and how
   long jobs are kept.
-- `POST /api/settings`: which repos are served, VM counts and size, timings, and the Usage
+- `POST /api/settings`: which repos are served, each kind's VM count and size, timings, and the Usage
   view's choices: the providers and runners compared, and what this Mac costs.
 - `POST /api/drain`: start no new jobs and let the running ones finish, or resume.
 - `GET /setup/manifest`, `GET /setup/callback`: creating the GitHub App.

@@ -274,13 +274,15 @@ Open at Login turns that off. `minitart upgrade` upgrades it with the rest
   say when a newer minitart is out. With `--now` it does not wait: running jobs fail on
   GitHub and can be re-run.
 - **The Mac is busy with something else.** minitart starts a VM only when the Mac has the
-  memory for it at that moment; otherwise the job waits and the dashboard says so. To give
-  jobs less of the Mac for good, lower the VM counts or the memory per VM in the dashboard's
-  **Settings**.
+  memory for it at that moment; otherwise the job waits and the dashboard says so, and the
+  memory tile on Now says how many more of each kind there is room for. Each kind has its own
+  size: to give jobs less of the Mac for good, or to fit more Linux VMs whose jobs use less
+  than they are given, lower a kind's count or its memory in the dashboard's **Settings**. A
+  macOS VM needs 2 CPUs and 4 GB at least.
 - **Pausing for something else.** `minitart drain` starts no new jobs and lets the running
   ones finish; `minitart resume`, or a restart, undoes it.
 - **Backing up.** `~/.minitart/settings.json` is the whole configuration: the repos that are
-  served, VM counts and size, timings. It is plain JSON, written by the dashboard and
+  served, each kind's VM count and size, timings. It is plain JSON, written by the dashboard and
   checked every time it is read. `~/.minitart/app.json` holds the App's key: back it up like
   a password, or do not, and create a new App on a new Mac. `~/.minitart/history.db` is the
   year of jobs the Jobs and Usage views show: back it up if you want them on a new Mac.

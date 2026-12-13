@@ -4,6 +4,7 @@
 import type { AppCredentials } from './github/app.ts';
 import type { ApiUsage } from './github/meter.ts';
 import type { DoneView, VmView } from './manager.ts';
+import type { Memory } from './memory.ts';
 import { POINTS, STEP_MS, type ResourcePoint, type ResourcesView } from './resources.ts';
 import { SERIES, type MinuteSample } from './samples.ts';
 import { defaultSettings, type Machine, type Settings } from './settings.ts';
@@ -56,6 +57,8 @@ export interface DemoResources {
   sample(): Promise<void>;
   /** Points kept from before a restart; the demo has its own hour, so none are taken. */
   seed?(points: readonly ResourcePoint[]): void;
+  /** What the made-up Mac has to spare, by its newest point: what the rest and the VMs leave. */
+  memory(): Memory;
 }
 
 /**
@@ -260,9 +263,11 @@ export function demoWorld(machine: Machine): {
   history.sort((a, b) => a.endedAt - b.endedAt);
 
   // Made-up CPU and memory: what each VM of the past hour, and each one running now, would
-  // have used. The rest of the Mac idles around 8% and 16 GB.
+  // have used. The rest of the Mac idles around 8% and 16 GB, or a quarter of a smaller Mac's
+  // memory, so that one has room for VMs too.
   const cores = machine.cpus;
   const totalGb = machine.memoryBytes / 1024 ** 3;
+  const restGb = Math.min(16, totalGb / 4);
   const points: ResourcePoint[] = [];
   let wobble = 0;
   const point = (
@@ -304,7 +309,7 @@ export function demoWorld(machine: Machine): {
       cpuVms: Math.round(Math.min(100 - other, (busyCores / cores) * 100) * 10) / 10,
       cpuOther: Math.round(other * 10) / 10,
       memVms: Math.round(gb * 1024),
-      memOther: Math.round(Math.min(totalGb - gb, 16 + wobble) * 1024),
+      memOther: Math.round(Math.min(totalGb - gb, restGb + wobble) * 1024),
       netVmsDown: Math.round(down),
       netVmsUp: Math.round(up),
       netOtherDown: Math.round(250_000 + wobble * 150_000),
@@ -398,6 +403,11 @@ export function demoWorld(machine: Machine): {
       sample: async () => {
         points.push(point(Date.now(), vms()));
         if (points.length > POINTS) points.splice(0, points.length - POINTS);
+      },
+      memory: () => {
+        const newest = points.at(-1);
+        const usedMb = newest ? newest.memVms + newest.memOther : 0;
+        return { availableMb: Math.max(0, totalGb * 1024 - usedMb), pressure: false };
       },
     }),
     stop: () => {

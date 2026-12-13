@@ -378,6 +378,7 @@ function thisMac(options: {
  */
 function demoMac(running: Started): Host {
   const demo = demoWorld(machine);
+  const charts = demo.resources(running.vms);
   return {
     tart: demo.tart,
     app: () => DEMO_APP,
@@ -390,9 +391,9 @@ function demoMac(running: Started): Host {
     health: () => [],
     check: async () => {},
     blocked: () => null,
-    memory: () => null,
+    memory: () => charts.memory(),
     readMemory: async () => {},
-    charts: demo.resources(running.vms),
+    charts,
     vmLogFile: () => null,
     logs: () => ({ files: 0, bytes: 0 }),
     ownLogs: () => [],

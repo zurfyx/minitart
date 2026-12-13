@@ -80,7 +80,7 @@ test('a VM whose CPU and memory cannot be set is deleted before it boots', async
 // After runscaler internal/controller/controller_test.go: TestStartInstanceReleasesCapacityWhenJITFails
 test('a VM whose runner cannot be registered is deleted, and its slot goes to the next try', async () => {
   const { github, tart, manager, settle, advance } = setup({
-    settings: { linux: { max: 1, image: 'minitart-base-linux' } },
+    settings: { linux: { max: 1, image: 'minitart-base-linux', cpu: 4, memoryMb: 8192 } },
   });
   github.queue('octo/app', ['minitart-linux']);
   const register = github.registerRunner.bind(github);

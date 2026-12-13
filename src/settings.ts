@@ -30,6 +30,18 @@ export const SPARE_INTERFACES = 4;
  */
 export const LINUX_VM_LIMIT = FIREWALL_INTERFACES - MACOS_VM_LIMIT - SPARE_INTERFACES;
 
+/**
+ * The smallest VM of each kind minitart sets. A macOS guest has a floor of its own: Tart
+ * refuses to set a macOS VM below what its image's restore image requires (`cpuCountMin`
+ * and `memorySizeMin` in the image's config), which is 2 CPUs and 4 GB for Cirrus Labs'
+ * macOS images, the ones `minitart image build macos` starts from. A Linux guest has no such
+ * floor; 2 GB is minitart's own, below which the runner and a job's tools have no room.
+ */
+export const VM_MINIMUM: Record<Pool, { cpu: number; memoryMb: number }> = {
+  linux: { cpu: 1, memoryMb: 2048 },
+  macos: { cpu: 2, memoryMb: 4096 },
+};
+
 /** How the Usage view prices the minutes run here, and what this Mac costs (D25). */
 export interface CostSettings {
   /** The providers compared, in order, each with the runner its Linux and macOS jobs are priced at. */
@@ -47,12 +59,19 @@ export interface Machine {
   memoryBytes: number;
 }
 
+/** A kind of VM: how many may exist at once, the image each is cloned from, and its size. */
+export interface PoolSettings {
+  /** 0 turns the kind off. */
+  max: number;
+  image: string;
+  /** The CPUs and the memory, in MB, each VM of the kind is set to (`tart set`). */
+  cpu: number;
+  memoryMb: number;
+}
+
 export interface Settings {
-  /** How many VMs of each kind may exist at once. 0 turns the kind off. */
-  linux: { max: number; image: string };
-  macos: { max: number; image: string };
-  /** Every VM gets the same size. */
-  vm: { cpu: number; memoryMb: number };
+  linux: PoolSettings;
+  macos: PoolSettings;
   /** How often GitHub is asked for queued jobs. */
   pollSeconds: number;
   /** How long a booted VM waits for a job before it is deleted. */
@@ -73,7 +92,8 @@ export interface Settings {
 const GB = 1024 ** 3;
 
 /**
- * Defaults that fit the machine. Each VM gets a fifth of the memory, between 4 and 8 GB:
+ * Defaults that fit the machine, the same size for both kinds; the owner sizes each kind for
+ * its jobs. Each VM gets a fifth of the memory, between 4 and 8 GB:
  * a VM ends up using what it is given (its guest fills spare memory with cached files), so
  * what it is given is what a job costs, and 8 GB is what a standard hosted runner has.
  *
@@ -89,14 +109,14 @@ export function defaultSettings(machine: Machine): Settings {
   const fit = Math.max(1, Math.min(byMemory, byCpu));
   const macos = Math.min(MACOS_VM_LIMIT, fit);
   const linux = clamp(fit - macos, 1, LINUX_VM_LIMIT);
+  const size = {
+    // CPU is shared, not set aside: wanting a little more than there is only slows things.
+    cpu: Math.min(machine.cpus, clamp(Math.round(machine.cpus / (linux + macos)), 2, 8)),
+    memoryMb: memoryGb * 1024,
+  };
   return {
-    linux: { max: linux, image: 'minitart-base-linux' },
-    macos: { max: macos, image: 'minitart-base-macos' },
-    vm: {
-      // CPU is shared, not set aside: wanting a little more than there is only slows things.
-      cpu: Math.min(machine.cpus, clamp(Math.round(machine.cpus / (linux + macos)), 2, 8)),
-      memoryMb: memoryGb * 1024,
-    },
+    linux: { max: linux, image: 'minitart-base-linux', ...size },
+    macos: { max: macos, image: 'minitart-base-macos', ...size },
     pollSeconds: 5,
     idleSeconds: 180,
     allowPublicRepos: false,
@@ -134,24 +154,58 @@ export function mergeSettings(
    */
   options: { saved?: boolean } = {},
 ): Settings {
-  const input = section(patch, 'settings', Object.keys(base));
-  const pool = (name: Pool, limit: number) => {
-    if (input[name] === undefined) return base[name];
-    const value = section(input[name], name, ['max', 'image']);
+  const saved = options.saved ?? false;
+  // A file saved before each kind had its own size has one `vm` for both: it is read once
+  // more, as each kind's size, until the next save writes the kinds out.
+  const input = section(patch, 'settings', [...Object.keys(base), ...(saved ? ['vm'] : [])]);
+  const maxMemoryMb = Math.floor(machine.memoryBytes / 1024 ** 2);
+  const oneSize = input['vm'] === undefined ? {} : section(input['vm'], 'vm', ['cpu', 'memoryMb']);
+  const shared = {
+    cpu:
+      oneSize['cpu'] === undefined
+        ? undefined
+        : integer(oneSize['cpu'], 'vm.cpu', VM_MINIMUM.linux.cpu, machine.cpus),
+    memoryMb:
+      oneSize['memoryMb'] === undefined
+        ? undefined
+        : integer(oneSize['memoryMb'], 'vm.memoryMb', VM_MINIMUM.linux.memoryMb, maxMemoryMb),
+  };
+  /** Whether macOS VMs were raised from a one size below their floor, as the file was read. */
+  let raised = false;
+  const pool = (name: Pool, limit: number): PoolSettings => {
+    const value =
+      input[name] === undefined
+        ? {}
+        : section(input[name], name, ['max', 'image', 'cpu', 'memoryMb']);
+    const least = VM_MINIMUM[name];
+    // The one size, where the kind does not name its own. A macOS VM below its guest's floor
+    // was refused by Tart all along, so the floor is what it gets.
+    const old = (field: 'cpu' | 'memoryMb') => {
+      const one = shared[field];
+      if (one === undefined || one >= least[field]) return one;
+      if (field === 'memoryMb' && value['memoryMb'] === undefined) raised = true;
+      return least[field];
+    };
     return {
       max: integer(given(value['max'], base[name].max), `${name}.max`, 0, limit),
       image: imageName(given(value['image'], base[name].image), `${name}.image`),
+      cpu: integer(
+        given(value['cpu'], given(old('cpu'), base[name].cpu)),
+        `${name}.cpu`,
+        least.cpu,
+        machine.cpus,
+      ),
+      memoryMb: integer(
+        given(value['memoryMb'], given(old('memoryMb'), base[name].memoryMb)),
+        `${name}.memoryMb`,
+        least.memoryMb,
+        maxMemoryMb,
+      ),
     };
   };
-  const vm = input['vm'] === undefined ? {} : section(input['vm'], 'vm', ['cpu', 'memoryMb']);
-  const maxMemoryMb = Math.floor(machine.memoryBytes / 1024 ** 2);
   const next: Settings = {
     linux: pool('linux', LINUX_VM_LIMIT),
     macos: pool('macos', MACOS_VM_LIMIT),
-    vm: {
-      cpu: integer(given(vm['cpu'], base.vm.cpu), 'vm.cpu', 1, machine.cpus),
-      memoryMb: integer(given(vm['memoryMb'], base.vm.memoryMb), 'vm.memoryMb', 2048, maxMemoryMb),
-    },
     pollSeconds: integer(given(input['pollSeconds'], base.pollSeconds), 'pollSeconds', 2, 300),
     idleSeconds: integer(given(input['idleSeconds'], base.idleSeconds), 'idleSeconds', 30, 3600),
     allowPublicRepos: boolean(
@@ -163,17 +217,22 @@ export function mergeSettings(
       const days = given(input['keepChartsDays'], base.keepChartsDays);
       return days === null ? null : integer(days, 'keepChartsDays', 1, 36_500);
     })(),
-    cost:
-      input['cost'] === undefined
-        ? base.cost
-        : costSettings(input['cost'], base.cost, options.saved ?? false),
+    cost: input['cost'] === undefined ? base.cost : costSettings(input['cost'], base.cost, saved),
   };
   // Each value can be in range while the whole is not: the VMs run at the same time.
-  const vms = next.linux.max + next.macos.max;
-  if (vms * next.vm.memoryMb > maxMemoryMb) {
-    throw new SettingsError(
-      `${vms} VMs of ${Math.round(next.vm.memoryMb / 1024)} GB need more memory than this Mac has`,
+  const needMb = () => POOLS.reduce((sum, kind) => sum + next[kind].max * next[kind].memoryMb, 0);
+  // A file with one size that macOS VMs were raised from can fit the Mac only as it was. Those
+  // VMs never ran at that size (Tart refused them), so there are fewer of them, not none of
+  // the owner's settings.
+  if (raised) {
+    while (needMb() > maxMemoryMb && next.macos.max > 0) next.macos.max--;
+  }
+  if (needMb() > maxMemoryMb) {
+    const kinds = POOLS.filter((kind) => next[kind].max > 0).map(
+      (kind) =>
+        `${next[kind].max} ${KIND[kind]} ${next[kind].max === 1 ? 'VM' : 'VMs'} of ${Math.round(next[kind].memoryMb / 1024)} GB`,
     );
+    throw new SettingsError(`${kinds.join(' and ')} need more memory than this Mac has`);
   }
   return next;
 }
@@ -193,6 +252,8 @@ function section(value: unknown, name: string, known: readonly string[]): Record
   }
   return fields;
 }
+
+const KIND: Record<Pool, string> = { linux: 'Linux', macos: 'macOS' };
 
 function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));

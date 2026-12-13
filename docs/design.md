@@ -55,7 +55,12 @@ inverted.
   ([D29](decisions/D29-the-gpu.md)): CPU, memory, network, disk and GPU each a tile with its
   figure now, minitart's share or what it is out of, and a line of the hour without axes. A
   tile opens History, where its chart is. On a narrow page they are rows, the line on the
-  right. What was not measured says so, and is a gap in a line, never a zero.
+  right. What was not measured says so, and is a gap in a line, never a zero. The memory
+  tile says, quietly under its figures, how many more VMs of each kind could start now:
+  as many as the memory to spare holds at the kind's size, no more than its free slots
+  ("Room for 2 Linux or 1 macOS", [D22](decisions/D22-a-vm-needs-its-memory-first.md)).
+  A kind with no slot free, no image, or a runner GitHub no longer gives jobs is left out;
+  with none free, while no VM may start, or with memory not known, nothing.
 - **Seven views, named in the address**: Now (`#now`), Jobs (`#jobs`, with its page and
   filters: `#jobs?repo=octo/app&page=2`), History (`#history?days=7`), Usage
   (`#usage?days=30`), and the Mac's GitHub (`#github`), Health (`#health`) and Settings
@@ -73,7 +78,8 @@ inverted.
   minitart does ("since 14:05" until it has run an hour). With the App on several accounts,
   the rate limit shown is the installation with the least left. While GitHub has said to
   wait, the view says until when.
-- **Settings are grouped by space, not lines**, in sections (VMs, GitHub, History) with a
+- **Settings are grouped by space, not lines**, in sections (Linux VMs, macOS VMs, GitHub,
+  History; each kind's count and size under its own) with a
   line under each heading only: each setting says what it is and what it does, its control
   on the right, the controls' edges in one line. Save is offered only
   once something has changed. On a phone the control goes under what it is.

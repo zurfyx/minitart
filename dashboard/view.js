@@ -88,6 +88,39 @@ export function stats(state) {
 }
 
 /**
+ * How many more VMs of each kind could start now, for the memory tile: as many as the memory
+ * to spare holds at the kind's size (D22), and no more than the kind's free slots. "Room for
+ * 2 Linux or 1 macOS": the kinds share the memory, so it is one or the other. A kind with no
+ * slot free (no image, or a runner GitHub no longer gives jobs) is left out, since memory is
+ * not what holds it back, and with none free there is nothing to say. `null` too while no VM
+ * may start (blocked, draining), and when the memory is not known (macOS could not be asked,
+ * or a minitart from before it was sent).
+ */
+export function room(state) {
+  // While no VM may start at all, memory is not what decides.
+  if (!state.room || state.blocked || state.draining) return null;
+  const counts = [];
+  for (const pool of ['linux', 'macos']) {
+    const vms = state.vms.filter((vm) => vm.pool === pool);
+    // A queued job with nothing against it has a VM on its way: one that has no job yet, or
+    // one the next round starts, which takes a slot as good as one running.
+    const coming = state.queued.filter((job) => job.pool === pool && !job.note).length;
+    const idle = vms.filter((vm) => vm.job === null && vm.status !== 'stopping').length;
+    const used = vms.length + Math.max(0, coming - idle);
+    // A kind with no image to clone, or whose runner GitHub no longer gives jobs, has no slot
+    // to start a useful VM in: rebuilding is what it waits for, not memory.
+    const stopped = (state.outdated ?? []).some((kind) => kind.pool === pool && kind.past);
+    const free = state.images?.[pool] === false || stopped ? 0 : state.settings[pool].max - used;
+    if (free > 0) counts.push([POOL[pool], Math.min(free, state.room[pool])]);
+  }
+  if (counts.length === 0) return null;
+  if (counts.every(([, count]) => count === 0)) return 'No room for another VM';
+  const some = counts.filter(([, count]) => count > 0).map(([kind, count]) => `${count} ${kind}`);
+  const none = counts.filter(([, count]) => count === 0).map(([kind]) => `, no ${kind}`);
+  return `Room for ${some.join(' or ')}${none.join('')}`;
+}
+
+/**
  * The timeline's lanes: one per slot of each kind, macOS first, and as many more as VMs
  * that overlapped need (the limit was higher then). Each VM of the window goes in the first
  * lane of its kind that was free when it was cloned.

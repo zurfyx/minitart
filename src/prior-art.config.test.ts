@@ -19,13 +19,16 @@ test('settings: each number is accepted at its bounds and refused one past them'
     { pollSeconds: 300 },
     { idleSeconds: 30 },
     { idleSeconds: 3600 },
-    { vm: { cpu: 1 } },
-    { vm: { cpu: 15 } },
-    { vm: { memoryMb: 2048 } },
+    { linux: { cpu: 1 } },
+    { linux: { cpu: 15 } },
+    { linux: { memoryMb: 2048 } },
+    { macos: { cpu: 2 } },
+    { macos: { cpu: 15 } },
+    { macos: { memoryMb: 4096 } },
     // The largest VM there can be is the only VM there is.
-    { vm: { memoryMb: 64 * 1024 }, linux: { max: 1 }, macos: { max: 0 } },
+    { linux: { max: 1, memoryMb: 64 * 1024 }, macos: { max: 0 } },
     { linux: { max: 0 } },
-    { linux: { max: 8 }, vm: { memoryMb: 4096 } },
+    { linux: { max: 8, memoryMb: 4096 } },
     { macos: { max: 0 } },
   ];
   for (const patch of accepted) mergeSettings(base, patch, mini);
@@ -34,10 +37,14 @@ test('settings: each number is accepted at its bounds and refused one past them'
     { pollSeconds: 301 },
     { idleSeconds: 29 },
     { idleSeconds: 3601 },
-    { vm: { cpu: 0 } },
-    { vm: { cpu: 16 } },
-    { vm: { memoryMb: 2047 } },
-    { vm: { memoryMb: 64 * 1024 + 1 } },
+    { linux: { cpu: 0 } },
+    { linux: { cpu: 16 } },
+    { linux: { memoryMb: 2047 } },
+    { linux: { memoryMb: 64 * 1024 + 1 } },
+    { macos: { cpu: 1 } },
+    { macos: { cpu: 16 } },
+    { macos: { memoryMb: 4095 } },
+    { macos: { memoryMb: 64 * 1024 + 1 } },
     { linux: { max: -1 } },
     { linux: { max: 9 } },
     { pollSeconds: Number.NaN },
@@ -51,7 +58,7 @@ test('settings: each number is accepted at its bounds and refused one past them'
 test('settings: an unknown field inside a section, or a null, is refused rather than ignored', () => {
   const base = defaultSettings(mini);
   assert.throws(() => mergeSettings(base, { linux: { maxx: 4 } }, mini), SettingsError);
-  assert.throws(() => mergeSettings(base, { vm: { memory: 8192 } }, mini), SettingsError);
+  assert.throws(() => mergeSettings(base, { macos: { memory: 8192 } }, mini), SettingsError);
   assert.throws(() => mergeSettings(base, { idleSeconds: null }, mini), SettingsError);
 });
 
@@ -59,7 +66,7 @@ test('settings: an unknown field inside a section, or a null, is refused rather 
 test('settings: VMs that together need more memory than the Mac has are refused', () => {
   const base = defaultSettings(mini);
   assert.throws(
-    () => mergeSettings(base, { linux: { max: 8 }, vm: { memoryMb: 64 * 1024 } }, mini),
+    () => mergeSettings(base, { linux: { max: 8, memoryMb: 32 * 1024 } }, mini),
     SettingsError,
   );
 });

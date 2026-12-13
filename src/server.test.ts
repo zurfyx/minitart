@@ -234,6 +234,29 @@ test('settings change from the Mac, same origin, as JSON, and are validated', as
   assert.equal(refused.status, 400);
   assert.match(await refused.text(), /macos\.max/);
   assert.equal(manager.settings.linux.max, 3);
+
+  // Each kind's size, and the state the page is sent back says so.
+  const sized = await post({ linux: { memoryMb: 6144 }, macos: { cpu: 6, memoryMb: 12_288 } });
+  assert.equal(sized.status, 200);
+  const state = (await sized.json()) as {
+    settings: Record<string, unknown>;
+    room: unknown;
+  };
+  assert.deepEqual(state.settings['linux'], {
+    max: 3,
+    image: 'minitart-base-linux',
+    cpu: manager.settings.linux.cpu,
+    memoryMb: 6144,
+  });
+  assert.deepEqual([manager.settings.macos.cpu, manager.settings.macos.memoryMb], [6, 12_288]);
+  assert.ok(!('vm' in state.settings), 'no one size for both any more');
+  // What macOS has to spare is not known here, so neither is the room it leaves.
+  assert.equal(state.room, null);
+  // The one size of before is not something the page can send, and a macOS VM has a floor.
+  for (const patch of [{ vm: { memoryMb: 4096 } }, { macos: { memoryMb: 2048 } }]) {
+    assert.equal((await post(patch)).status, 400, JSON.stringify(patch));
+  }
+  assert.equal(manager.settings.macos.memoryMb, 12_288);
 });
 
 test('a connection that is not from this Mac gets nothing', async () => {

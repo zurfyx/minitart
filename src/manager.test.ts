@@ -47,6 +47,19 @@ function setup(options: { settings?: Partial<Settings>; network?: Network } = {}
 
 const jobVms = (tart: FakeTart) => [...tart.vms.keys()].filter(isJobVm);
 
+type Size = { cpu: number; memoryMb: number };
+
+/** The defaults, serving the test repo, with each kind at its own size. */
+function sized(linux: Size, macos: Size): Settings {
+  const defaults = defaultSettings(machine);
+  return {
+    ...defaults,
+    repos: SERVED,
+    linux: { ...defaults.linux, ...linux },
+    macos: { ...defaults.macos, ...macos },
+  };
+}
+
 test('a queued job gets a VM, and the VM is deleted when the job ends', async () => {
   const { github, tart, manager, history, settle } = setup();
   const job = github.queue('octo/app', ['minitart-linux'], 'test');
@@ -718,7 +731,7 @@ test('a VM is started only when the Mac has the memory for it; otherwise the job
     github: () => github,
     tart,
     network: 'softnet',
-    settings: { ...defaultSettings(machine), repos: SERVED, vm: { cpu: 4, memoryMb: 12 * 1024 } },
+    settings: sized({ cpu: 4, memoryMb: 12 * 1024 }, { cpu: 4, memoryMb: 12 * 1024 }),
     saveSettings: () => {},
     history: new MemoryHistory(),
     now: () => now,
@@ -737,7 +750,7 @@ test('a VM is started only when the Mac has the memory for it; otherwise the job
   assert.deepEqual(jobVms(tart), [], '10 GB to spare is not room for a 12 GB VM');
   assert.match(
     manager.snapshot().shortOfMemory ?? '',
-    /10 GB of memory to spare and a VM needs 12 GB/,
+    /10 GB of memory to spare and a Linux VM needs 12 GB/,
   );
   assert.match(manager.snapshot().queued[0]?.note ?? '', /the job waits until there is room/);
 
@@ -1000,4 +1013,128 @@ test("a VM no job came for, past its runner's date, says why when it is removed"
       .log.map((line) => line.text)
       .join('\n'),
   );
+});
+
+test('each kind is cloned at its own size, and the start check sets aside each kind’s size', async () => {
+  // Linux VMs of 4 GB and macOS VMs of 12 GB. What macOS has to spare changes as asked.
+  let memory: { availableMb: number; pressure: boolean } | null = {
+    availableMb: 10 * 1024,
+    pressure: false,
+  };
+  const now = Date.parse('2026-11-18T10:00:00Z');
+  const github = new FakeGitHub(() => now);
+  github.repoList = [{ fullName: 'octo/app', private: true }];
+  const tart = new FakeTart();
+  tart.addImage('minitart-base-linux');
+  tart.addImage('minitart-base-macos');
+  const manager = new Manager({
+    github: () => github,
+    tart,
+    network: 'softnet',
+    settings: sized({ cpu: 2, memoryMb: 4 * 1024 }, { cpu: 6, memoryMb: 12 * 1024 }),
+    saveSettings: () => {},
+    history: new MemoryHistory(),
+    now: () => now,
+    sleep: () => new Promise((resolve) => setImmediate(resolve)),
+    memory: () => memory,
+  });
+  const round = async () => {
+    await manager.tick();
+    for (let i = 0; i < 20; i++) await new Promise((resolve) => setImmediate(resolve));
+  };
+  const ofKind = (kind: string) => jobVms(tart).filter((name) => name.includes(`-${kind}-`));
+
+  // Room for 2 Linux or 0 macOS, as the page says before anything is asked for.
+  assert.deepEqual(manager.snapshot().room, { linux: 2, macos: 0 });
+
+  // The macOS job is the older one: it waits for 12 GB, and the Linux job behind it waits
+  // with it, so that Linux jobs that keep coming cannot keep it waiting for good.
+  github.queue('octo/app', ['minitart-macos'], 'archive');
+  github.queue('octo/app', ['minitart-linux'], 'lint');
+  await round();
+  assert.deepEqual(jobVms(tart), []);
+  assert.match(
+    manager.snapshot().shortOfMemory ?? '',
+    /10 GB of memory to spare and a macOS VM needs 12 GB/,
+  );
+  // Each says why: the macOS job for room, the Linux job behind the older macOS one.
+  assert.deepEqual(
+    manager.snapshot().queued.map((job) => job.note?.replace(/^.*: /, '')),
+    ['the job waits until there is room', 'an older macOS job starts first'],
+  );
+
+  // 14 GB: the macOS VM starts at its size, and the 2 GB left is no room for a Linux one.
+  memory = { availableMb: 14 * 1024, pressure: false };
+  await round();
+  const [mac] = ofKind('macos');
+  assert.ok(mac);
+  assert.deepEqual(tart.sizes.get(mac), { cpu: 6, memoryMb: 12 * 1024 });
+  assert.deepEqual(ofKind('linux'), []);
+  assert.match(manager.snapshot().shortOfMemory ?? '', /2 GB .* a Linux VM needs 4 GB/);
+  // Its 12 GB is set aside while it has no job: the same reading leaves room for nothing.
+  assert.deepEqual(manager.snapshot().room, { linux: 0, macos: 0 });
+
+  // 20 GB to spare, 12 of them set aside for the macOS VM: room for 2 Linux, and one starts.
+  memory = { availableMb: 20 * 1024, pressure: false };
+  assert.deepEqual(manager.snapshot().room, { linux: 2, macos: 0 });
+  await round();
+  const [linux] = ofKind('linux');
+  assert.ok(linux);
+  assert.deepEqual(tart.sizes.get(linux), { cpu: 2, memoryMb: 4 * 1024 });
+  assert.equal(manager.snapshot().shortOfMemory, null);
+  assert.deepEqual(manager.snapshot().room, { linux: 1, macos: 0 });
+
+  // Once the macOS VM runs its job, what it takes is in macOS's own reading, not set aside.
+  github.take(mac);
+  tart.print(mac, '2026-11-18 10:00:05Z: Running job: archive');
+  assert.deepEqual(manager.snapshot().room, { linux: 4, macos: 1 });
+
+  // A size changed later is what the next VM gets; the ones up keep theirs.
+  // Set aside for the VM up is its own 4 GB, not the new 8: 16 GB left of 20.
+  manager.updateSettings(sized({ cpu: 3, memoryMb: 8 * 1024 }, { cpu: 6, memoryMb: 12 * 1024 }));
+  assert.deepEqual(manager.snapshot().room, { linux: 2, macos: 1 });
+  github.queue('octo/app', ['minitart-linux'], 'test');
+  await round();
+  const second = ofKind('linux').find((name) => name !== linux);
+  assert.ok(second);
+  assert.deepEqual(tart.sizes.get(second), { cpu: 3, memoryMb: 8 * 1024 });
+  assert.deepEqual(tart.sizes.get(linux), { cpu: 2, memoryMb: 4 * 1024 });
+
+  // macOS short of memory: no room, whatever the numbers say. Not known: no figure at all.
+  memory = { availableMb: 60 * 1024, pressure: true };
+  assert.deepEqual(manager.snapshot().room, { linux: 0, macos: 0 });
+  memory = null;
+  assert.equal(manager.snapshot().room, null);
+  await manager.stop();
+});
+
+test('a newer job does not wait behind an older one whose runner GitHub gives no jobs', async () => {
+  // Linux VMs of 4 GB, macOS VMs of 12 GB, 8 GB to spare: the macOS job is older and does not
+  // fit, but its runner's date is past (D31), so it waits for a rebuild and not for memory.
+  const world = setup();
+  const memory = { availableMb: 8 * 1024, pressure: false };
+  const manager = new Manager({
+    github: () => world.github,
+    tart: world.tart,
+    network: 'softnet',
+    settings: sized({ cpu: 2, memoryMb: 4 * 1024 }, { cpu: 4, memoryMb: 12 * 1024 }),
+    saveSettings: () => {},
+    history: world.history,
+    now: () => world.now(),
+    sleep: () => new Promise((resolve) => setImmediate(resolve)),
+    memory: () => memory,
+    runners: () => ({
+      macos: { version: '2.337.0', at: Date.parse('2026-11-16T00:00:00Z'), exact: true },
+    }),
+  });
+  world.github.queue('octo/app', ['minitart-macos'], 'archive');
+  world.github.queue('octo/app', ['minitart-linux'], 'lint');
+  await manager.tick();
+  await world.settle();
+  const started = jobVms(world.tart);
+  assert.equal(started.length, 1);
+  assert.match(started[0] ?? '', /^minitart-linux-/, 'the Linux job starts');
+  assert.equal(manager.snapshot().shortOfMemory, null, 'memory is not why the macOS job waits');
+  assert.match(manager.snapshot().queued[0]?.note ?? '', /minitart image build macos/);
+  await manager.stop();
 });

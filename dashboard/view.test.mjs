@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { dateTicks, headline, lanes, stats, timeTicks } from './view.js';
+import { dateTicks, headline, lanes, room, stats, timeTicks } from './view.js';
 
 const NOW = new Date(2026, 10, 19, 15, 0).getTime();
 const MIN = 60_000;
@@ -67,13 +67,71 @@ test('the headline says what needs the owner, most important first', () => {
 
 test('CPU is never the headline: a resource is named only as why a job waits', () => {
   const short = queued(
-    'This Mac has 3 GB of memory to spare and a VM needs 8 GB: the job waits until there is room',
+    'This Mac has 3 GB of memory to spare and a macOS VM needs 8 GB: the job waits until there is room',
   );
   const said = headline(state({ vms: [vm('running')], queued: [short, { ...short, id: 10 }] }));
   assert.match(said.point, /^2 waiting: this Mac has 3 GB of memory to spare/);
   for (const words of Object.values(headline(state({ vms: [vm('running')] })))) {
     assert.doesNotMatch(words ?? '', /CPU|%/);
   }
+});
+
+test('room: how many more VMs of each kind could start, by memory and by free slots', () => {
+  // Two Linux slots and one macOS slot, all free.
+  assert.equal(room(state({ room: { linux: 2, macos: 1 } })), 'Room for 2 Linux or 1 macOS');
+  assert.equal(room(state({ room: { linux: 2, macos: 0 } })), 'Room for 2 Linux, no macOS');
+  assert.equal(room(state({ room: { linux: 0, macos: 1 } })), 'Room for 1 macOS, no Linux');
+  assert.equal(room(state({ room: { linux: 0, macos: 0 } })), 'No room for another VM');
+  // The memory holds more than there are slots: the slots are the most.
+  assert.equal(room(state({ room: { linux: 9, macos: 5 } })), 'Room for 2 Linux or 1 macOS');
+  // A kind with no slot free is left out: memory is not what holds it back.
+  const busy = [vm('running'), vm('waiting', { name: 'minitart-linux-0000ff' })];
+  assert.equal(room(state({ vms: busy, room: { linux: 3, macos: 1 } })), 'Room for 1 macOS');
+  assert.equal(room(state({ vms: busy, room: { linux: 3, macos: 0 } })), 'No room for another VM');
+  const turnedOff = { linux: { max: 2 }, macos: { max: 0 } };
+  assert.equal(
+    room(state({ room: { linux: 1, macos: 3 }, settings: turnedOff })),
+    'Room for 1 Linux',
+  );
+  // Every slot in use, or both kinds off: nothing to say about memory.
+  const full = [...busy, { ...vm('running'), name: 'minitart-macos-000001', pool: 'macos' }];
+  assert.equal(room(state({ vms: full, room: { linux: 3, macos: 1 } })), null);
+  // A job a VM is on its way for takes its slot: one the next round starts, or one an idle
+  // VM already waits for, counted once.
+  const next = { ...queued(null), pool: 'macos' };
+  assert.equal(room(state({ room: { linux: 2, macos: 1 }, queued: [next] })), 'Room for 2 Linux');
+  // Counted once: a Linux VM with no job yet is the VM on its way for the Linux job queued.
+  assert.equal(
+    room(state({ room: { linux: 2, macos: 1 }, queued: [queued(null)], vms: [vm('waiting')] })),
+    'Room for 1 Linux or 1 macOS',
+  );
+  // A job that waits for memory is not on its way.
+  const short = { ...queued('This Mac has 3 GB of memory to spare'), pool: 'macos' };
+  assert.equal(
+    room(state({ room: { linux: 2, macos: 0 }, queued: [short] })),
+    'Room for 2 Linux, no macOS',
+  );
+  // A kind with no image cannot start a VM; while none may start, nothing is said.
+  const noMac = { linux: true, macos: false };
+  assert.equal(room(state({ room: { linux: 2, macos: 1 }, images: noMac })), 'Room for 2 Linux');
+  assert.equal(room(state({ room: { linux: 2, macos: 1 }, draining: true })), null);
+  // A kind whose runner GitHub no longer gives jobs waits for a rebuild, not for memory.
+  const refused = [{ pool: 'macos', past: true, why: 'GitHub refuses runner 2.337.0 as too old' }];
+  assert.equal(
+    room(state({ room: { linux: 2, macos: 1 }, outdated: refused })),
+    'Room for 2 Linux',
+  );
+  const soon = [
+    { pool: 'macos', past: false, why: 'GitHub stops giving runner 2.337.0 jobs on 24 Nov' },
+  ];
+  assert.equal(
+    room(state({ room: { linux: 2, macos: 1 }, outdated: soon })),
+    'Room for 2 Linux or 1 macOS',
+  );
+  assert.equal(room(state({ room: { linux: 2, macos: 1 }, blocked: 'Firewall' })), null);
+  // Not known: macOS could not be asked, or an older minitart sent no figure.
+  assert.equal(room(state({ room: null })), null);
+  assert.equal(room(state()), null);
 });
 
 test('a job whose VM is on its way is starting, not waiting', () => {

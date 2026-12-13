@@ -1161,7 +1161,8 @@ h2 .legend {
 
 .tile {
   display: grid;
-  grid-template-rows: auto auto auto 1fr;
+  /* Its name, its figure, minitart's share, the memory's room (that tile only), the line. */
+  grid-template-rows: auto auto auto auto 1fr;
   gap: 1px;
   min-width: 0;
   padding: 12px 14px 0;
@@ -1221,6 +1222,7 @@ h2 .legend {
 
 .tile-spark {
   display: block;
+  grid-row: 5;
   align-self: end;
   height: 40px;
   margin: 8px -14px 0;
@@ -1576,7 +1578,7 @@ h2 .legend {
 
   .tile {
     grid-template-columns: minmax(0, 1fr) 112px;
-    grid-template-rows: auto auto auto;
+    grid-template-rows: auto auto auto auto;
     column-gap: 12px;
     padding: 10px 0;
     border: 0;
@@ -1598,7 +1600,7 @@ h2 .legend {
 
   .tile-spark {
     grid-column: 2;
-    grid-row: 1 / span 3;
+    grid-row: 1 / span 4;
     align-self: center;
     width: 112px;
     margin: 0;
