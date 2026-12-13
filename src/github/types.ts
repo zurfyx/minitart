@@ -12,6 +12,8 @@ export type JobStatus = 'queued' | 'in_progress' | 'completed' | 'waiting' | 'pe
 export interface Job {
   id: number;
   runId: number;
+  /** Which attempt of its run: 2 and on for a run run again. Null when GitHub did not say. */
+  runAttempt: number | null;
   repo: string;
   name: string;
   workflow: string;

@@ -6,7 +6,7 @@ import type { Check } from './doctor.ts';
 import type { AppCredentials } from './github/app.ts';
 import type { ApiUsage } from './github/meter.ts';
 import type { GitHub } from './github/types.ts';
-import type { Manager } from './manager.ts';
+import { DRAIN_BY, shown, type DrainBy, type Manager } from './manager.ts';
 import { KEEP_MS, localDay, type History } from './history.ts';
 import { PRICES_CHECKED, PROVIDERS } from './pricing.ts';
 import type { ResourcesView } from './resources.ts';
@@ -47,6 +47,9 @@ export type Reply = { status: number; json: unknown } | { status: number; text: 
 
 /** Jobs on a page of the Jobs view. */
 export const JOBS_PER_PAGE = 50;
+/** The most days `/api/records` answers for at once: some ten thousand minutes. */
+export const RECORDS_MOST_DAYS = 7;
+const DAY_MS = 24 * 60 * 60_000;
 export const MAX_LOG = 1024 * 1024;
 
 export interface Api {
@@ -135,6 +138,7 @@ export function createApi(deps: ApiDeps): Api {
         diskBytes: resources?.disk?.totalBytes ?? null,
       });
     }
+    if (path === '/api/records') return records(query);
     if (path === '/api/storage') {
       return json(200, {
         history: deps.history?.stats() ?? null,
@@ -192,17 +196,57 @@ export function createApi(deps: ApiDeps): Api {
       return json(200, state());
     }
     if (path === '/api/drain') {
-      let wanted: unknown;
+      let asked: { draining?: unknown; by?: unknown };
       try {
-        wanted = (JSON.parse(body) as { draining?: unknown }).draining;
+        asked = JSON.parse(body) as { draining?: unknown; by?: unknown };
       } catch {
         return text(400, 'Not JSON');
       }
+      const wanted = asked?.draining;
       if (typeof wanted !== 'boolean') return text(400, 'draining must be true or false');
-      deps.manager.setDraining(wanted);
+      // Who asks, kept with the drain (D30). Saying so is optional; anything else is refused.
+      const by = asked.by ?? null;
+      if (by !== null && !DRAIN_BY.includes(by as DrainBy)) {
+        return text(400, `by must be one of ${DRAIN_BY.join(', ')}`);
+      }
+      deps.manager.setDraining(wanted, by as DrainBy | null);
       return json(200, state());
     }
     return null;
+  }
+
+  /**
+   * What is kept for finding what to improve (D30), from `from` to before `to`, times in
+   * milliseconds, at most RECORDS_MOST_DAYS at once: the jobs that ended, the VMs that ran
+   * none, what minitart did, and why jobs waited each minute. Not asked: `to` is now, or the
+   * most after `from` short of it; `from` is a day before `to`.
+   */
+  function records(query: URLSearchParams): Reply {
+    const now = Date.now();
+    const asked = (name: string) => {
+      const given = query.get(name);
+      if (given === null || given === '') return null;
+      // Whole milliseconds as digits, nothing Number() would also take (` 5`, `0x10`, `1e12`).
+      return /^\d{1,15}$/.test(given) ? Number(given) : Number.NaN;
+    };
+    const fromAsked = asked('from');
+    const to = asked('to') ?? Math.min(now, (fromAsked ?? now) + RECORDS_MOST_DAYS * DAY_MS);
+    const from = fromAsked ?? to - DAY_MS;
+    if (!Number.isSafeInteger(from) || !Number.isSafeInteger(to) || from < 0 || to <= from) {
+      return text(400, 'from and to must be times in milliseconds, from before to');
+    }
+    if (to - from > RECORDS_MOST_DAYS * DAY_MS) {
+      return text(400, `from and to must be at most ${RECORDS_MOST_DAYS} days apart`);
+    }
+    const history = deps.history;
+    return json(200, {
+      from,
+      to,
+      jobs: history?.ended(from, to) ?? [],
+      unusedVms: history?.unusedVms(from, to) ?? [],
+      events: history?.events(from, to) ?? [],
+      minutes: history?.queueMinutes(from, to) ?? [],
+    });
   }
 
   /** A page of the history, newest first; the query is untrusted and checked. */
@@ -256,7 +300,8 @@ export function createApi(deps: ApiDeps): Api {
         })
       : { total: 0, jobs: [] };
     return json(200, {
-      ...found,
+      total: found.total,
+      jobs: found.jobs.map(shown),
       page,
       pages: Math.max(1, Math.ceil(found.total / per)),
       per,

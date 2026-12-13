@@ -12,7 +12,7 @@ import { execFile } from 'node:child_process';
 import { statfs } from 'node:fs/promises';
 import { cpus, homedir } from 'node:os';
 import { join } from 'node:path';
-import { isJobVm } from './manager.ts';
+import { isJobVm, type VmUsage } from './manager.ts';
 
 /** One point every ten seconds, for an hour. */
 export const STEP_MS = 10_000;
@@ -295,6 +295,8 @@ export class Resources {
   #readingGpu = false;
   /** The GPU's clients as last counted, or null when not read. */
   #gpuClients: Map<string, { pid: number; time: number }> | null = null;
+  /** Each job VM's most memory and its CPU time so far, by name, until it is asked for (D30). */
+  readonly #usage = new Map<string, { peakBytes: number; cpuSeconds: number; at: number }>();
 
   constructor(deps: ResourcesDeps) {
     this.#deps = deps;
@@ -325,6 +327,21 @@ export class Resources {
       points: [...this.#points],
       disk: this.#disk,
     };
+  }
+
+  /**
+   * What a job VM's process used, as last measured: its most memory in use, and its CPU time
+   * from its start. Forgotten once asked for, as the VM is gone by then; null when not measured.
+   */
+  vmUsage(name: string): VmUsage | null {
+    const usage = this.#usage.get(name);
+    this.#usage.delete(name);
+    return usage
+      ? {
+          peakMemMb: Math.round(usage.peakBytes / 1024 ** 2),
+          cpuSeconds: Math.round(usage.cpuSeconds),
+        }
+      : null;
   }
 
   /** Reads how busy the GPU is now, for the next point's average: every GPU_EVERY_MS. */
@@ -375,6 +392,19 @@ export class Resources {
       if (name !== null) this.#names.set(vm.pid, isJobVm(name) ? name : '');
     }
     const jobVms = processes.filter((vm) => this.#names.get(vm.pid));
+    for (const vm of jobVms) {
+      const name = this.#names.get(vm.pid) ?? '';
+      const usage = this.#usage.get(name);
+      this.#usage.set(name, {
+        peakBytes: Math.max(usage?.peakBytes ?? 0, vm.rssBytes),
+        // The process's own CPU time is all the VM's: from its start, whenever it was first seen.
+        cpuSeconds: vm.cpuSeconds,
+        at,
+      });
+    }
+    // A VM nobody asked about (it was not minitart's manager's) is forgotten after an hour.
+    for (const [name, usage] of this.#usage)
+      if (at - usage.at > 60 * 60_000) this.#usage.delete(name);
     // A guest's GPU work is minitart's only when every VM on the Mac is a job VM: which VM a
     // GPU task works for cannot be read (D29).
     const tasks = gpuTasks(ps);

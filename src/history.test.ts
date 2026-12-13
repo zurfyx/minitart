@@ -4,9 +4,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
-import { MINUTE_MS, SERIES, type MinuteSample } from './samples.ts';
+import { MINUTE_MS, SERIES, type MinuteQueue, type MinuteSample } from './samples.ts';
 import { MemoryHistory, openHistory, SqliteHistory, type History } from './history.ts';
-import type { DoneView } from './manager.ts';
+import type { DoneView, UnusedVm } from './manager.ts';
 
 const MIN = 60_000;
 const NOW = Date.parse('2026-11-19T15:00:00Z');
@@ -441,4 +441,254 @@ test('a JSON history that cannot be read is said, and left where it is', () => {
   history.close();
   assert.match(warnings[0] ?? '', /Could not move history\.json/);
   assert.ok(readdirSync(dir).includes('history.json'));
+});
+
+/** A job with everything D30 keeps of it; zeros where a zero means something. */
+function recorded(n: number, endedMinutesAgo: number): DoneView {
+  const base = job(n, endedMinutesAgo);
+  return {
+    ...base,
+    seenAt: base.startedAt - 2000,
+    runId: 7001,
+    runAttempt: 2,
+    clonedAt: base.startedAt + 400,
+    bootedAt: base.startedAt + 15_000,
+    registeredAt: base.startedAt + 15_600,
+    listeningAt: base.startedAt + 18_000,
+    runnerEndedAt: base.endedAt - 3000,
+    // A runner that exited well: 0, which must not read as unknown.
+    runnerExit: 0,
+    deletedAt: base.endedAt - 900,
+    stopReason: 'exited',
+    peakMemMb: 4321,
+    cpuSeconds: 0,
+    imageRunner: '2.338.2',
+    imageBuiltAt: NOW - 6 * 24 * 60 * MIN,
+  };
+}
+
+const QUEUE: MinuteQueue = {
+  queuedLinux: 3,
+  queuedMacos: 0,
+  runningLinux: 2,
+  runningMacos: 1,
+  startingLinux: 1,
+  startingMacos: 0,
+  availableMb: 6144,
+  memoryHeld: 4,
+  polls: 12,
+  pollFailed: 0,
+  pollMs: 412,
+  backoff: 0,
+  draining: 0,
+  blocked: 0,
+};
+
+function minute(at: number): MinuteSample {
+  const sample = { at } as MinuteSample;
+  for (const series of SERIES) {
+    sample[series] = 10;
+    sample[`${series}Max`] = 20;
+  }
+  return sample;
+}
+
+for (const [kind, make] of [
+  ['memory', () => new MemoryHistory()],
+  ['sqlite', () => new SqliteHistory(':memory:')],
+] as [string, () => History][]) {
+  test(`${kind}: what D30 keeps of a job comes back as it went in, its zeros as zeros`, () => {
+    const history = make();
+    const full = recorded(1, 3);
+    const plain = job(2, 2);
+    history.add(full);
+    history.add(plain);
+    assert.deepEqual(history.recent(0, 10), [plain, full]);
+    assert.deepEqual(history.ended(NOW - 4 * MIN, NOW - 2 * MIN), [full], 'from, and before to');
+    const [back] = history.ended(NOW - 4 * MIN, NOW - 2 * MIN);
+    assert.equal(back?.runnerExit, 0);
+    assert.equal(back?.cpuSeconds, 0);
+    // A job from before has none of it: absent, not 0.
+    const [old] = history.ended(NOW - 2 * MIN, NOW);
+    assert.equal(old?.runnerExit, undefined);
+    assert.equal('cpuSeconds' in (old ?? {}), false);
+  });
+
+  test(`${kind}: the VMs that ran no job are kept, with why, and pruned with the jobs`, () => {
+    const history = make();
+    const idle: UnusedVm = {
+      vm: 'minitart-linux-00000a',
+      repo: 'octo/app',
+      pool: 'linux',
+      startedAt: NOW - 10 * MIN,
+      clonedAt: NOW - 10 * MIN + 400,
+      bootedAt: NOW - 10 * MIN + 14_000,
+      registeredAt: NOW - 10 * MIN + 14_500,
+      listeningAt: NOW - 10 * MIN + 17_000,
+      runnerEndedAt: NOW - 6 * MIN,
+      runnerExit: 0,
+      deletedAt: NOW - 6 * MIN + 500,
+      stopReason: 'idle',
+      endedAt: NOW - 6 * MIN + 900,
+    };
+    const failed: UnusedVm = {
+      vm: 'minitart-macos-00000b',
+      repo: 'octo/api',
+      pool: 'macos',
+      startedAt: NOW - 5 * MIN,
+      stopReason: 'failed',
+      error: 'the VM did not come up in time',
+      endedAt: NOW - 2 * MIN,
+    };
+    history.addUnusedVm(failed);
+    history.addUnusedVm(idle);
+    history.addUnusedVm(idle);
+    assert.deepEqual(history.unusedVms(0, NOW), [idle, failed], 'oldest first, each once');
+    assert.deepEqual(history.unusedVms(NOW - 3 * MIN, NOW), [failed]);
+    assert.equal(history.prune(NOW - 4 * MIN), 1);
+    assert.deepEqual(history.unusedVms(0, NOW), [failed]);
+  });
+
+  test(`${kind}: events are kept with their detail, the newest of a kind found`, () => {
+    const history = make();
+    assert.equal(history.lastEvent(['started']), null);
+    history.addEvent({ at: NOW - 3 * MIN, kind: 'started', detail: { version: '1.2.3' } });
+    history.addEvent({
+      at: NOW - 2 * MIN,
+      kind: 'settings',
+      detail: { changed: { 'linux.memoryMb': [8192, 6144] } },
+    });
+    history.addEvent({ at: NOW - MIN, kind: 'drain', detail: { draining: true, by: null } });
+    assert.deepEqual(
+      history.events(0, NOW).map((event) => event.kind),
+      ['started', 'settings', 'drain'],
+    );
+    assert.deepEqual(history.events(NOW - 2 * MIN, NOW - MIN), [
+      {
+        at: NOW - 2 * MIN,
+        kind: 'settings',
+        detail: { changed: { 'linux.memoryMb': [8192, 6144] } },
+      },
+    ]);
+    assert.deepEqual(history.lastEvent(['started', 'stopped'])?.detail, { version: '1.2.3' });
+    assert.equal(history.lastEvent(['drain', 'settings'])?.kind, 'drain');
+    assert.equal(history.prune(NOW - 90_000), 2);
+    assert.deepEqual(
+      history.events(0, NOW).map((event) => event.kind),
+      ['drain'],
+    );
+  });
+
+  test(`${kind}: why jobs waited is kept with the minute, unknown as null, never 0`, () => {
+    const history = make();
+    history.addSample(minute(0), QUEUE);
+    history.addSample(minute(MINUTE_MS));
+    // A minute kept already is left as it was, its reasons too.
+    history.addSample(minute(0), { ...QUEUE, queuedLinux: 99 });
+    const [known, unknown] = history.queueMinutes(0, 10 * MINUTE_MS);
+    assert.deepEqual(known, { at: 0, ...QUEUE });
+    assert.equal(known?.queuedMacos, 0);
+    assert.equal(unknown?.at, MINUTE_MS);
+    assert.ok(
+      Object.entries(unknown ?? {}).every(([key, value]) => key === 'at' || value === null),
+      JSON.stringify(unknown),
+    );
+    assert.equal(history.stats().samplesNewestAt, MINUTE_MS);
+    assert.equal(history.pruneSamples(MINUTE_MS), 1);
+    assert.deepEqual(
+      history.queueMinutes(0, 10 * MINUTE_MS).map((one) => one.at),
+      [MINUTE_MS],
+    );
+  });
+}
+
+test('a history from before D30 gains its columns and tables; its rows know none of it', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'minitart-history-'));
+  // The tables as minitart 0.1.37 made them.
+  const old = new DatabaseSync(join(dir, 'history.db'));
+  old.exec(`CREATE TABLE jobs (
+    id INTEGER PRIMARY KEY, vm TEXT NOT NULL, repo TEXT NOT NULL, pool TEXT NOT NULL,
+    job_id INTEGER, job_name TEXT NOT NULL, workflow TEXT NOT NULL, url TEXT NOT NULL,
+    actor TEXT, conclusion TEXT NOT NULL, started_at INTEGER NOT NULL, job_at INTEGER,
+    queued_at INTEGER, ended_at INTEGER NOT NULL, search TEXT, UNIQUE (vm, ended_at)) STRICT`);
+  old.exec(`INSERT INTO jobs (vm, repo, pool, job_id, job_name, workflow, url, conclusion, started_at, job_at, ended_at, search)
+    VALUES ('minitart-linux-000001', 'octo/app', 'linux', 1, 'old', 'CI', '', 'success', 1, 2, 3, 'old')`);
+  const columns = SERIES.map((series) =>
+    series.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`),
+  ).flatMap((name) => [name, `${name}_max`]);
+  old.exec(
+    `CREATE TABLE samples (at INTEGER PRIMARY KEY, ${columns.map((name) => `${name} INTEGER`).join(', ')}) STRICT`,
+  );
+  old.exec(
+    `INSERT INTO samples (at, ${columns.join(', ')}) VALUES (0${', 100'.repeat(columns.length)})`,
+  );
+  old.close();
+
+  const history = openHistory(dir, () => {});
+  history.add(recorded(5, 1));
+  history.addSample(minute(MINUTE_MS), QUEUE);
+  history.addEvent({ at: 5, kind: 'started', detail: { version: '1.2.3' } });
+  history.addUnusedVm({
+    vm: 'minitart-linux-000002',
+    repo: 'octo/app',
+    pool: 'linux',
+    startedAt: 4,
+    stopReason: 'idle',
+    endedAt: 5,
+  });
+  const [older, newer] = history.ended(0, NOW + 1);
+  assert.deepEqual(older, {
+    vm: 'minitart-linux-000001',
+    repo: 'octo/app',
+    pool: 'linux',
+    job: { id: 1, name: 'old', workflow: 'CI', url: '' },
+    conclusion: 'success',
+    startedAt: 1,
+    jobAt: 2,
+    endedAt: 3,
+  });
+  assert.deepEqual(newer, recorded(5, 1));
+  const [oldMinute, newMinute] = history.queueMinutes(0, 10 * MINUTE_MS);
+  assert.equal(oldMinute?.queuedLinux, null, 'a minute from before: not known');
+  assert.equal(oldMinute?.availableMb, null);
+  assert.deepEqual(newMinute, { at: MINUTE_MS, ...QUEUE });
+  assert.equal(history.events(0, 10).length, 1);
+  assert.equal(history.unusedVms(0, 10).length, 1);
+  history.close();
+
+  // Opened again, nothing is added twice and nothing is lost.
+  const again = openHistory(dir, () => {});
+  assert.equal(again.ended(0, NOW + 1).length, 2);
+  again.close();
+});
+
+test('an unused_vms table from before it kept sizes and runners gains them; its rows know none', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'minitart-history-'));
+  // The table as the first build of D30 made it.
+  const old = new DatabaseSync(join(dir, 'history.db'));
+  old.exec(`CREATE TABLE unused_vms (
+    id INTEGER PRIMARY KEY, vm TEXT NOT NULL, repo TEXT NOT NULL, pool TEXT NOT NULL,
+    started_at INTEGER NOT NULL, cloned_at INTEGER, booted_at INTEGER, registered_at INTEGER,
+    listening_at INTEGER, runner_ended_at INTEGER, runner_exit INTEGER, deleted_at INTEGER,
+    stop_reason TEXT, error TEXT, ended_at INTEGER NOT NULL, UNIQUE (vm, ended_at)) STRICT`);
+  old.exec(`INSERT INTO unused_vms (vm, repo, pool, started_at, stop_reason, ended_at)
+    VALUES ('minitart-linux-000001', 'octo/app', 'linux', 1, 'idle', 2)`);
+  old.close();
+  const history = openHistory(dir, () => {});
+  history.addUnusedVm({
+    vm: 'minitart-linux-000002',
+    repo: 'octo/app',
+    pool: 'linux',
+    startedAt: 3,
+    vmCpu: 4,
+    vmMemoryMb: 8192,
+    imageRunner: '2.337.0',
+    stopReason: 'refused',
+    endedAt: 4,
+  });
+  const [before, after] = history.unusedVms(0, 10);
+  assert.equal(before?.vmCpu, undefined);
+  assert.equal(before?.imageRunner, undefined);
+  assert.deepEqual([after?.vmCpu, after?.vmMemoryMb, after?.imageRunner], [4, 8192, '2.337.0']);
+  history.close();
 });

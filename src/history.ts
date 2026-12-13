@@ -4,8 +4,15 @@
 
 import { DatabaseSync } from 'node:sqlite';
 import { chmodSync, existsSync, readFileSync, renameSync, statSync } from 'node:fs';
-import type { DoneView } from './manager.ts';
-import { MINUTE_MS, SERIES, wholeMinutes, type MinuteSample } from './samples.ts';
+import type { DoneView, UnusedVm } from './manager.ts';
+import {
+  MINUTE_MS,
+  QUEUE_FIELDS,
+  SERIES,
+  wholeMinutes,
+  type MinuteQueue,
+  type MinuteSample,
+} from './samples.ts';
 
 /** How long a finished job is kept. */
 export const KEEP_MS = 365 * 24 * 60 * 60_000;
@@ -46,6 +53,20 @@ function searched(entry: DoneView): string {
   return `${entry.job.name} ${entry.job.workflow} ${entry.repo} ${entry.job.actor ?? ''}`.toLowerCase();
 }
 
+/**
+ * Something minitart did that a later look at the history needs to know of (D30): it started
+ * (its version) or stopped (why, when known), a drain started or ended (and who asked), the
+ * settings changed (which, old and new), or an image was built.
+ */
+export interface MinitartEvent {
+  at: number;
+  kind: 'started' | 'stopped' | 'drain' | 'settings' | 'image';
+  detail: Record<string, unknown>;
+}
+
+/** A minute of why jobs waited: when it began, and the manager's counts over it (D30). */
+export type QueueMinute = { at: number } & MinuteQueue;
+
 export interface HistoryStats {
   entries: number;
   /** When the oldest job kept ended. */
@@ -55,6 +76,8 @@ export interface HistoryStats {
   /** The charts' minutes kept, and when the oldest began. */
   samples: number;
   samplesOldestAt: number | null;
+  /** When the newest minute kept began. */
+  samplesNewestAt: number | null;
 }
 
 /** One kind of VM's work on one day, by the Mac's calendar (D25). */
@@ -95,10 +118,26 @@ export interface History {
   /** What ended at or after `since`. */
   today(since: number): Today;
   repoOfJob(jobId: number): string | null;
-  /** Deletes what ended before `before`. Resolves with how many. */
+  /** Oldest first: every job that ended at or after `from` and before `to`. */
+  ended(from: number, to: number): DoneView[];
+  /** Keeps a VM that ran no job (D30). */
+  addUnusedVm(vm: UnusedVm): void;
+  /** Oldest first: the VMs that ran no job and ended at or after `from` and before `to`. */
+  unusedVms(from: number, to: number): UnusedVm[];
+  addEvent(event: MinitartEvent): void;
+  /** Oldest first: what happened at or after `from` and before `to`. */
+  events(from: number, to: number): MinitartEvent[];
+  /** The newest event of one of these kinds, or null. */
+  lastEvent(kinds: readonly MinitartEvent['kind'][]): MinitartEvent | null;
+  /** Deletes the jobs, VMs and events from before `before`. Resolves with how many. */
   prune(before: number): number;
-  /** Keeps a minute of the charts. A minute already kept is left as it was. */
-  addSample(sample: MinuteSample): void;
+  /**
+   * Keeps a minute of the charts, and why jobs waited in it when the manager knows (D30). A
+   * minute already kept is left as it was.
+   */
+  addSample(sample: MinuteSample, queue?: MinuteQueue | null): void;
+  /** Oldest first: why jobs waited in each minute kept from `from` to before `to`. */
+  queueMinutes(from: number, to: number): QueueMinute[];
   /**
    * The minutes from `from` to before `to`, oldest first, gathered `stepMs` at a time: each
    * step's average of their averages and peak of their peaks. A step with no minute is left out.
@@ -180,10 +219,55 @@ function summarise(entries: readonly DoneView[]): Today {
 export class MemoryHistory implements History {
   #entries: DoneView[];
   #samples: MinuteSample[] = [];
+  #queues = new Map<number, MinuteQueue>();
+  #unused: UnusedVm[];
+  #events: MinitartEvent[];
 
-  constructor(entries: DoneView[] = [], samples: MinuteSample[] = []) {
+  constructor(
+    entries: DoneView[] = [],
+    samples: MinuteSample[] = [],
+    more: { unusedVms?: UnusedVm[]; events?: MinitartEvent[]; queues?: QueueMinute[] } = {},
+  ) {
     this.#entries = [...entries].sort((a, b) => a.endedAt - b.endedAt);
     this.#samples = [...samples].sort((a, b) => a.at - b.at);
+    this.#unused = [...(more.unusedVms ?? [])].sort((a, b) => a.endedAt - b.endedAt);
+    this.#events = [...(more.events ?? [])].sort((a, b) => a.at - b.at);
+    // Held as given, not copied: the demo's are many.
+    for (const minute of more.queues ?? []) this.#queues.set(minute.at, minute);
+  }
+
+  ended(from: number, to: number): DoneView[] {
+    return this.#entries.filter((entry) => entry.endedAt >= from && entry.endedAt < to);
+  }
+
+  addUnusedVm(vm: UnusedVm): void {
+    if (this.#unused.some((one) => one.vm === vm.vm && one.endedAt === vm.endedAt)) return;
+    this.#unused.push({ ...vm });
+    this.#unused.sort((a, b) => a.endedAt - b.endedAt);
+  }
+
+  unusedVms(from: number, to: number): UnusedVm[] {
+    return this.#unused.filter((vm) => vm.endedAt >= from && vm.endedAt < to);
+  }
+
+  addEvent(event: MinitartEvent): void {
+    // As the file keeps it: what JSON keeps of the detail, not the object it was given.
+    this.#events.push({ ...event, detail: JSON.parse(JSON.stringify(event.detail)) as never });
+    this.#events.sort((a, b) => a.at - b.at);
+  }
+
+  events(from: number, to: number): MinitartEvent[] {
+    return this.#events.filter((event) => event.at >= from && event.at < to);
+  }
+
+  lastEvent(kinds: readonly MinitartEvent['kind'][]): MinitartEvent | null {
+    return this.#events.findLast((event) => kinds.includes(event.kind)) ?? null;
+  }
+
+  queueMinutes(from: number, to: number): QueueMinute[] {
+    return this.#samples
+      .filter((one) => one.at >= from && one.at < to)
+      .map((one) => ({ ...(this.#queues.get(one.at) ?? unknownQueue()), at: one.at }));
   }
 
   add(entry: DoneView): void {
@@ -259,19 +343,21 @@ export class MemoryHistory implements History {
       bytes: null,
       samples: this.#samples.length,
       samplesOldestAt: this.#samples[0]?.at ?? null,
+      samplesNewestAt: this.#samples.at(-1)?.at ?? null,
     };
   }
 
-  addSample(sample: MinuteSample): void {
+  addSample(sample: MinuteSample, queue: MinuteQueue | null = null): void {
     // Minutes come in order: only one out of it needs a look through the rest.
     const last = this.#samples.at(-1);
-    if (!last || sample.at > last.at) {
+    if (last && sample.at <= last.at) {
+      if (this.#samples.some((one) => one.at === sample.at)) return;
       this.#samples.push({ ...sample });
-      return;
+      this.#samples.sort((a, b) => a.at - b.at);
+    } else {
+      this.#samples.push({ ...sample });
     }
-    if (this.#samples.some((one) => one.at === sample.at)) return;
-    this.#samples.push({ ...sample });
-    this.#samples.sort((a, b) => a.at - b.at);
+    if (queue !== null) this.#queues.set(sample.at, { ...queue });
   }
 
   samples(from: number, to: number, stepMs = MINUTE_MS): MinuteSample[] {
@@ -295,6 +381,7 @@ export class MemoryHistory implements History {
     const kept = this.#samples.filter((one) => one.at >= before);
     const gone = this.#samples.length - kept.length;
     this.#samples = kept;
+    for (const at of this.#queues.keys()) if (at < before) this.#queues.delete(at);
     return gone;
   }
 
@@ -303,11 +390,17 @@ export class MemoryHistory implements History {
   }
 
   prune(before: number): number {
-    const kept = this.#entries.filter((entry) => entry.endedAt >= before);
-    const gone = this.#entries.length - kept.length;
-    this.#entries = kept;
-    return gone;
+    const count = this.#entries.length + this.#unused.length + this.#events.length;
+    this.#entries = this.#entries.filter((entry) => entry.endedAt >= before);
+    this.#unused = this.#unused.filter((vm) => vm.endedAt >= before);
+    this.#events = this.#events.filter((event) => event.at >= before);
+    return count - this.#entries.length - this.#unused.length - this.#events.length;
   }
+}
+
+/** A minute whose reasons the manager did not give: every one not known. */
+function unknownQueue(): MinuteQueue {
+  return Object.fromEntries(QUEUE_FIELDS.map((field) => [field, null])) as MinuteQueue;
 }
 
 interface Row {
@@ -327,8 +420,71 @@ interface Row {
   ended_at: number;
 }
 
+type Column = readonly [column: string, key: string, type: 'INTEGER' | 'TEXT'];
+
+/** The steps of a VM's life (VmSteps), as the jobs and the unused VMs both keep them (D30). */
+const STEP_COLUMNS: readonly Column[] = [
+  ['cloned_at', 'clonedAt', 'INTEGER'],
+  ['vm_cpu', 'vmCpu', 'INTEGER'],
+  ['vm_memory_mb', 'vmMemoryMb', 'INTEGER'],
+  ['booted_at', 'bootedAt', 'INTEGER'],
+  ['registered_at', 'registeredAt', 'INTEGER'],
+  ['listening_at', 'listeningAt', 'INTEGER'],
+  ['runner_ended_at', 'runnerEndedAt', 'INTEGER'],
+  ['runner_exit', 'runnerExit', 'INTEGER'],
+  ['deleted_at', 'deletedAt', 'INTEGER'],
+  ['stop_reason', 'stopReason', 'TEXT'],
+  ['image_runner', 'imageRunner', 'TEXT'],
+];
+
+/** What a job keeps since D30, besides the steps of its VM. Null where not known. */
+const JOB_COLUMNS: readonly Column[] = [
+  ...STEP_COLUMNS,
+  ['seen_at', 'seenAt', 'INTEGER'],
+  ['run_id', 'runId', 'INTEGER'],
+  ['run_attempt', 'runAttempt', 'INTEGER'],
+  ['peak_mem_mb', 'peakMemMb', 'INTEGER'],
+  ['cpu_seconds', 'cpuSeconds', 'INTEGER'],
+  ['image_built_at', 'imageBuiltAt', 'INTEGER'],
+];
+
+/** Why jobs waited in a minute (D30), a column each beside the minute's charts. */
+const QUEUE_COLUMNS: readonly Column[] = QUEUE_FIELDS.map((field) => [
+  field.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`),
+  field,
+  'INTEGER',
+]);
+
+/** Column definitions, for a table made now and for one from before that gains them. */
+function definitions(columns: readonly Column[]): string {
+  return columns.map(([column, , type]) => `${column} ${type}`).join(', ');
+}
+
+/** An object's values for these columns: whole numbers or text, null where it has none. */
+function columnValues(from: object, columns: readonly Column[]): (number | string | null)[] {
+  const values = from as Record<string, unknown>;
+  return columns.map(([, key, type]) => {
+    const value = values[key];
+    if (type === 'TEXT') return typeof value === 'string' ? value : null;
+    return typeof value === 'number' && Number.isFinite(value) ? Math.round(value) : null;
+  });
+}
+
+/** A row's values for these columns, by key; a null is left out, never read as 0. */
+function fromColumns(row: object, columns: readonly Column[]): Record<string, number | string> {
+  const values = row as Record<string, unknown>;
+  const found: Record<string, number | string> = {};
+  for (const [column, key, type] of columns) {
+    const value = values[column];
+    if (value === null || value === undefined) continue;
+    found[key] = type === 'TEXT' ? String(value) : Number(value);
+  }
+  return found;
+}
+
 function fromRow(row: Row): DoneView {
   return {
+    ...fromColumns(row, JOB_COLUMNS),
     vm: row.vm,
     repo: row.repo,
     pool: row.pool === 'macos' ? 'macos' : 'linux',
@@ -344,6 +500,54 @@ function fromRow(row: Row): DoneView {
     ...(row.job_at === null ? {} : { jobAt: row.job_at }),
     ...(row.queued_at === null ? {} : { queuedAt: row.queued_at }),
     endedAt: row.ended_at,
+  };
+}
+
+interface UnusedRow {
+  vm: string;
+  repo: string;
+  pool: string;
+  started_at: number;
+  stop_reason: string | null;
+  error: string | null;
+  ended_at: number;
+}
+
+function fromUnusedRow(row: UnusedRow): UnusedVm {
+  return {
+    ...fromColumns(row, STEP_COLUMNS),
+    vm: row.vm,
+    repo: row.repo,
+    pool: row.pool === 'macos' ? 'macos' : 'linux',
+    startedAt: Number(row.started_at),
+    endedAt: Number(row.ended_at),
+    stopReason: row.stop_reason ?? 'unknown',
+    ...(row.error === null ? {} : { error: row.error }),
+  };
+}
+
+const EVENT_KINDS: readonly MinitartEvent['kind'][] = [
+  'started',
+  'stopped',
+  'drain',
+  'settings',
+  'image',
+];
+
+function fromEventRow(row: { at: number; kind: string; detail: string }): MinitartEvent | null {
+  const kind = EVENT_KINDS.find((one) => one === row.kind);
+  if (kind === undefined) return null;
+  let detail: unknown;
+  try {
+    detail = JSON.parse(row.detail);
+  } catch {
+    detail = {};
+  }
+  return {
+    at: Number(row.at),
+    kind,
+    detail:
+      typeof detail === 'object' && detail !== null ? (detail as Record<string, unknown>) : {},
   };
 }
 
@@ -391,6 +595,8 @@ const SCHEMA = `
     queued_at INTEGER,
     ended_at INTEGER NOT NULL,
     search TEXT,
+    -- What D30 keeps of each job: the steps of its VM, and more. Null where not known.
+    ${definitions(JOB_COLUMNS)},
     UNIQUE (vm, ended_at)
   ) STRICT;
   CREATE INDEX IF NOT EXISTS jobs_by_end ON jobs (ended_at);
@@ -422,8 +628,32 @@ const SCHEMA = `
     gpu_vms INTEGER,
     gpu_vms_max INTEGER,
     gpu_other INTEGER,
-    gpu_other_max INTEGER
+    gpu_other_max INTEGER,
+    -- Why jobs waited in the minute, as counts (D30). Null where not known.
+    ${definitions(QUEUE_COLUMNS)}
   ) STRICT;
+  -- The VMs that ran no job: failed to start, or no job came for them (D30). Kept a year.
+  CREATE TABLE IF NOT EXISTS unused_vms (
+    id INTEGER PRIMARY KEY,
+    vm TEXT NOT NULL,
+    repo TEXT NOT NULL,
+    pool TEXT NOT NULL,
+    started_at INTEGER NOT NULL,
+    ${definitions(STEP_COLUMNS)},
+    error TEXT,
+    ended_at INTEGER NOT NULL,
+    UNIQUE (vm, ended_at)
+  ) STRICT;
+  CREATE INDEX IF NOT EXISTS unused_vms_by_end ON unused_vms (ended_at);
+  -- What minitart did: started, stopped, drained, settings changed, images built (D30).
+  -- The detail is JSON. Kept a year.
+  CREATE TABLE IF NOT EXISTS events (
+    id INTEGER PRIMARY KEY,
+    at INTEGER NOT NULL,
+    kind TEXT NOT NULL,
+    detail TEXT NOT NULL
+  ) STRICT;
+  CREATE INDEX IF NOT EXISTS events_by_at ON events (at);
 `;
 
 /** A value as the samples table keeps it: whole tenths, or null where not measured. */
@@ -446,6 +676,10 @@ export class SqliteHistory implements History {
   readonly #newest;
   readonly #byJob;
   readonly #prune;
+  readonly #pruneUnused;
+  readonly #pruneEvents;
+  readonly #insertUnused;
+  readonly #insertEvent;
   readonly #addSample;
   readonly #pruneSamples;
 
@@ -477,6 +711,24 @@ export class SqliteHistory implements History {
         this.#db.exec(`ALTER TABLE samples ADD COLUMN ${column} INTEGER`);
       }
     }
+    // What D30 keeps came later still: the jobs and minutes from before have none of it, a
+    // null, never a 0.
+    for (const [table, had, added] of [
+      ['jobs', columns, JOB_COLUMNS],
+      ['samples', sampleColumns, QUEUE_COLUMNS],
+      // A table D30 made, which later gained columns of its own.
+      [
+        'unused_vms',
+        this.#db.prepare('PRAGMA table_info(unused_vms)').all() as { name: string }[],
+        STEP_COLUMNS,
+      ],
+    ] as const) {
+      for (const [column, , type] of added) {
+        if (!had.some((one) => one.name === column)) {
+          this.#db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
+        }
+      }
+    }
     const unsearched = this.#db
       .prepare('SELECT * FROM jobs WHERE search IS NULL')
       .all() as unknown as Row[];
@@ -488,27 +740,108 @@ export class SqliteHistory implements History {
     }
     this.#insert = this.#db.prepare(
       `INSERT OR IGNORE INTO jobs
-        (vm, repo, pool, job_id, job_name, workflow, url, actor, conclusion, started_at, job_at, queued_at, ended_at, search)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        (vm, repo, pool, job_id, job_name, workflow, url, actor, conclusion, started_at, job_at, queued_at, ended_at, search,
+         ${JOB_COLUMNS.map(([column]) => column).join(', ')})
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?${', ?'.repeat(JOB_COLUMNS.length)})`,
     );
+    this.#insertUnused = this.#db.prepare(
+      `INSERT OR IGNORE INTO unused_vms
+        (vm, repo, pool, started_at, ended_at, error, ${STEP_COLUMNS.map(([column]) => column).join(', ')})
+        VALUES (?, ?, ?, ?, ?, ?${', ?'.repeat(STEP_COLUMNS.length)})`,
+    );
+    this.#insertEvent = this.#db.prepare('INSERT INTO events (at, kind, detail) VALUES (?, ?, ?)');
     this.#since = this.#db.prepare(
       'SELECT * FROM jobs WHERE ended_at >= ? ORDER BY ended_at DESC, id DESC',
     );
     this.#newest = this.#db.prepare('SELECT * FROM jobs ORDER BY ended_at DESC, id DESC LIMIT ?');
     this.#byJob = this.#db.prepare('SELECT repo FROM jobs WHERE job_id = ? LIMIT 1');
     this.#prune = this.#db.prepare('DELETE FROM jobs WHERE ended_at < ?');
+    this.#pruneUnused = this.#db.prepare('DELETE FROM unused_vms WHERE ended_at < ?');
+    this.#pruneEvents = this.#db.prepare('DELETE FROM events WHERE at < ?');
     this.#addSample = this.#db.prepare(
-      `INSERT OR IGNORE INTO samples (at, ${SAMPLE_COLUMNS.join(', ')})
-        VALUES (?${', ?'.repeat(SAMPLE_COLUMNS.length)})`,
+      `INSERT OR IGNORE INTO samples (at, ${SAMPLE_COLUMNS.join(', ')}, ${QUEUE_COLUMNS.map(([column]) => column).join(', ')})
+        VALUES (?${', ?'.repeat(SAMPLE_COLUMNS.length + QUEUE_COLUMNS.length)})`,
     );
     this.#pruneSamples = this.#db.prepare('DELETE FROM samples WHERE at < ?');
   }
 
-  addSample(sample: MinuteSample): void {
+  addSample(sample: MinuteSample, queue: MinuteQueue | null = null): void {
     this.#addSample.run(
       sample.at,
       ...SERIES.flatMap((series) => [tenths(sample[series]), tenths(sample[`${series}Max`])]),
+      ...columnValues(queue ?? {}, QUEUE_COLUMNS),
     );
+  }
+
+  queueMinutes(from: number, to: number): QueueMinute[] {
+    const rows = this.#db
+      .prepare(
+        `SELECT at, ${QUEUE_COLUMNS.map(([column]) => column).join(', ')} FROM samples
+          WHERE at >= ? AND at < ? ORDER BY at`,
+      )
+      .all(from, to) as Record<string, number | null>[];
+    return rows.map((row) => {
+      const minute = { at: Number(row['at']) } as QueueMinute;
+      for (const [column, key] of QUEUE_COLUMNS) {
+        const value = row[column];
+        minute[key as keyof MinuteQueue] =
+          value === null || value === undefined ? null : Number(value);
+      }
+      return minute;
+    });
+  }
+
+  ended(from: number, to: number): DoneView[] {
+    return (
+      this.#db
+        .prepare('SELECT * FROM jobs WHERE ended_at >= ? AND ended_at < ? ORDER BY ended_at, id')
+        .all(from, to) as unknown as Row[]
+    ).map(fromRow);
+  }
+
+  addUnusedVm(vm: UnusedVm): void {
+    this.#insertUnused.run(
+      vm.vm,
+      vm.repo,
+      vm.pool,
+      vm.startedAt,
+      vm.endedAt,
+      vm.error ?? null,
+      ...columnValues(vm, STEP_COLUMNS),
+    );
+  }
+
+  unusedVms(from: number, to: number): UnusedVm[] {
+    return (
+      this.#db
+        .prepare(
+          'SELECT * FROM unused_vms WHERE ended_at >= ? AND ended_at < ? ORDER BY ended_at, id',
+        )
+        .all(from, to) as unknown as UnusedRow[]
+    ).map(fromUnusedRow);
+  }
+
+  addEvent(event: MinitartEvent): void {
+    this.#insertEvent.run(event.at, event.kind, JSON.stringify(event.detail));
+  }
+
+  events(from: number, to: number): MinitartEvent[] {
+    const rows = this.#db
+      .prepare('SELECT at, kind, detail FROM events WHERE at >= ? AND at < ? ORDER BY at, id')
+      .all(from, to) as { at: number; kind: string; detail: string }[];
+    return rows.flatMap((row) => fromEventRow(row) ?? []);
+  }
+
+  lastEvent(kinds: readonly MinitartEvent['kind'][]): MinitartEvent | null {
+    if (kinds.length === 0) return null;
+    // Only values reach SQL, as parameters: one placeholder a kind.
+    const row = this.#db
+      .prepare(
+        `SELECT at, kind, detail FROM events WHERE kind IN (${kinds.map(() => '?').join(', ')})
+          ORDER BY at DESC, id DESC LIMIT 1`,
+      )
+      .get(...kinds) as { at: number; kind: string; detail: string } | undefined;
+    return row === undefined ? null : fromEventRow(row);
   }
 
   samples(from: number, to: number, stepMs = MINUTE_MS): MinuteSample[] {
@@ -582,6 +915,7 @@ export class SqliteHistory implements History {
       entry.queuedAt ?? null,
       entry.endedAt,
       searched(entry),
+      ...columnValues(entry, JOB_COLUMNS),
     );
   }
 
@@ -676,14 +1010,15 @@ export class SqliteHistory implements History {
       }
     };
     const samples = this.#db
-      .prepare('SELECT count(*) AS n, min(at) AS oldest FROM samples')
-      .get() as { n: number; oldest: number | null };
+      .prepare('SELECT count(*) AS n, min(at) AS oldest, max(at) AS newest FROM samples')
+      .get() as { n: number; oldest: number | null; newest: number | null };
     return {
       entries: Number(row.n),
       oldestAt: row.oldest === null ? null : Number(row.oldest),
       bytes: this.#path === ':memory:' ? null : size(this.#path) + size(`${this.#path}-wal`),
       samples: Number(samples.n),
       samplesOldestAt: samples.oldest === null ? null : Number(samples.oldest),
+      samplesNewestAt: samples.newest === null ? null : Number(samples.newest),
     };
   }
 
@@ -693,7 +1028,11 @@ export class SqliteHistory implements History {
   }
 
   prune(before: number): number {
-    return Number(this.#prune.run(before).changes);
+    return (
+      Number(this.#prune.run(before).changes) +
+      Number(this.#pruneUnused.run(before).changes) +
+      Number(this.#pruneEvents.run(before).changes)
+    );
   }
 
   close(): void {

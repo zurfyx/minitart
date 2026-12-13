@@ -264,6 +264,7 @@ test('jobs are read into the shape the manager uses', async () => {
           {
             id: 5,
             run_id: 9,
+            run_attempt: 2,
             name: 'test',
             workflow_name: 'CI',
             labels: ['minitart-linux'],
@@ -290,7 +291,11 @@ test('jobs are read into the shape the manager uses', async () => {
   assert.equal(first?.status, 'in_progress');
   assert.equal(first?.runnerName, 'minitart-linux-0a1b2c');
   assert.equal(first?.repo, 'octo/app');
-  assert.deepEqual([second?.status, second?.runnerName, second?.labels], ['pending', null, []]);
+  assert.deepEqual([first?.runId, first?.runAttempt], [9, 2]);
+  assert.deepEqual(
+    [second?.status, second?.runnerName, second?.labels, second?.runAttempt],
+    ['pending', null, [], null],
+  );
 });
 
 test('registering a runner asks for a single-use config in the default group', async () => {

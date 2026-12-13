@@ -455,3 +455,27 @@ test('readings of the GPU wait for the next point, a minute of them at most', as
   // The last 30 readings, all 100, and the point's own.
   assert.equal(resources.view().points.at(-1)?.gpuOther, 100);
 });
+
+test('each job VM’s most memory and its CPU time are kept until asked for, once (D30)', async () => {
+  const { world, resources } = mac();
+  world.processes.set(7, { name: 'minitart-linux-0a1b2c', seconds: 12, rss: 2 * GB });
+  world.processes.set(8, { name: 'my-vm', seconds: 99, rss: 9 * GB });
+  await resources.sample();
+  world.now += STEP_MS;
+  world.processes.get(7)!.seconds = 40.4;
+  world.processes.get(7)!.rss = 5 * GB;
+  await resources.sample();
+  world.now += STEP_MS;
+  world.processes.get(7)!.seconds = 61.6;
+  world.processes.get(7)!.rss = 3 * GB;
+  await resources.sample();
+  world.processes.delete(7);
+  // Its peak, not its last; its CPU time from its start, however late it was first seen.
+  assert.deepEqual(resources.vmUsage('minitart-linux-0a1b2c'), {
+    peakMemMb: 5 * 1024,
+    cpuSeconds: 62,
+  });
+  assert.equal(resources.vmUsage('minitart-linux-0a1b2c'), null, 'asked once, then forgotten');
+  assert.equal(resources.vmUsage('my-vm'), null, 'the owner’s own VM is not a job’s');
+  assert.equal(resources.vmUsage('minitart-macos-ffffff'), null, 'never measured is not 0');
+});

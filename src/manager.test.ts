@@ -1,16 +1,26 @@
 import assert from 'node:assert/strict';
+import { mkdtempSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
-import { isJobVm, Manager, RUN_SCRIPT, RUNNER_TOO_OLD } from './manager.ts';
+import { isJobVm, Manager, RUN_SCRIPT, RUNNER_TOO_OLD, type ManagerDeps } from './manager.ts';
 import type { Deadline } from './runner-deadline.ts';
 import { defaultSettings, type Settings } from './settings.ts';
 import { FakeGitHub, FakeTart, SERVED } from './testing/fakes.ts';
 import { GitHubError } from './github/types.ts';
 import type { Network } from './tart.ts';
-import { MemoryHistory } from './history.ts';
+import { MemoryHistory, openHistory, type History } from './history.ts';
 
 const machine = { cpus: 15, memoryBytes: 64 * 1024 ** 3 };
 
-function setup(options: { settings?: Partial<Settings>; network?: Network } = {}) {
+function setup(
+  options: {
+    settings?: Partial<Settings>;
+    network?: Network;
+    history?: History;
+    deps?: Partial<ManagerDeps>;
+  } = {},
+) {
   let now = Date.parse('2026-11-18T10:00:00Z');
   const github = new FakeGitHub(() => now);
   github.repoList = [{ fullName: 'octo/app', private: true }];
@@ -18,8 +28,9 @@ function setup(options: { settings?: Partial<Settings>; network?: Network } = {}
   tart.addImage('minitart-base-linux');
   tart.addImage('minitart-base-macos');
   const saved: { settings: Settings | null } = { settings: null };
-  const history = new MemoryHistory();
+  const history = options.history ?? new MemoryHistory();
   const manager = new Manager({
+    ...options.deps,
     github: () => github,
     tart,
     network: options.network ?? 'softnet',
@@ -1137,4 +1148,595 @@ test('a newer job does not wait behind an older one whose runner GitHub gives no
   assert.equal(manager.snapshot().shortOfMemory, null, 'memory is not why the macOS job waits');
   assert.match(manager.snapshot().queued[0]?.note ?? '', /minitart image build macos/);
   await manager.stop();
+});
+
+// What D30 keeps for finding what to improve.
+
+/** Makes each step of a VM's life take a moment of the test's clock, so each has its own time. */
+function slowly(world: ReturnType<typeof setup>) {
+  const { tart, github, advance } = world;
+  const clone = tart.clone.bind(tart);
+  tart.clone = async (source, name) => {
+    advance(400);
+    return clone(source, name);
+  };
+  const exec = tart.exec.bind(tart);
+  tart.exec = (name, command, options) => {
+    // The guest answering, at last: booting took 15 s.
+    if (command[0] === 'true') advance(15_000);
+    return exec(name, command, options);
+  };
+  const register = github.registerRunner.bind(github);
+  github.registerRunner = async (repo, name, labels) => {
+    advance(600);
+    return register(repo, name, labels);
+  };
+  const remove = tart.remove.bind(tart);
+  tart.remove = async (name) => {
+    advance(700);
+    return remove(name);
+  };
+}
+
+test('each step of a job’s VM is kept when it happens, with its run, image and usage (D30)', async () => {
+  const asked: string[] = [];
+  const world = setup({
+    deps: {
+      image: (pool, name) =>
+        pool === 'linux' && name === 'minitart-base-linux'
+          ? { runner: '2.338.2', builtAt: Date.parse('2026-11-12T08:00:00Z') }
+          : null,
+      vmUsage: (name) => {
+        asked.push(name);
+        return { peakMemMb: 5120, cpuSeconds: 0 };
+      },
+    },
+  });
+  const { github, tart, manager, history, advance, settle } = world;
+  slowly(world);
+  tart.runnerConnects = false;
+  const t0 = Date.parse('2026-11-18T10:00:00Z');
+  const job = github.queue('octo/app', ['minitart-linux'], 'test');
+  job.runAttempt = 2;
+
+  // GitHub queued it at t0; minitart's first poll saw it 3 s later, its second changes nothing.
+  advance(3000);
+  await manager.tick();
+  await settle();
+  const [name] = tart.runners();
+  assert.ok(name);
+  advance(2500);
+  tart.print(name, '2026-11-18 10:00:20Z: Listening for Jobs');
+  advance(1500);
+  await manager.tick();
+  github.take(name);
+  tart.print(name, '2026-11-18 10:00:22Z: Running job: test');
+  advance(60_000);
+  tart.print(name, '2026-11-18 10:01:22Z: Job test completed with result: Succeeded');
+  github.complete(job);
+  tart.exit(name, 0);
+  await settle();
+
+  const [kept] = history.recent(0, 1);
+  const cloning = t0 + 3000;
+  assert.deepEqual(
+    {
+      seenAt: kept?.seenAt,
+      startedAt: kept?.startedAt,
+      clonedAt: kept?.clonedAt,
+      bootedAt: kept?.bootedAt,
+      registeredAt: kept?.registeredAt,
+      listeningAt: kept?.listeningAt,
+      jobAt: kept?.jobAt,
+      runnerEndedAt: kept?.runnerEndedAt,
+      runnerExit: kept?.runnerExit,
+      deletedAt: kept?.deletedAt,
+      endedAt: kept?.endedAt,
+    },
+    {
+      seenAt: cloning,
+      startedAt: cloning,
+      clonedAt: cloning + 400,
+      bootedAt: cloning + 15_400,
+      registeredAt: cloning + 16_000,
+      listeningAt: cloning + 18_500,
+      jobAt: cloning + 20_000,
+      runnerEndedAt: cloning + 80_000,
+      // Exited well: 0, kept as 0.
+      runnerExit: 0,
+      deletedAt: cloning + 80_700,
+      endedAt: cloning + 80_700,
+    },
+  );
+  assert.equal(kept?.queuedAt, t0);
+  assert.equal(kept?.runId, job.runId);
+  assert.equal(kept?.runAttempt, 2);
+  assert.equal(kept?.stopReason, 'exited', 'its runner exited by itself');
+  assert.equal(kept?.imageRunner, '2.338.2');
+  assert.equal(kept?.imageBuiltAt, Date.parse('2026-11-12T08:00:00Z'));
+  assert.equal(kept?.peakMemMb, 5120);
+  assert.equal(kept?.cpuSeconds, 0, 'a measured 0 is kept as 0');
+  assert.deepEqual(asked, [name], 'what the VM used is asked for once, as it ends');
+  assert.deepEqual(history.unusedVms(0, Infinity), [], 'a VM that ran a job is a job');
+});
+
+test('what is not known is not kept: no image record, no measure, a job first seen running', async () => {
+  const { github, tart, manager, history, settle } = setup();
+  const job = github.queue('octo/app', ['minitart-linux'], 'test');
+  await manager.tick();
+  await settle();
+  const [name] = tart.runners();
+  assert.ok(name);
+  github.take(name);
+  tart.print(name, 'Running job: test');
+  github.complete(job);
+  tart.exit(name, 0);
+  await settle();
+  const [kept] = history.recent(0, 1);
+  for (const key of ['imageRunner', 'imageBuiltAt', 'peakMemMb', 'cpuSeconds'] as const) {
+    assert.equal(key in (kept ?? {}), false, key);
+  }
+
+  assert.equal(typeof kept?.seenAt, 'number');
+
+  // A VM can take a job no poll saw queued: one queued since, when the job it came for went.
+  const first = github.queue('octo/app', ['minitart-linux'], 'cancelled');
+  await manager.tick();
+  await settle();
+  const [vm] = tart.runners();
+  assert.ok(vm);
+  github.complete(first, 'cancelled');
+  const unseen = github.queue('octo/app', ['minitart-linux'], 'unseen');
+  assert.equal(github.take(vm)?.id, unseen.id);
+  tart.print(vm, 'Running job: unseen');
+  github.complete(unseen);
+  tart.exit(vm, 0);
+  await settle();
+  const [taken] = history.recent(0, 1);
+  assert.equal(taken?.job.name, 'unseen');
+  assert.equal(taken?.seenAt, undefined, 'never seen queued: not known, not made up');
+});
+
+test('a VM that ran no job is kept, with why: no job came, it never booted, its runner exited', async () => {
+  const { github, tart, manager, history, advance, settle } = setup({
+    settings: { idleSeconds: 60 },
+  });
+  // No job came: the run was cancelled before the VM was up.
+  const cancelled = github.queue('octo/app', ['minitart-linux'], 'gone');
+  await manager.tick();
+  await settle();
+  github.complete(cancelled, 'cancelled');
+  advance(61_000);
+  await manager.tick();
+  await settle();
+  // It never booted: tart said why.
+  tart.bootFailure = 'Error: the hypervisor refused a third macOS VM';
+  const mac = github.queue('octo/app', ['minitart-macos'], 'mac');
+  advance(10_000);
+  await manager.tick();
+  await settle();
+  tart.bootFailure = null;
+  github.complete(mac, 'cancelled');
+  // Its runner exited before taking a job (an image without the runner).
+  tart.onRun = (name) => tart.exit(name, 78);
+  github.queue('octo/app', ['minitart-linux'], 'again');
+  advance(10_000);
+  await manager.tick();
+  await settle();
+
+  const unused = history.unusedVms(0, Infinity);
+  assert.deepEqual(
+    unused.map((vm) => [vm.pool, vm.stopReason]),
+    [
+      ['linux', 'idle'],
+      ['macos', 'failed'],
+      ['linux', 'exited'],
+    ],
+  );
+  const [idle, failed, exited] = unused;
+  assert.ok(idle?.registeredAt && idle.listeningAt && idle.deletedAt);
+  assert.equal(idle?.error, undefined);
+  assert.ok(failed?.clonedAt);
+  assert.equal(failed?.bootedAt, undefined, 'a step not reached is not kept');
+  assert.match(failed?.error ?? '', /stopped while booting: Error: the hypervisor refused/);
+  assert.equal(exited?.runnerExit, 78);
+  assert.equal(history.recent(0, 10).length, 0, 'none of them is a job');
+});
+
+test('a VM stopped while it boots is kept as stopped for that, with only the steps it reached', async () => {
+  const { github, tart, manager, history, settle } = setup();
+  tart.agentDown = true;
+  github.queue('octo/app', ['minitart-linux'], 'test');
+  await manager.tick();
+  await settle();
+  await manager.stop('SIGTERM');
+  const [vm] = history.unusedVms(0, Infinity);
+  assert.equal(vm?.stopReason, 'shutdown');
+  assert.ok(vm?.clonedAt);
+  assert.equal(vm?.bootedAt, undefined);
+  assert.equal(vm?.registeredAt, undefined);
+  assert.ok(vm?.deletedAt);
+});
+
+test('a job’s run is the one a poll saw, when GitHub cannot be asked as it ends', async () => {
+  const { github, tart, manager, history, settle } = setup();
+  const job = github.queue('octo/app', ['minitart-linux'], 'test');
+  job.runAttempt = 3;
+  await manager.tick();
+  await settle();
+  const [name] = tart.runners();
+  assert.ok(name);
+  github.take(name);
+  tart.print(name, 'Running job: test');
+  await manager.tick();
+  github.failure = new Error('GitHub is down');
+  tart.exit(name, 0);
+  await settle();
+  const [kept] = history.recent(0, 1);
+  assert.deepEqual([kept?.runId, kept?.runAttempt], [job.runId, 3]);
+  // The page is sent what it shows, not what is kept for analysis.
+  github.failure = null;
+  const [sent] = manager.snapshot().done;
+  assert.equal(sent?.job.id, job.id);
+  assert.equal('runId' in (sent ?? {}), false);
+  assert.equal('clonedAt' in (sent ?? {}), false);
+});
+
+test('an error kept with a VM is cut short', async () => {
+  const { github, tart, manager, history, settle } = setup();
+  tart.failNext('clone', new Error(`tart clone: ${'x'.repeat(500)}`));
+  github.queue('octo/app', ['minitart-linux'], 'test');
+  await manager.tick();
+  await settle();
+  const [vm] = history.unusedVms(0, Infinity);
+  assert.equal(vm?.stopReason, 'failed');
+  assert.equal(vm?.clonedAt, undefined);
+  assert.equal(vm?.error?.length, 200);
+});
+
+test('why jobs wait is counted each round and handed over a minute at a time', async () => {
+  let memory: { availableMb: number; pressure: boolean } | null = {
+    availableMb: 4 * 1024,
+    pressure: false,
+  };
+  const { github, manager, advance } = setup({
+    settings: sized({ cpu: 4, memoryMb: 8 * 1024 }, { cpu: 4, memoryMb: 8 * 1024 }),
+    deps: { memory: () => memory },
+  });
+  const minute = Math.floor(Date.parse('2026-11-18T10:00:00Z') / 60_000) * 60_000;
+  github.queue('octo/app', ['minitart-linux'], 'one');
+  github.queue('octo/app', ['minitart-linux'], 'two');
+  github.queue('octo/app', ['minitart-macos'], 'three');
+  await manager.tick();
+  advance(5000);
+  memory = { availableMb: 3 * 1024, pressure: false };
+  await manager.tick();
+  manager.setDraining(true);
+  advance(5000);
+  await manager.tick();
+  assert.equal(manager.queueMinute(minute - 60_000), null, 'a minute with no round is not known');
+  assert.deepEqual(manager.queueMinute(minute), {
+    queuedLinux: 2,
+    queuedMacos: 1,
+    runningLinux: 0,
+    runningMacos: 0,
+    startingLinux: 0,
+    startingMacos: 0,
+    // The least it had to spare.
+    availableMb: 3 * 1024,
+    // Two rounds held a VM back; the third was draining and started nothing.
+    memoryHeld: 2,
+    polls: 3,
+    pollFailed: 0,
+    pollMs: 0,
+    backoff: 0,
+    draining: 1,
+    blocked: 0,
+  });
+  assert.equal(manager.queueMinute(minute), null, 'handed over once');
+
+  // GitHub failing, then saying to wait.
+  manager.setDraining(false);
+  advance(60_000);
+  github.failure = new GitHubError(403, 'rate limited', Date.parse('2026-11-18T10:01:30Z'));
+  await manager.tick();
+  github.failure = null;
+  advance(5000);
+  await manager.tick();
+  const next = manager.queueMinute(minute + 60_000);
+  assert.deepEqual(
+    [next?.polls, next?.pollFailed, next?.backoff, next?.draining, next?.availableMb],
+    [1, 1, 1, 0, null],
+  );
+  assert.equal(next?.memoryHeld, null, 'memory was never asked: not known, not "held nothing"');
+});
+
+test('a minute counts the VMs on their way and running, how slow GitHub was, and a closed-off Mac', async () => {
+  let blocked: string | null = null;
+  const { github, tart, manager, advance, settle } = setup({ deps: { blocked: () => blocked } });
+  const minute = Math.floor(Date.parse('2026-11-18T10:00:00Z') / 60_000) * 60_000;
+  github.latencyMs = () => 0;
+  const activeRuns = github.activeRuns.bind(github);
+  github.activeRuns = async (repo) => {
+    advance(350);
+    return activeRuns(repo);
+  };
+  github.queue('octo/app', ['minitart-linux'], 'one');
+  github.queue('octo/app', ['minitart-macos'], 'two');
+  await manager.tick();
+  await settle();
+  await manager.tick();
+  const [linux] = tart.runners().filter((name) => name.includes('linux'));
+  assert.ok(linux);
+  github.take(linux);
+  tart.print(linux, 'Running job: one');
+  blocked = 'the firewall rule is not installed';
+  await manager.tick();
+  const counted = manager.queueMinute(minute);
+  assert.deepEqual(
+    [
+      counted?.startingLinux,
+      counted?.startingMacos,
+      counted?.runningLinux,
+      counted?.pollMs,
+      counted?.memoryHeld,
+      counted?.blocked,
+    ],
+    // No memory reading on this Mac: checked, and nothing held back for it.
+    [1, 1, 1, 350, 0, 1],
+  );
+  await manager.stop();
+});
+
+test('minitart keeps when it started and stopped, and why, once each (D30)', async () => {
+  const history = new MemoryHistory();
+  const first = setup({ history, deps: { version: '1.2.3' } });
+  await first.manager.start();
+  first.manager.setDraining(true, 'upgrade');
+  await first.manager.stop('SIGTERM');
+  await first.manager.stop('SIGTERM');
+  assert.deepEqual(
+    history.events(0, Infinity).map((event) => [event.kind, event.detail]),
+    [
+      ['started', { version: '1.2.3' }],
+      ['drain', { draining: true, by: 'upgrade' }],
+      ['stopped', { reason: 'upgrade', signal: 'SIGTERM' }],
+    ],
+  );
+
+  // A run that ended without saying so (killed, or the Mac lost its power) is said by the next,
+  // as near to when as is known: its last minute kept.
+  const t0 = Date.parse('2026-11-18T10:00:00Z');
+  const later = new MemoryHistory();
+  later.addEvent({ at: t0 - 20 * 60_000, kind: 'started', detail: { version: '1.2.4' } });
+  later.addSample({ at: t0 - 19 * 60_000 } as never);
+  const second = setup({ history: later, deps: { version: '1.2.4' } });
+  await second.manager.start();
+  // An error nothing caught is kept as it ends minitart, and the stop after adds nothing.
+  second.manager.crashed(new Error('something nothing caught'));
+  await second.manager.stop('SIGTERM');
+  // So the next run finds that the last one said it stopped.
+  const third = setup({ history: later, deps: { version: '1.2.4' } });
+  third.advance(10 * 60_000);
+  await third.manager.start();
+  await third.manager.stop('SIGINT');
+  assert.deepEqual(
+    later.events(0, Infinity).map((event) => [event.at - t0, event.kind, event.detail]),
+    [
+      [-20 * 60_000, 'started', { version: '1.2.4' }],
+      [-19 * 60_000, 'stopped', { reason: 'unknown' }],
+      [0, 'started', { version: '1.2.4' }],
+      [0, 'stopped', { reason: 'crash', error: 'something nothing caught' }],
+      [10 * 60_000, 'started', { version: '1.2.4' }],
+      [10 * 60_000, 'stopped', { reason: 'signal', signal: 'SIGINT' }],
+    ],
+  );
+});
+
+test('a run that never said it stopped is not dated by a minute this run kept already', async () => {
+  const t0 = Date.parse('2026-11-18T10:00:00Z');
+  const history = new MemoryHistory();
+  history.addEvent({ at: t0 - 60 * 60_000, kind: 'started', detail: { version: '1.2.4' } });
+  // The charts start before the manager does: this minute is the new run's.
+  const { manager, advance } = setup({ history });
+  history.addSample({ at: t0 + 60_000 } as never);
+  advance(2 * 60_000);
+  await manager.start();
+  await manager.stop('SIGTERM');
+  const [, unknown] = history.events(0, Infinity);
+  assert.deepEqual(
+    [unknown?.kind, unknown?.detail, unknown?.at],
+    ['stopped', { reason: 'unknown' }, t0],
+  );
+});
+
+test('an upgrade that finds minitart drained already makes the drain, and the restart, its own', async () => {
+  const { manager, history } = setup();
+  manager.setDraining(true, 'dashboard');
+  manager.setDraining(true, 'upgrade');
+  manager.setDraining(true, 'cli');
+  await manager.stop('SIGTERM');
+  assert.deepEqual(
+    history.events(0, Infinity).map((event) => event.detail),
+    [
+      { draining: true, by: 'dashboard' },
+      { draining: true, by: 'upgrade' },
+      { reason: 'upgrade', signal: 'SIGTERM' },
+    ],
+  );
+});
+
+test('a settings change keeps which settings changed, before and after; a drain, who asked', () => {
+  const { manager, history } = setup();
+  const before = manager.settings;
+  // Each kind has its own size (D22): a change to one is said as that kind's.
+  manager.updateSettings({
+    ...before,
+    linux: { ...before.linux, memoryMb: 6144 },
+    macos: { ...before.macos, cpu: before.macos.cpu + 1 },
+    pollSeconds: 10,
+  });
+  manager.updateSettings(manager.settings);
+  manager.setDraining(true, 'dashboard');
+  manager.setDraining(true, 'cli');
+  manager.setDraining(false);
+  assert.deepEqual(
+    history.events(0, Infinity).map((event) => [event.kind, event.detail]),
+    [
+      [
+        'settings',
+        {
+          changed: {
+            'linux.memoryMb': [before.linux.memoryMb, 6144],
+            'macos.cpu': [before.macos.cpu, before.macos.cpu + 1],
+            pollSeconds: [5, 10],
+          },
+        },
+      ],
+      ['drain', { draining: true, by: 'dashboard' }],
+      ['drain', { draining: false, by: null }],
+    ],
+  );
+});
+
+test('nothing secret, and nothing a job printed, is kept: the runner’s config, the job’s output', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'minitart-record-'));
+  const history = openHistory(dir, () => {});
+  const { github, tart, manager, advance, settle } = setup({ history });
+  const SECRET = 'JITCONFIG-c2VjcmV0';
+  const register = github.registerRunner.bind(github);
+  github.registerRunner = async (repo, name, labels) => ({
+    ...(await register(repo, name, labels)),
+    jitConfig: SECRET,
+  });
+  const job = github.queue('octo/app', ['minitart-linux'], 'test');
+  await manager.tick();
+  await settle();
+  const [name] = tart.runners();
+  assert.ok(name);
+  assert.equal(tart.stdin(name), `${SECRET}\n`, 'the config did reach the guest');
+  github.take(name);
+  tart.print(name, 'Running job: test');
+  tart.print(name, 'TOKEN=ghs_printedbythejob');
+  github.complete(job);
+  tart.exit(name, 0);
+  // And a VM whose runner fails, after the config reached it.
+  github.queue('octo/app', ['minitart-linux'], 'again');
+  tart.onRun = (vm) => tart.exit(vm, 1);
+  await manager.tick();
+  await settle();
+  // And one GitHub refuses to register: its error is kept, in GitHub's words.
+  github.registerRunner = async () => {
+    throw new Error('POST /repos/octo/app/actions/runners/generate-jitconfig failed (422)');
+  };
+  github.queue('octo/app', ['minitart-linux'], 'refused');
+  tart.onRun = null;
+  // Past the wait a kind whose runner failed has before its next VM.
+  advance(10_000);
+  manager.updateSettings({ ...manager.settings, pollSeconds: 9 });
+  await manager.tick();
+  await settle();
+  assert.match(
+    history.unusedVms(0, Infinity).at(-1)?.error ?? '',
+    /generate-jitconfig failed \(422\)/,
+  );
+  await manager.stop('SIGTERM');
+  history.close();
+  const kept = ['history.db', 'history.db-wal']
+    .flatMap((file) => {
+      try {
+        return [readFileSync(join(dir, file), 'latin1')];
+      } catch {
+        return [];
+      }
+    })
+    .join('\n');
+  assert.ok(kept.includes('octo/app'), 'the file was read');
+  assert.ok(!kept.includes(SECRET), 'the runner’s config is not kept');
+  assert.ok(!kept.includes('ghs_printedbythejob'), 'what a job printed is not kept');
+});
+
+test('a job keeps the size its kind gave its VM, and its image’s runner with that image’s date (D22, D31)', async () => {
+  // D31's copy of images.json is read again only now and then: it can be a build behind.
+  let image: { runner: string; builtAt: number } | null = {
+    runner: '2.338.2',
+    builtAt: Date.parse('2026-11-12T08:00:00Z'),
+  };
+  const { github, tart, manager, history, settle } = setup({
+    settings: sized({ cpu: 3, memoryMb: 6144 }, { cpu: 5, memoryMb: 12_288 }),
+    deps: {
+      image: () => image,
+      runners: () => ({ macos: { version: '2.330.0', at: null, exact: true } }),
+    },
+  });
+  const run = async () => {
+    const job = github.queue('octo/app', ['minitart-macos'], 'mac');
+    await manager.tick();
+    await settle();
+    const [name] = tart.runners();
+    assert.ok(name);
+    github.take(name);
+    tart.print(name, 'Running job: mac');
+    github.complete(job);
+    tart.exit(name, 0);
+    await settle();
+    return history.recent(0, 1)[0];
+  };
+  const kept = await run();
+  assert.deepEqual(
+    [kept?.vmCpu, kept?.vmMemoryMb, kept?.imageRunner, kept?.imageBuiltAt],
+    [5, 12_288, '2.338.2', Date.parse('2026-11-12T08:00:00Z')],
+  );
+  // No images.json record: the version D31 knew, and no date that is not its own.
+  image = null;
+  const known = await run();
+  assert.deepEqual([known?.imageRunner, known?.imageBuiltAt], ['2.330.0', undefined]);
+});
+
+test('an older job of a kind GitHub gives no jobs is skipped, and memory held back only what it held', async () => {
+  let memory = { availableMb: 8 * 1024, pressure: false };
+  const t0 = Date.parse('2026-11-18T10:00:00Z');
+  const { github, tart, manager, advance, settle } = setup({
+    settings: sized({ cpu: 2, memoryMb: 4 * 1024 }, { cpu: 4, memoryMb: 12 * 1024 }),
+    deps: {
+      memory: () => memory,
+      // The macOS image's runner is past its date (D31): its job waits for a rebuild.
+      runners: () => ({ macos: { version: '2.330.0', at: t0 - 24 * 60 * 60_000, exact: true } }),
+    },
+  });
+  const minute = Math.floor(t0 / 60_000) * 60_000;
+  github.queue('octo/app', ['minitart-macos'], 'old mac');
+  advance(1000);
+  github.queue('octo/app', ['minitart-linux'], 'linux');
+  await manager.tick();
+  await settle();
+  assert.equal(tart.runners().length, 1, 'the Linux job starts past the macOS one');
+  assert.equal(manager.queueMinute(minute)?.memoryHeld, 0, 'only the skipped kind lacked room');
+  // A minute on, another Linux job does not fit: that one is held back.
+  advance(60_000);
+  memory = { availableMb: 2 * 1024, pressure: false };
+  github.queue('octo/app', ['minitart-linux'], 'linux 2');
+  await manager.tick();
+  assert.equal(manager.queueMinute(minute + 60_000)?.memoryHeld, 1);
+  await manager.stop();
+});
+
+test('a runner GitHub refuses as too old is kept as refused, not as a VM that failed (D31)', async () => {
+  const { github, tart, manager, history, settle } = setup({
+    settings: sized({ cpu: 3, memoryMb: 6144 }, { cpu: 5, memoryMb: 12_288 }),
+    deps: { runners: () => ({ linux: { version: '2.337.0', at: null, exact: true } }) },
+  });
+  github.queue('octo/app', ['minitart-linux'], 'test');
+  await manager.tick();
+  await settle();
+  const [name] = tart.runners();
+  assert.ok(name);
+  tart.exit(name, RUNNER_TOO_OLD);
+  await settle();
+  const [vm] = history.unusedVms(0, Infinity);
+  assert.deepEqual(
+    [vm?.stopReason, vm?.runnerExit, vm?.error, vm?.vmCpu, vm?.vmMemoryMb, vm?.imageRunner],
+    ['refused', RUNNER_TOO_OLD, undefined, 3, 6144, '2.337.0'],
+    'and which runner GitHub refused',
+  );
 });

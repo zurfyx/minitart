@@ -62,3 +62,6 @@ may read and back them up by hand.
 - Charts of CPU and memory are not in it: they are an hour, in memory (D23).
 - Who a job ran for came in 0.1.14. The column is added to a history from before, whose jobs
   say nothing of it.
+- Each job keeps more since D30: the steps of its VM, when minitart first saw it, its run and
+  what its VM used, for finding what to improve. The VMs that ran no job and minitart's events
+  are kept a year beside the jobs.

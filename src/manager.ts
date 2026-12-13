@@ -4,9 +4,10 @@
 
 import { GitHubError, type GitHub, type Job, type Repo } from './github/types.ts';
 import { LABELS, plan, room, route, type Waiting } from './schedule.ts';
-import type { History, Today } from './history.ts';
+import type { History, MinitartEvent, Today } from './history.ts';
 import type { Memory } from './memory.ts';
 import { deadlineClause, deadlinePassed, SOON_MS, type Deadline } from './runner-deadline.ts';
+import { QUEUE_FIELDS, type MinuteQueue } from './samples.ts';
 import { POOLS, type Pool, type Settings } from './settings.ts';
 import type { Network, Tart } from './tart.ts';
 
@@ -92,7 +93,45 @@ export interface QueuedView {
   note: string | null;
 }
 
-export interface DoneView {
+/**
+ * The steps of a VM's life, kept for finding what to improve (D30). Each is absent when not
+ * known: a step the VM never reached, or a VM from before minitart kept them.
+ */
+export interface VmSteps {
+  /** When `tart clone` and setting its CPU and memory were done. */
+  clonedAt?: number;
+  /** The CPUs and memory, in MB, it was given: its kind's size then (D22). */
+  vmCpu?: number;
+  vmMemoryMb?: number;
+  /** When the guest first answered. */
+  bootedAt?: number;
+  /** When GitHub registered its runner. */
+  registeredAt?: number;
+  /** When its runner said it had reached GitHub and was listening for a job. */
+  listeningAt?: number;
+  /**
+   * When its runner's command in the guest (`tart exec`) ended, and its exit code: the
+   * runner's own, or Tart's when the VM was stopped under it.
+   */
+  runnerEndedAt?: number;
+  runnerExit?: number;
+  /** When `tart delete` was done. */
+  deletedAt?: number;
+  /**
+   * The runner version of the image it was cloned from: images.json's when the VM was made,
+   * else the one D31 knew. A refused runner (exit 7) says which version GitHub refused.
+   */
+  imageRunner?: string;
+  /**
+   * Why the VM stopped: `exited` (minitart did not stop it: its runner exited, or the VM ended
+   * under it), `refused` (GitHub refused its runner as too old, exit RUNNER_TOO_OLD, D31),
+   * `failed` (minitart could not start it or run its runner), or what minitart stopped it
+   * for (STOPS).
+   */
+  stopReason?: string;
+}
+
+export interface DoneView extends VmSteps {
   vm: string;
   repo: string;
   pool: Pool;
@@ -108,6 +147,16 @@ export interface DoneView {
   jobAt?: number;
   /** When GitHub queued the job, when GitHub said. */
   queuedAt?: number;
+  /** When a poll of minitart's first saw the job queued (D30). */
+  seenAt?: number;
+  /** GitHub's run of the job, and which attempt of it: 2 and on for a run run again. */
+  runId?: number;
+  runAttempt?: number;
+  /** The VM's most memory in use, in megabytes, and its CPU time, as measured every 10 s. */
+  peakMemMb?: number;
+  cpuSeconds?: number;
+  /** When its image was built (images.json), for the runner version in VmSteps. */
+  imageBuiltAt?: number;
   endedAt: number;
 }
 
@@ -120,6 +169,19 @@ export interface OutdatedView {
   /** GitHub gives it no jobs now: its date is past, or it was refused. */
   past: boolean;
   why: string;
+}
+
+/** A VM that ran no job: it failed to start, or no job came for it (D30). */
+export interface UnusedVm extends VmSteps {
+  vm: string;
+  repo: string;
+  pool: Pool;
+  /** When it was being cloned, and when minitart was done with it. */
+  startedAt: number;
+  endedAt: number;
+  stopReason: string;
+  /** What went wrong, when it failed: Tart's or GitHub's words, at most 200 characters. */
+  error?: string;
 }
 
 export interface RepoView {
@@ -176,14 +238,37 @@ export interface Snapshot {
   room: Record<Pool, number> | null;
 }
 
-interface Vm extends VmView {
+/** Who asked for a drain, or for its end, when they say (D30). */
+export const DRAIN_BY = ['dashboard', 'app', 'cli', 'upgrade'] as const;
+export type DrainBy = (typeof DRAIN_BY)[number];
+
+/** What an image was built with (images.json), as a job keeps it (D30). */
+export interface ImageIdentity {
+  runner: string;
+  builtAt: number | null;
+}
+
+/** What a VM's process used, as measured every ten seconds (resources.ts). */
+export interface VmUsage {
+  peakMemMb: number;
+  cpuSeconds: number;
+}
+
+interface Vm extends VmView, Omit<VmSteps, 'stopReason'> {
   /** The memory it was given, in MB: what is set aside for it until it has its job. */
   memoryMb: number;
   runnerId: number | null;
   /** What the runner itself said about how the job ended. */
   result: string | null;
-  /** Set once minitart has decided to stop the VM. */
+  /** Set once minitart has decided to stop the VM: why, in words and as kept (STOPS). */
   stopReason: string | null;
+  stopCode: StopCode | null;
+  /** What went wrong, when minitart could not start the VM or run its runner. */
+  error: string | null;
+  /** The image it was cloned from, as images.json says it was built. */
+  image: ImageIdentity | null;
+  /** Its job's run and attempt, as a poll last saw them. */
+  run: { id: number; attempt: number | null } | null;
   log: string[];
   logBytes: number;
   logFull: boolean;
@@ -223,6 +308,15 @@ export interface ManagerDeps {
   runners?: () => Partial<Record<Pool, Deadline>>;
   /** Told when GitHub refused a runner as too old, so the dates are read again. */
   runnerRefused?: (pool: Pool) => void;
+  /** The version of minitart running, for the events kept (D30). */
+  version?: string;
+  /**
+   * What a VM's process used, once it is gone, or null when not measured. Asked once per
+   * VM, as the VM ends.
+   */
+  vmUsage?: (vm: string) => VmUsage | null;
+  /** What the image a kind's VMs are cloned from was built with, or null when not known. */
+  image?: (pool: Pool, name: string) => ImageIdentity | null;
 }
 
 /** The finished jobs the page is sent: every one of the last hour, and at least this many. */
@@ -258,8 +352,25 @@ const RESULTS: Readonly<Record<string, string>> = {
   Skipped: 'skipped',
   Abandoned: 'lost',
 };
-/** The reason a VM is stopped when its job has ended on GitHub and its runner hangs. */
-const LINGERED = 'its job ended and its runner did not exit';
+/**
+ * Why minitart stops a VM, in the words the log says and as the history keeps it (D30). A VM
+ * minitart did not stop is kept as `exited` (its runner exited) or `failed`.
+ */
+const STOPS = {
+  shutdown: 'minitart is shutting down',
+  lingered: 'its job ended and its runner did not exit',
+  lifetime: 'it outlived the longest job GitHub allows',
+  unwatched: 'its repo is no longer watched',
+  unreached: 'its runner never reached GitHub',
+  draining: 'minitart is draining',
+  blocked: 'the network of this Mac is not closed',
+  idle: 'no job came for it',
+} as const;
+type StopCode = keyof typeof STOPS;
+/** How long minitart remembers when it first saw a job queued: past GitHub's own day in a queue and six hours of running. */
+const SEEN_MS = 36 * 60 * 60_000;
+/** An error kept with a VM is cut to this: it says what went wrong, not all of it. */
+const ERROR_CHARS = 200;
 
 /** What a line the runner printed says about how its job ended, if it says so. */
 function runnerResult(line: string): string | null | undefined {
@@ -322,12 +433,23 @@ export class Manager {
   };
   /** When a VM of each kind last took a job. */
   readonly #tookJobAt: Record<Pool, number> = { linux: 0, macos: 0 };
+  /** Who asked for the drain, when they said. */
+  #drainBy: DrainBy | null = null;
+  /** When a poll first saw each of minitart's jobs queued, by job id (D30). */
+  readonly #seen = new Map<number, number>();
+  /** Why jobs waited, per minute, until the minute is kept with the charts' (D30). */
+  readonly #minutes = new Map<number, MinuteQueue>();
+  /** Set once minitart has said it stopped, so that it is said once. */
+  #saidStopped = false;
+  /** When this manager was made: a minute kept since is this run's, not the last one's. */
+  readonly #madeAt: number;
 
   constructor(deps: ManagerDeps) {
     this.#deps = deps;
     this.#now = deps.now ?? Date.now;
     this.#sleep = deps.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
     this.#settings = deps.settings;
+    this.#madeAt = this.#now();
   }
 
   onChange(listener: () => void): () => void {
@@ -337,6 +459,7 @@ export class Manager {
 
   /** Deletes the job VMs a previous run left behind, then polls until `stop()`. */
   async start(): Promise<void> {
+    this.#started();
     await this.removeOrphans();
     const loop = async () => {
       await this.tick();
@@ -347,12 +470,134 @@ export class Manager {
     await loop();
   }
 
-  /** Stops every VM. A job that was running fails on GitHub as "runner lost". */
-  async stop(): Promise<void> {
+  /**
+   * Stops every VM. A job that was running fails on GitHub as "runner lost". `signal` is the
+   * one that asked, if one did: while an upgrade drains minitart, it is the upgrade's.
+   */
+  async stop(signal?: string): Promise<void> {
+    if (!this.#stopping) {
+      const upgrade = this.#draining && this.#drainBy === 'upgrade';
+      this.#saidStop(
+        upgrade
+          ? { reason: 'upgrade', ...(signal === undefined ? {} : { signal }) }
+          : signal === undefined
+            ? { reason: 'asked' }
+            : { reason: 'signal', signal },
+      );
+    }
     this.#stopping = true;
     if (this.#timer) clearTimeout(this.#timer);
-    for (const vm of this.#vms.values()) this.#stopVm(vm, 'minitart is shutting down');
+    for (const vm of this.#vms.values()) this.#stopVm(vm, 'shutdown');
     await Promise.allSettled([...this.#lifecycles]);
+  }
+
+  /** Keeps that minitart is ending on an error nothing caught (D30). Says nothing else. */
+  crashed(error: unknown): void {
+    this.#saidStop({ reason: 'crash', error: cut(message(error)) });
+  }
+
+  /** What a minute's rounds saw of why jobs waited, once: for keeping it with its charts. */
+  queueMinute(at: number): MinuteQueue | null {
+    const minute = this.#minutes.get(at) ?? null;
+    for (const key of this.#minutes.keys()) if (key <= at) this.#minutes.delete(key);
+    return minute;
+  }
+
+  /**
+   * Says minitart started, and first that the run before it ended without saying so: a crash,
+   * a kill, or the Mac losing its power. When, as near as is known: its last minute kept.
+   */
+  #started(): void {
+    try {
+      const last = this.#deps.history.lastEvent(['started', 'stopped']);
+      if (last?.kind === 'started') {
+        const newest = this.#deps.history.stats().samplesNewestAt ?? last.at;
+        this.#deps.history.addEvent({
+          at: Math.max(last.at, Math.min(newest, this.#madeAt)),
+          kind: 'stopped',
+          detail: { reason: 'unknown' },
+        });
+      }
+    } catch (error) {
+      this.#say('warn', `Could not read the history: ${message(error)}`);
+    }
+    this.#record('started', { version: this.#deps.version ?? null });
+  }
+
+  #saidStop(detail: Record<string, unknown>): void {
+    if (this.#saidStopped) return;
+    this.#saidStopped = true;
+    this.#record('stopped', detail);
+  }
+
+  /** Keeps an event (D30). The history failing never stops what it records. */
+  #record(kind: MinitartEvent['kind'], detail: Record<string, unknown>): void {
+    try {
+      this.#deps.history.addEvent({ at: this.#now(), kind, detail });
+    } catch (error) {
+      this.#say('warn', `Could not save the history: ${message(error)}`);
+    }
+  }
+
+  /** The current minute's counts of why jobs wait, made when first asked for. */
+  #minute(): MinuteQueue {
+    const at = Math.floor(this.#now() / 60_000) * 60_000;
+    let minute = this.#minutes.get(at);
+    if (!minute) {
+      minute = Object.fromEntries(QUEUE_FIELDS.map((field) => [field, 0])) as MinuteQueue;
+      // Not known until a round reads them: memory held nothing back only if it was asked.
+      minute.availableMb = null;
+      minute.memoryHeld = null;
+      minute.pollMs = null;
+      this.#minutes.set(at, minute);
+      // Minutes nobody kept (the charts could not be read) are not kept here either.
+      for (const key of this.#minutes.keys()) if (key < at - 10 * 60_000) this.#minutes.delete(key);
+    }
+    return minute;
+  }
+
+  /** What a round saw: the queue and the VMs of each kind, and what held them back. */
+  #noteRound(round: {
+    jobs: readonly Job[];
+    poll?: { ms: number; failed: boolean };
+    backoff?: boolean;
+    memory?: Memory | null;
+    /** Whether the start check ran this round, and whether memory held a VM back in it. */
+    checked?: boolean;
+    held?: boolean;
+  }): void {
+    const minute = this.#minute();
+    const most = (field: keyof MinuteQueue, value: number) => {
+      minute[field] = Math.max(minute[field] ?? 0, value);
+    };
+    for (const pool of POOLS) {
+      const kind = pool === 'linux' ? 'Linux' : 'Macos';
+      most(
+        `queued${kind}`,
+        round.jobs.filter((job) => job.status === 'queued' && route(job.labels) === pool).length,
+      );
+      const vms = [...this.#vms.values()].filter((vm) => vm.pool === pool);
+      most(`running${kind}`, vms.filter((vm) => vm.status === 'running').length);
+      most(
+        `starting${kind}`,
+        vms.filter(
+          (vm) => vm.status === 'cloning' || vm.status === 'booting' || vm.status === 'waiting',
+        ).length,
+      );
+    }
+    if (round.poll) {
+      minute.polls = (minute.polls ?? 0) + 1;
+      if (round.poll.failed) minute.pollFailed = (minute.pollFailed ?? 0) + 1;
+      minute.pollMs = Math.max(minute.pollMs ?? 0, Math.round(round.poll.ms));
+    }
+    if (round.backoff) minute.backoff = (minute.backoff ?? 0) + 1;
+    if (round.memory) {
+      const available = Math.round(round.memory.availableMb);
+      minute.availableMb = Math.min(minute.availableMb ?? available, available);
+    }
+    if (round.checked) minute.memoryHeld = (minute.memoryHeld ?? 0) + (round.held ? 1 : 0);
+    if (this.#draining) minute.draining = 1;
+    if (this.#blocked() !== null) minute.blocked = 1;
   }
 
   /** Deletes job VMs the manager does not know. Resolves with whether every one went. */
@@ -412,6 +657,7 @@ export class Manager {
     if (now < this.#backoffUntil) {
       // Nothing is being decided, so nothing is being held back for memory either.
       this.#short = null;
+      this.#noteRound({ jobs: [...this.#jobs.values()].flat(), backoff: true });
       return;
     }
 
@@ -437,6 +683,10 @@ export class Manager {
       this.#githubFailed(error);
       read([], false);
       this.#short = null;
+      this.#noteRound({
+        jobs: [...this.#jobs.values()].flat(),
+        poll: { ms: this.#poll?.ms ?? 0, failed: true },
+      });
       this.#changed();
       return;
     }
@@ -449,19 +699,21 @@ export class Manager {
     }
     await Promise.all(watched.map((repo) => this.#readRepo(github, repo.fullName, now)));
     read([...names], true);
+    for (const [id, at] of this.#seen) if (now - at > SEEN_MS) this.#seen.delete(id);
 
     const jobs = [...this.#jobs.values()].flat();
     for (const job of jobs) {
       const vm = job.runnerName ? this.#vms.get(job.runnerName) : undefined;
       if (!vm || vm.repo !== job.repo) continue;
       vm.job = refOf(job);
+      vm.run = { id: job.runId, attempt: job.runAttempt };
       if (job.status === 'in_progress' && vm.status === 'waiting') this.#setStatus(vm, 'running');
       if (
         job.status === 'completed' &&
         job.completedAt !== null &&
         now - Date.parse(job.completedAt) > LINGER_MS
       ) {
-        this.#stopVm(vm, LINGERED);
+        this.#stopVm(vm, 'lingered');
       }
     }
     // A job whose whole run has finished is no longer in the list at all: a VM still
@@ -479,16 +731,21 @@ export class Manager {
       } else if (vm.missingSince === null) {
         vm.missingSince = now;
       } else if (now - vm.missingSince > LINGER_MS) {
-        this.#stopVm(vm, LINGERED);
+        this.#stopVm(vm, 'lingered');
       }
     }
 
+    // What the start check read of the memory, and whether it held a VM back for it.
+    let memory: Memory | null = null;
+    let checked = false;
+    let held = false;
     // Not while the VMs could not be listed either: one more might be one too many.
     if (!this.#stopping && !this.#draining && !this.#unlisted && this.#blocked() === null) {
       const limits = this.#limits();
       // A VM is started only when the Mac has the memory for it now (D22): each one started
       // this round counts against what is available, since none has taken its share yet.
-      const memory = this.#deps.memory?.() ?? null;
+      memory = this.#deps.memory?.() ?? null;
+      checked = true;
       let leftMb =
         memory === null ? Number.POSITIVE_INFINITY : memory.availableMb - this.#setAsideMb();
       this.#short = null;
@@ -508,6 +765,7 @@ export class Manager {
           continue;
         }
         if (memory !== null && (memory.pressure || leftMb < needMb)) {
+          held = true;
           this.#short = memory.pressure
             ? 'macOS says this Mac is short of memory'
             : `This Mac has ${gb(Math.max(0, leftMb))} GB of memory to spare and a ${KIND[launch.pool]} VM needs ${gb(needMb)} GB`;
@@ -522,6 +780,13 @@ export class Manager {
     }
     this.#reap(github, jobs, now);
     if (!this.#tickFailed) this.#githubError = null;
+    this.#noteRound({
+      jobs,
+      poll: { ms: this.#poll?.ms ?? 0, failed: (this.#poll?.failed ?? 0) > 0 },
+      memory,
+      checked,
+      held,
+    });
     this.#changed();
   }
 
@@ -695,7 +960,7 @@ export class Manager {
       try {
         this.#recent = {
           at: now,
-          done: this.#deps.history.recent(now - HOUR_MS, RECENT_JOBS),
+          done: this.#deps.history.recent(now - HOUR_MS, RECENT_JOBS).map(shown),
           today: this.#deps.history.today(midnight.getTime()),
         };
       } catch (error) {
@@ -742,9 +1007,18 @@ export class Manager {
    * Draining: start no more VMs, and let the jobs that are running finish. What an upgrade
    * does before it restarts minitart, so that it costs no job. A restart ends it.
    */
-  setDraining(draining: boolean): void {
+  setDraining(draining: boolean, by: DrainBy | null = null): void {
+    // An upgrade that finds minitart drained already makes the drain its own: the restart
+    // that follows is the upgrade's.
+    if (draining && this.#draining && by === 'upgrade' && this.#drainBy !== 'upgrade') {
+      this.#drainBy = by;
+      this.#record('drain', { draining, by });
+      return;
+    }
     if (draining === this.#draining) return;
     this.#draining = draining;
+    this.#drainBy = draining ? by : null;
+    this.#record('drain', { draining, by });
     this.#say('info', draining ? 'Draining: no new job is started' : 'Resumed');
     this.#changed();
   }
@@ -755,6 +1029,8 @@ export class Manager {
   }
 
   updateSettings(next: Settings): void {
+    const changed = changes(this.#settings, next);
+    if (Object.keys(changed).length > 0) this.#record('settings', { changed });
     this.#settings = next;
     this.#deps.saveSettings(next);
     this.#imagesAt = 0;
@@ -774,9 +1050,9 @@ export class Manager {
    * Why a VM that has no job yet is not kept: minitart is draining, or the Mac is no longer
    * set up to isolate one. A VM that is running its job is left to finish either way.
    */
-  #holding(): string | null {
-    if (this.#draining) return 'minitart is draining';
-    return this.#blocked() === null ? null : 'the network of this Mac is not closed';
+  #holding(): 'draining' | 'blocked' | null {
+    if (this.#draining) return 'draining';
+    return this.#blocked() === null ? null : 'blocked';
   }
 
   #repoState(repo: Repo): RepoView['state'] {
@@ -847,6 +1123,13 @@ export class Manager {
       for (const [run, seen] of recent) if (now - seen > 15 * 60_000) recent.delete(run);
       const jobs = await Promise.all(runs.map((run) => github.jobs(repo, run)));
       this.#jobs.set(repo, jobs.flat());
+      // When minitart first saw each of its jobs queued: GitHub's delay, told from its own.
+      const seen = this.#now();
+      for (const job of jobs.flat()) {
+        if (job.status !== 'queued' || this.#seen.has(job.id)) continue;
+        const pool = route(job.labels);
+        if (pool === 'linux' || pool === 'macos') this.#seen.set(job.id, seen);
+      }
       this.#repoErrors.delete(repo);
     } catch (error) {
       // The repo keeps the jobs it had: one failed request must not look like an empty queue.
@@ -880,6 +1163,10 @@ export class Manager {
       runnerId: null,
       result: null,
       stopReason: null,
+      stopCode: null,
+      error: null,
+      image: this.#imageOf(pool),
+      run: null,
       log: [],
       logBytes: 0,
       logFull: false,
@@ -917,6 +1204,10 @@ export class Manager {
       const { cpu, memoryMb } = this.#settings[vm.pool];
       vm.memoryMb = memoryMb;
       await tart.configure(vm.name, { cpu, memoryMb });
+      vm.clonedAt = this.#now();
+      // The size it was given, as kept with it (D30): each kind has its own (D22).
+      vm.vmCpu = cpu;
+      vm.vmMemoryMb = memoryMb;
       if (vm.stopReason !== null) return;
 
       this.#setStatus(vm, 'booting');
@@ -933,14 +1224,18 @@ export class Manager {
       });
       await this.#untilReady(vm, () => (exited ? said || 'no reason given' : null));
       if (vm.stopReason !== null) return;
+      vm.bootedAt = this.#now();
 
       const runner = await github.registerRunner(vm.repo, vm.name, [...LABELS[vm.pool]]);
       vm.runnerId = runner.runnerId;
+      vm.registeredAt = this.#now();
       this.#setStatus(vm, 'waiting');
       const code = await tart.exec(vm.name, guestShell(vm.pool, RUN_SCRIPT), {
         stdin: `${runner.jitConfig}\n`,
         onLine: print,
       });
+      vm.runnerEndedAt = this.#now();
+      vm.runnerExit = code;
       const noJob = vm.stopReason === null && vm.job === null && vm.result === null;
       if (noJob && code === RUNNER_TOO_OLD) {
         // Not a VM that failed: the image's runner is one GitHub no longer gives jobs (D31).
@@ -969,18 +1264,33 @@ export class Manager {
       if (vm.stopReason === null) {
         print(`minitart: ${message(error)}`);
         this.#say('warn', `${vm.name}: ${message(error)}`);
+        vm.error = cut(message(error));
         if (vm.runnerId === null) this.#startFailed(vm.pool);
       }
     } finally {
       this.#setStatus(vm, 'stopping');
       if (cloned) {
         await tart.stop(vm.name).catch(() => {});
-        await tart.remove(vm.name).catch((error: unknown) => {
-          this.#say('warn', `Could not remove ${vm.name}: ${message(error)}; trying again`);
-          vm.removeFailed = true;
-        });
+        await tart.remove(vm.name).then(
+          () => {
+            vm.deletedAt = this.#now();
+          },
+          (error: unknown) => {
+            this.#say('warn', `Could not remove ${vm.name}: ${message(error)}; trying again`);
+            vm.removeFailed = true;
+          },
+        );
       }
       await this.#finish(github, vm);
+    }
+  }
+
+  /** What the image a VM of `pool` is cloned from was built with, when known. */
+  #imageOf(pool: Pool): ImageIdentity | null {
+    try {
+      return this.#deps.image?.(pool, this.#settings[pool].image) ?? null;
+    } catch {
+      return null;
     }
   }
 
@@ -1029,7 +1339,10 @@ export class Manager {
       this.#startFailures[vm.pool] = 0;
       if (vm.status === 'waiting') this.#setStatus(vm, 'running');
     }
-    if (RUNNER_LISTENING.test(line)) vm.listening = true;
+    if (RUNNER_LISTENING.test(line)) {
+      vm.listening = true;
+      vm.listeningAt ??= this.#now();
+    }
     const said = runnerResult(line);
     if (said !== undefined) vm.result = said;
     this.#changed();
@@ -1037,6 +1350,13 @@ export class Manager {
 
   async #finish(github: GitHub, vm: Vm): Promise<void> {
     const ranJob = vm.job !== null || vm.result !== null;
+    // Asked once, whether or not it is kept: what measured it forgets it then.
+    let usage: VmUsage | null = null;
+    try {
+      usage = this.#deps.vmUsage?.(vm.name) ?? null;
+    } catch {
+      // Not measured, then.
+    }
     if (vm.runnerId !== null && !ranJob) {
       // A runner that never got a job is still registered. One that ran removed itself.
       await github.removeRunner(vm.repo, vm.runnerId).catch((error: unknown) => {
@@ -1054,10 +1374,16 @@ export class Manager {
       // job first and its runner hung: that job ended as GitHub says.
       const lostWithVm =
         job?.conclusion === 'failure' &&
-        (vm.result === 'lost' || (vm.result === null && vm.stopReason !== LINGERED));
+        (vm.result === 'lost' || (vm.result === null && vm.stopCode !== 'lingered'));
       const conclusion = lostWithVm ? 'lost' : (job?.conclusion ?? vm.result ?? 'lost');
       const queuedAt = job ? Date.parse(job.createdAt) : Number.NaN;
+      const jobId = job?.id ?? vm.job?.id ?? null;
+      // GitHub's answer now, or what a poll saw, when GitHub cannot be asked at the end.
+      const run = job ? { id: job.runId, attempt: job.runAttempt } : vm.run;
+      const seenAt = jobId === null ? undefined : this.#seen.get(jobId);
+      if (jobId !== null) this.#seen.delete(jobId);
       const entry: DoneView = {
+        ...steps(vm),
         vm: vm.name,
         repo: vm.repo,
         pool: vm.pool,
@@ -1066,6 +1392,13 @@ export class Manager {
         startedAt: vm.createdAt,
         ...(vm.jobAt === null ? {} : { jobAt: vm.jobAt }),
         ...(Number.isFinite(queuedAt) ? { queuedAt } : {}),
+        ...(seenAt === undefined ? {} : { seenAt }),
+        ...(run === null ? {} : { runId: run.id }),
+        ...(run?.attempt == null ? {} : { runAttempt: run.attempt }),
+        ...(usage ?? {}),
+        // The build date only with the runner version it goes with: images.json's, read when
+        // the VM was made (steps()), never paired with a version from elsewhere.
+        ...(vm.image?.builtAt == null ? {} : { imageBuiltAt: vm.image.builtAt }),
         endedAt: this.#now(),
       };
       try {
@@ -1077,6 +1410,21 @@ export class Manager {
       this.#say('info', `${vm.name}: ${ref.name} ended: ${conclusion}`);
     } else {
       this.#say('info', `${vm.name}: removed (${vm.stopReason ?? 'it never got a job'})`);
+      const reached = steps(vm);
+      try {
+        this.#deps.history.addUnusedVm({
+          ...reached,
+          vm: vm.name,
+          repo: vm.repo,
+          pool: vm.pool,
+          startedAt: vm.createdAt,
+          stopReason: reached.stopReason ?? 'exited',
+          ...(vm.error === null ? {} : { error: vm.error }),
+          endedAt: this.#now(),
+        });
+      } catch (error) {
+        this.#say('warn', `Could not save the history: ${message(error)}`);
+      }
     }
     this.#vms.delete(vm.name);
     // Only now: a sweep skips the VMs the manager still knows.
@@ -1113,14 +1461,14 @@ export class Manager {
     for (const vm of this.#vms.values()) {
       if (vm.stopReason !== null) continue;
       if (now - vm.createdAt > VM_LIFETIME_MS) {
-        this.#stopVm(vm, 'it outlived the longest job GitHub allows');
+        this.#stopVm(vm, 'lifetime');
       } else if (vm.status !== 'running' && !watching.has(vm.repo)) {
-        this.#stopVm(vm, `${vm.repo} is no longer watched`);
+        this.#stopVm(vm, 'unwatched', `${vm.repo} is no longer watched`);
       } else if (vm.status === 'waiting' && !vm.listening && now - vm.since > CONNECT_TIMEOUT_MS) {
         // Usually the network: no DNS in the guest, or a VPN on the Mac with a small MTU.
         this.#say('warn', `${vm.name}: its runner never reached GitHub`);
         this.#startFailed(vm.pool);
-        this.#stopVm(vm, 'its runner never reached GitHub');
+        this.#stopVm(vm, 'unreached');
       } else if (
         vm.status === 'waiting' &&
         // While draining, a VM that has no job yet is not kept waiting for one.
@@ -1149,11 +1497,10 @@ export class Manager {
       if (vm.status === 'waiting') {
         // Past its runner's date, that is why (D31).
         const outdated = this.#outdated().find((kind) => kind.pool === vm.pool && kind.past);
-        this.#stopVm(
-          vm,
-          this.#holding() ??
-            (outdated ? `no job came for it: ${outdated.why}` : 'no job came for it'),
-        );
+        const holding = this.#holding();
+        if (holding !== null) this.#stopVm(vm, holding);
+        else if (outdated) this.#stopVm(vm, 'idle', `no job came for it: ${outdated.why}`);
+        else this.#stopVm(vm, 'idle');
       }
     } catch {
       // Still wanted, or GitHub is unreachable: the next round decides again.
@@ -1162,9 +1509,10 @@ export class Manager {
     }
   }
 
-  #stopVm(vm: Vm, reason: string): void {
+  #stopVm(vm: Vm, code: StopCode, words: string = STOPS[code]): void {
     if (vm.stopReason !== null) return;
-    vm.stopReason = reason;
+    vm.stopReason = words;
+    vm.stopCode = code;
     // Stopping the VM ends the command running in it, and the lifecycle cleans up.
     if (vm.status !== 'cloning') void this.#deps.tart.stop(vm.name).catch(() => {});
   }
@@ -1191,6 +1539,80 @@ export class Manager {
   #changed(): void {
     for (const listener of this.#listeners) listener();
   }
+}
+
+/**
+ * What the pages show of a finished job. Anything else is kept only for analysis (D30) and
+ * left out of what they are sent, whatever is added to a job later.
+ */
+const SHOWN = [
+  'vm',
+  'repo',
+  'pool',
+  'job',
+  'conclusion',
+  'startedAt',
+  'jobAt',
+  'queuedAt',
+  'endedAt',
+] as const satisfies readonly (keyof DoneView)[];
+
+/** A finished job as the pages show it: without what is kept only for analysis (D30). */
+export function shown(entry: DoneView): DoneView {
+  const view: Record<string, unknown> = {};
+  for (const key of SHOWN) if (entry[key] !== undefined) view[key] = entry[key];
+  return view as unknown as DoneView;
+}
+
+/** The steps a VM reached, for the history (D30): each it did not reach is left out. */
+function steps(vm: Vm): VmSteps {
+  const refused = vm.job === null && vm.result === null && vm.runnerExit === RUNNER_TOO_OLD;
+  const found: VmSteps = {
+    stopReason: vm.stopCode ?? (vm.error !== null ? 'failed' : refused ? 'refused' : 'exited'),
+  };
+  // One source for the version: images.json read when the VM was made, which goes with its
+  // build date; else the one D31 knew of the image then.
+  const runner = vm.image?.runner ?? vm.runnerVersion;
+  if (runner !== null && runner !== undefined) found.imageRunner = runner;
+  for (const key of [
+    'clonedAt',
+    'vmCpu',
+    'vmMemoryMb',
+    'bootedAt',
+    'registeredAt',
+    'listeningAt',
+    'runnerEndedAt',
+    'runnerExit',
+    'deletedAt',
+  ] as const) {
+    const value = vm[key];
+    if (value !== undefined) found[key] = value;
+  }
+  return found;
+}
+
+/** Settings that changed, by path (`linux.memoryMb`), each `[before, after]` (D30). */
+export function changes(
+  before: unknown,
+  after: unknown,
+  path = '',
+): Record<string, [unknown, unknown]> {
+  const plain = (value: unknown): value is Record<string, unknown> =>
+    typeof value === 'object' && value !== null && !Array.isArray(value);
+  if (plain(before) && plain(after)) {
+    const found: Record<string, [unknown, unknown]> = {};
+    for (const key of new Set([...Object.keys(before), ...Object.keys(after)])) {
+      Object.assign(found, changes(before[key], after[key], path ? `${path}.${key}` : key));
+    }
+    return found;
+  }
+  // A list, a number, a word: changed as a whole, or not at all.
+  return JSON.stringify(before) === JSON.stringify(after) ? {} : { [path]: [before, after] };
+}
+
+/** An error's words, cut to what the history keeps of them. */
+function cut(text: string): string {
+  return text.length > ERROR_CHARS ? `${text.slice(0, ERROR_CHARS - 1)}…` : text;
 }
 
 function view(vm: Vm): VmView {

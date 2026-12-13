@@ -804,7 +804,7 @@ async function setDraining(draining) {
   const response = await fetch('/api/drain', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ draining }),
+    body: JSON.stringify({ draining, by: 'dashboard' }),
   });
   if (!response.ok) return alert(await response.text());
   state = await response.json();

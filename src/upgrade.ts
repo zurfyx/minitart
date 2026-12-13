@@ -157,12 +157,13 @@ export class Running {
     }
   }
 
-  async drain(draining: boolean): Promise<boolean> {
+  /** Drains or resumes, saying who asks: the command line, or an upgrade (D30). */
+  async drain(draining: boolean, by: 'cli' | 'upgrade' = 'cli'): Promise<boolean> {
     try {
       const response = await fetch(`${this.#origin}/api/drain`, {
         method: 'POST',
         headers: { 'content-type': 'application/json', origin: this.#origin },
-        body: JSON.stringify({ draining }),
+        body: JSON.stringify({ draining, by }),
         signal: AbortSignal.timeout(5000),
       });
       return response.ok;
@@ -176,7 +177,7 @@ export class Running {
     print: (line: string) => void,
     sleep = (ms: number) => new Promise((r) => setTimeout(r, ms)),
   ): Promise<boolean> {
-    if (!(await this.drain(true))) return false;
+    if (!(await this.drain(true, 'upgrade'))) return false;
     let said = -1;
     let silent = 0;
     for (;;) {
