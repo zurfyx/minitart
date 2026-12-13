@@ -20,7 +20,9 @@ seconds.
 
 Jobs start oldest first across both kinds: when the oldest job's VM does not fit, a newer
 job does not start ahead of it, even if its kind is smaller and would fit. Its note says an
-older job of the other kind starts first.
+older job of the other kind starts first. A job whose runner GitHub no longer gives jobs
+([D31](D31-the-runner-has-a-date.md)) waits for a rebuild, not for memory, so the jobs
+behind it do not wait for it.
 
 The memory tile on Now says how many more VMs of each kind the memory to spare holds, by
 the same arithmetic ("Room for 2 Linux or 1 macOS"), no more than each kind's free slots. A

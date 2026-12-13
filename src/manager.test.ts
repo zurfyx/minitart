@@ -1107,3 +1107,34 @@ test('each kind is cloned at its own size, and the start check sets aside each k
   assert.equal(manager.snapshot().room, null);
   await manager.stop();
 });
+
+test('a newer job does not wait behind an older one whose runner GitHub gives no jobs', async () => {
+  // Linux VMs of 4 GB, macOS VMs of 12 GB, 8 GB to spare: the macOS job is older and does not
+  // fit, but its runner's date is past (D31), so it waits for a rebuild and not for memory.
+  const world = setup();
+  const memory = { availableMb: 8 * 1024, pressure: false };
+  const manager = new Manager({
+    github: () => world.github,
+    tart: world.tart,
+    network: 'softnet',
+    settings: sized({ cpu: 2, memoryMb: 4 * 1024 }, { cpu: 4, memoryMb: 12 * 1024 }),
+    saveSettings: () => {},
+    history: world.history,
+    now: () => world.now(),
+    sleep: () => new Promise((resolve) => setImmediate(resolve)),
+    memory: () => memory,
+    runners: () => ({
+      macos: { version: '2.337.0', at: Date.parse('2026-11-16T00:00:00Z'), exact: true },
+    }),
+  });
+  world.github.queue('octo/app', ['minitart-macos'], 'archive');
+  world.github.queue('octo/app', ['minitart-linux'], 'lint');
+  await manager.tick();
+  await world.settle();
+  const started = jobVms(world.tart);
+  assert.equal(started.length, 1);
+  assert.match(started[0] ?? '', /^minitart-linux-/, 'the Linux job starts');
+  assert.equal(manager.snapshot().shortOfMemory, null, 'memory is not why the macOS job waits');
+  assert.match(manager.snapshot().queued[0]?.note ?? '', /minitart image build macos/);
+  await manager.stop();
+});

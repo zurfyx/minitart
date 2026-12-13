@@ -91,9 +91,10 @@ export function stats(state) {
  * How many more VMs of each kind could start now, for the memory tile: as many as the memory
  * to spare holds at the kind's size (D22), and no more than the kind's free slots. "Room for
  * 2 Linux or 1 macOS": the kinds share the memory, so it is one or the other. A kind with no
- * slot free (no image, or a runner GitHub no longer gives jobs) is left out, since memory is not what holds it back, and with none
- * free there is nothing to say. `null` too while no VM may start (blocked, draining), and when
- * the memory is not known (macOS could not be asked, or a minitart from before it was sent).
+ * slot free (no image, or a runner GitHub no longer gives jobs) is left out, since memory is
+ * not what holds it back, and with none free there is nothing to say. `null` too while no VM
+ * may start (blocked, draining), and when the memory is not known (macOS could not be asked,
+ * or a minitart from before it was sent).
  */
 export function room(state) {
   // While no VM may start at all, memory is not what decides.

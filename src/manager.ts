@@ -495,9 +495,18 @@ export class Manager {
       this.#shortFor = null;
       // Oldest first, also across kinds: a smaller VM does not start ahead of an older job
       // waiting for a bigger one, or Linux jobs that keep coming could keep a macOS job
-      // waiting for good.
+      // waiting for good. But not behind a kind whose runner GitHub gives no jobs (D31): that
+      // job waits for a rebuild, not for memory, and would hold the others back for good.
+      const stopped = new Set(
+        this.#outdated()
+          .filter((kind) => kind.past)
+          .map((kind) => kind.pool),
+      );
       for (const launch of plan(this.#waiting(jobs), this.#slots(), limits)) {
         const needMb = this.#settings[launch.pool].memoryMb;
+        if (memory !== null && !memory.pressure && leftMb < needMb && stopped.has(launch.pool)) {
+          continue;
+        }
         if (memory !== null && (memory.pressure || leftMb < needMb)) {
           this.#short = memory.pressure
             ? 'macOS says this Mac is short of memory'
