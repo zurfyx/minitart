@@ -55,6 +55,8 @@ public func barLabel(_ condition: Condition, showCount: Bool, now: Date = Date()
 public func needsOwner(_ state: State, now: Date = Date()) -> Bool {
   if state.blocked != nil || state.githubError != nil || state.shortOfMemory != nil { return true }
   if (state.health ?? []).contains(where: { !$0.ok && !($0.optional ?? false) }) { return true }
+  // A runner GitHub stops giving jobs within a week, or already has (D31).
+  if !(state.outdated ?? []).isEmpty { return true }
   // While draining every queued job waits on purpose: the pause sign says so, not this.
   if state.draining { return false }
   let formatter = ISO8601DateFormatter()

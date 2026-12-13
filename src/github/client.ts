@@ -1,6 +1,7 @@
 // The GitHub REST client: plain fetch, no SDK (D07). Reads are conditional (ETag), so a poll
 // that finds nothing new costs nothing against the rate limit.
 
+import { parseDeprecation } from '../runner-deadline.ts';
 import { GitHubError, type GitHub, type Job, type JobStatus, type Repo } from './types.ts';
 
 const API = 'https://api.github.com';
@@ -186,6 +187,13 @@ export class GitHubClient implements GitHub {
     });
     await expectOk(response, 'Reading the job log');
     return response.text();
+  }
+
+  async runnerDeprecation(repo: string, version: string): Promise<number | null> {
+    if (!/^\d+\.\d+\.\d+$/.test(version)) throw new Error(`Not a runner version: ${version}`);
+    return parseDeprecation(
+      await this.#get(repo, `/repos/${repo}/actions/runners/deprecations/${version}`),
+    );
   }
 
   /** Every page of a list, a hundred items at a time, up to a thousand. */

@@ -8,6 +8,7 @@ import {
   FIREWALL_VERSION,
   neverSleeps,
   runChecks,
+  runnerCheck,
   softnetIsSetuidRoot,
   type DoctorInput,
 } from './doctor.ts';
@@ -159,6 +160,60 @@ test('doctor: versions, a stale runner, a full disk, and a Mac that will not log
     'tailscale serve --bg --https=8443 http://127.0.0.1:4141',
   );
   assert.match(byId['login']?.fix ?? '', /FileVault/);
+});
+
+test("doctor: the runner's date, advice until a week before it, a fix from then on", () => {
+  const now = Date.parse('2026-12-13T12:00:00Z');
+  const days = (n: number) => now + n * 24 * 60 * 60_000;
+  const check = (at: number | null, exact = true, latest: string | null = '2.339.0') =>
+    runnerCheck(
+      'linux',
+      {
+        have: { linux: '2.337.0' },
+        latest,
+        deadlines: { linux: { version: '2.337.0', at, exact } },
+      },
+      now,
+    );
+
+  const far = check(days(20));
+  assert.equal(far?.optional, true);
+  assert.equal(far?.title, 'Linux runner');
+  assert.match(
+    far?.detail ?? '',
+    /^GitHub stops giving runner 2\.337\.0 jobs on \d+ Jan 2027: rebuild the image$/,
+  );
+  assert.equal(far?.fix, 'minitart image build linux');
+
+  // Within a week it is something to fix: doctor fails, Health counts it, the menu bar asks.
+  const soon = check(days(6));
+  assert.deepEqual([soon?.ok, soon?.optional], [false, undefined]);
+  assert.match(soon?.detail ?? '', /stops giving runner 2\.337\.0 jobs on \d+ Dec/);
+  const past = check(days(-2));
+  assert.equal(past?.optional, undefined);
+  assert.match(
+    past?.detail ?? '',
+    /^GitHub stopped giving runner 2\.337\.0 jobs on 11 Dec: rebuild/,
+  );
+  assert.match(check(days(3), false)?.detail ?? '', / jobs around \d+ Dec/);
+
+  // No date set: advice that a newer runner is out, and that GitHub has set none.
+  assert.match(check(null)?.detail ?? '', /2\.337\.0; 2\.339\.0 is out\. GitHub has set no date/);
+  assert.equal(check(null)?.optional, true);
+  // Nothing to say of a runner that is the newest and has no date, or of an image never built.
+  assert.equal(check(null, true, '2.337.0'), null);
+  assert.equal(runnerCheck('macos', { have: {}, latest: '2.339.0' }, now), null);
+  // A date read for another version (the image was rebuilt since) is not this one's.
+  const rebuilt = runnerCheck(
+    'linux',
+    {
+      have: { linux: '2.339.0' },
+      latest: '2.339.0',
+      deadlines: { linux: { version: '2.337.0', at: days(-2), exact: true } },
+    },
+    now,
+  );
+  assert.equal(rebuilt, null);
 });
 
 test('selftest: the internet must answer; the router and this Mac must not', () => {

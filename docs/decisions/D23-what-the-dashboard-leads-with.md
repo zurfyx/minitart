@@ -9,11 +9,13 @@ order:
 
 1. No job can start (the Mac is not set up to isolate one), or GitHub cannot be read.
 2. minitart is not connected to GitHub yet (no App, no repos).
-3. minitart is draining.
-4. Jobs are waiting, and why: every slot of their kind is in use, the Mac is short of
+3. GitHub gives an image's runner no jobs, or stops within a week, and the command that
+   rebuilds the image (D31).
+4. minitart is draining.
+5. Jobs are waiting, and why: every slot of their kind is in use, the Mac is short of
    memory, there is no image.
-5. Jobs are running or starting, and nothing waits.
-6. Idle, and how many jobs ran today.
+6. Jobs are running or starting, and nothing waits.
+7. Idle, and how many jobs ran today.
 
 Four figures sit beside it: jobs running, jobs queued, jobs today, and how long a job waited
 for a VM, as the median of today's. Jobs today is what minitart did, not how the code fared:

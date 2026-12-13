@@ -16,6 +16,10 @@ export class FakeGitHub implements GitHub {
   readonly runners = new Map<number, { repo: string; name: string; labels: string[] }>();
   readonly removed: number[] = [];
   readonly logs = new Map<number, string>();
+  /** GitHub's date for each runner version, as its deprecation API answers it. */
+  readonly deprecations = new Map<string, number | null>();
+  /** The versions asked about, in order. */
+  readonly deprecationsAsked: string[] = [];
   readonly #runs = new Map<string, Map<number, Job[]>>();
   #nextId = 1000;
   #clock: () => number;
@@ -129,6 +133,12 @@ export class FakeGitHub implements GitHub {
   async jobLog(_repo: string, jobId: number): Promise<string> {
     this.#check();
     return this.logs.get(jobId) ?? '';
+  }
+
+  async runnerDeprecation(_repo: string, version: string): Promise<number | null> {
+    this.deprecationsAsked.push(version);
+    this.#check();
+    return this.deprecations.get(version) ?? null;
   }
 
   #check(): void {

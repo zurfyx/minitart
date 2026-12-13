@@ -9,7 +9,8 @@ function lowerFirst(text) {
 
 /**
  * The one sentence at the top: what needs the owner, most important first (docs/design.md).
- * Nothing can start; jobs wait, and why; all is flowing; idle. A resource is named only as
+ * Nothing can start; a runner GitHub stops giving jobs; jobs wait, and why; all is flowing;
+ * idle. A resource is named only as
  * the reason a job waits. `{ lead, point }`: `point` is the part to look at, if any.
  */
 export function headline(state) {
@@ -17,6 +18,21 @@ export function headline(state) {
   if (state.githubError) return { lead: 'minitart cannot read GitHub.', point: state.githubError };
   if (!state.app && state.repos.length === 0) {
     return { lead: 'Not connected to GitHub yet.', point: 'Create the GitHub App below.' };
+  }
+  // A runner GitHub stops giving jobs within a week, or already has (D31). An older
+  // minitart sends no `outdated`.
+  const outdated = state.outdated ?? [];
+  if (outdated.length) {
+    const first = outdated[0];
+    const kinds = outdated.filter((kind) => kind.past === first.past);
+    const names = kinds.map((kind) => POOL[kind.pool]).join(' and ');
+    const runners = kinds.length === 1 ? 'runner' : 'runners';
+    return {
+      lead: first.past
+        ? `GitHub gives the ${names} ${runners} no jobs.`
+        : `The ${names} ${runners} ${kinds.length === 1 ? 'is' : 'are'} out of date.`,
+      point: `${first.why}. Run: ${kinds.map((kind) => `minitart image build ${kind.pool}`).join(' and ')}`,
+    };
   }
   const running = state.vms.filter((vm) => vm.status === 'running').length;
   if (state.draining) {

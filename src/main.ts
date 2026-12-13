@@ -15,6 +15,7 @@ import { ApiMeter, type ApiUsage } from './github/meter.ts';
 import type { GitHub } from './github/types.ts';
 import { Home } from './home.ts';
 import { buildImage, latestRunner, UPSTREAM, type BuiltImage } from './image.ts';
+import { RunnerDeadlines, runnerReleases, type Deadline } from './runner-deadline.ts';
 import { Manager, type LogLine, type VmView } from './manager.ts';
 import { KEEP_MS, MemoryHistory, openHistory, type History } from './history.ts';
 import { readMemory, type Memory } from './memory.ts';
@@ -140,12 +141,26 @@ function runAttached(command: readonly string[]): number | null {
   return result.status ?? 1;
 }
 
-async function newestRunner(): Promise<string | null> {
-  try {
-    return (await latestRunner('linux')).version;
-  } catch {
-    return null;
+/**
+ * When GitHub stops giving each image's runner jobs (D31): GitHub's own date, asked of `repo`
+ * with the App, or the estimate from the releases when it cannot be asked.
+ */
+async function readDeadlines(
+  deadlines: RunnerDeadlines,
+  have: Partial<Record<Pool, string>>,
+  github: GitHub | null,
+  repo: string | null,
+): Promise<Partial<Record<Pool, Deadline>>> {
+  await deadlines.refresh(
+    Object.values(have),
+    github === null || repo === null ? null : (version) => github.runnerDeprecation(repo, version),
+  );
+  const found: Partial<Record<Pool, Deadline>> = {};
+  for (const pool of ['linux', 'macos'] as const) {
+    const version = have[pool];
+    if (version !== undefined) found[pool] = deadlines.deadline(version);
   }
+  return found;
 }
 
 function printChecks(checks: readonly Check[]): boolean {
@@ -202,6 +217,10 @@ interface Host {
   ownLogs: () => { path: string; bytes: number }[];
   /** Deletes the older VM logs, keeping those of `keep`. */
   pruneLogs: (keep: ReadonlySet<string>) => void;
+  /** When GitHub stops giving each image's runner jobs, as last read. */
+  runners?: () => Partial<Record<Pool, Deadline>>;
+  /** GitHub refused a runner as too old: its date is read again. */
+  runnerRefused?: () => void;
   /** The name the page shows, when not the Mac's own. */
   machineName?: string;
   /** What to say once the dashboard listens, if anything. */
@@ -218,6 +237,8 @@ interface Started {
   settings: () => Settings;
   vms: () => VmView[];
   tailnet: () => readonly TailnetName[];
+  /** A repo the App is on, to ask GitHub about runner versions with. */
+  repo: () => string | null;
 }
 
 /** This Mac: its Tart, its GitHub App, `~/.minitart`, its checks, memory and charts. */
@@ -264,26 +285,29 @@ function thisMac(options: {
 
   let health: Check[] = [];
   let checking = false;
-  let newest: string | null = null;
   let latestVersion: string | null = null;
   let newestAt = 0;
+  // The runner releases and GitHub's dates are read once a day, and kept (runner-deadline.ts).
+  const runnerDates = new RunnerDeadlines({ releases: () => runnerReleases(fetch) });
+  let deadlines: Partial<Record<Pool, Deadline>> = {};
   const check = async (): Promise<void> => {
     // One at a time: each check runs a few commands.
     if (checking) return;
     checking = true;
     try {
-      // GitHub's newest runner version is asked for once a day.
+      // The newest minitart is asked for once a day.
       if (Date.now() - newestAt > 24 * 60 * 60_000) {
         latestVersion = await newestMinitart();
-        newest = await newestRunner();
         newestAt = Date.now();
       }
+      const have = builtRunners(home);
+      deadlines = await readDeadlines(runnerDates, have, github, running.repo());
       health = await runChecks({
         network,
         settings: running.settings(),
         images: await images(tart, running.settings()),
         hasApp: app !== null,
-        runners: { have: builtRunners(home), latest: newest },
+        runners: { have, latest: runnerDates.latest, deadlines },
         versions: { running: VERSION, latest: latestVersion },
         tailnet: running.tailnet(),
         fromBrew: installKind(fileURLToPath(import.meta.url)).kind === 'brew',
@@ -326,6 +350,11 @@ function thisMac(options: {
     history,
     health: () => health,
     check,
+    runners: () => deadlines,
+    runnerRefused: () => {
+      runnerDates.recheck();
+      check().catch((error: unknown) => console.error(error));
+    },
     blocked: () => blockedBy(health, network),
     memory: () => memory,
     readMemory: readMemoryNow,
@@ -407,6 +436,7 @@ async function start(flags: { port: number; network: Network; demo: boolean }): 
     settings: () => manager.settings,
     vms: () => manager.snapshot().vms,
     tailnet: () => tailnet,
+    repo: () => manager.appRepo(),
   };
   const host = flags.demo
     ? demoMac(running)
@@ -426,6 +456,8 @@ async function start(flags: { port: number; network: Network; demo: boolean }): 
   };
   const manager = new Manager({
     blocked: host.blocked,
+    ...(host.runners ? { runners: host.runners } : {}),
+    ...(host.runnerRefused ? { runnerRefused: host.runnerRefused } : {}),
     memory: host.memory,
     github: host.github,
     tart: host.tart,
@@ -586,17 +618,24 @@ async function main(): Promise<number> {
   if (command === 'doctor') {
     const home = new Home();
     const settings = loadSettings(home);
-    const check = async () =>
-      runChecks({
+    const app = loadApp(home);
+    // GitHub's date for each image's runner, asked of a repo that is served (D31).
+    const runnerDates = new RunnerDeadlines({ releases: () => runnerReleases(fetch) });
+    const github = app ? new GitHubClient(new AppAuth(app)) : null;
+    const check = async () => {
+      const have = builtRunners(home);
+      const deadlines = await readDeadlines(runnerDates, have, github, settings.repos[0] ?? null);
+      return runChecks({
         network,
         settings,
         images: await images(new TartCli(), settings),
-        hasApp: loadApp(home) !== null,
-        runners: { have: builtRunners(home), latest: await newestRunner() },
+        hasApp: app !== null,
+        runners: { have, latest: runnerDates.latest, deadlines },
         versions: { running: VERSION, latest: await newestMinitart() },
         tailnet: await readTailnet(port),
         fromBrew: installKind(fileURLToPath(import.meta.url)).kind === 'brew',
       });
+    };
     // The Homebrew that installed minitart, not whichever comes first on the PATH.
     const install = installKind(fileURLToPath(import.meta.url));
     const brew = install.kind === 'brew' ? `${install.prefix}/bin/brew` : 'brew';
