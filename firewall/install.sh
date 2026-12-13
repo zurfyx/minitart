@@ -1,5 +1,5 @@
 #!/bin/sh
-# Lets a VM reach this Mac for DHCP and DNS, and for nothing else (D21).
+# Lets a VM reach this Mac for DNS, and for nothing else (D21).
 #
 #   sudo sh firewall/install.sh
 #
@@ -32,15 +32,15 @@ trap 'rm -f "$NEW"' EXIT
 # than twenty-eight VMs at once (src/settings.ts counts against this list); thirty-two
 # names leave room. A rule for an interface that does not exist yet waits for it.
 {
-  echo "# minitart firewall v1. Written by firewall/install.sh; do not edit, run it again."
-  echo "# A VM reaches this Mac for DHCP and DNS, and for nothing else."
+  echo "# minitart firewall v2. Written by firewall/install.sh; do not edit, run it again."
+  echo "# A VM reaches this Mac for DNS, and for nothing else."
   n=100
   while [ "$n" -le 131 ]; do
     # What the Mac starts toward a VM is its own business, and its answers come back.
     echo "pass  out quick on bridge$n keep state"
-    # DHCP, which is asked for by broadcast, and DNS.
-    echo "pass  in quick on bridge$n proto udp from any to { (bridge$n), 255.255.255.255 } port { 53, 67 }"
-    echo "pass  in quick on bridge$n proto tcp from any to (bridge$n) port 53"
+    # DNS, which macOS answers at the VM's gateway. DHCP never reaches the Mac: Softnet
+    # answers it itself (0.24 and later, which doctor requires).
+    echo "pass  in quick on bridge$n proto { udp tcp } from any to (bridge$n) port 53"
     # Everything else addressed to the Mac on this network: to it, to all, to groups.
     echo "block in quick on bridge$n from any to { (bridge$n), (bridge$n:broadcast), 255.255.255.255, 224.0.0.0/4, ff00::/8 }"
     n=$((n + 1))

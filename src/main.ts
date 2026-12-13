@@ -26,7 +26,7 @@ import { KEEP_MS, MemoryHistory, openHistory, type History } from './history.ts'
 import { readMemory, type Memory } from './memory.ts';
 import { GPU_EVERY_MS, liveResources, STEP_MS, type Resources } from './resources.ts';
 import { asPoint, Minutes } from './samples.ts';
-import { defaultGateway, hostAddresses, listening, selftest } from './selftest.ts';
+import { defaultGateway, hostAddresses, listening, otherVmNetworks, selftest } from './selftest.ts';
 import { createDashboardServer } from './server.ts';
 import { installService, LABEL, plistPath, uninstallService } from './service.ts';
 import { defaultSettings, mergeSettings, type Pool, type Settings } from './settings.ts';
@@ -801,8 +801,10 @@ async function main(): Promise<number> {
       tart: new TartCli(),
       image: settings.linux.image,
       network,
+      // Read before the selftest VM boots: what is there now is other VMs' networks.
       host: {
         addresses: hostAddresses(),
+        bridges: otherVmNetworks(),
         gateway: await defaultGateway(),
         listening: await listening(),
       },

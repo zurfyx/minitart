@@ -67,9 +67,10 @@ A Homebrew upgrade of Softnet installs a new binary, and this is needed again. `
 the dashboard say so.
 
 **The firewall rule** is what keeps a job off the Mac itself. A VM can always reach the Mac
-at one address, for DHCP and DNS, and macOS serves other things there too (AirPlay, Handoff,
-sharing). The rule lets DHCP and DNS through and drops the rest. `doctor` prints the line, a
-`sudo sh …/firewall/install.sh`.
+at one address, for DNS, and macOS serves other things there too (AirPlay, Handoff,
+sharing). The rule lets DNS through and drops the rest. `doctor` prints the line, a
+`sudo sh …/firewall/install.sh`. When a new minitart changes the rules, `doctor` says they
+are from an older minitart, and the same line installs the new ones.
 
 It writes two files (`/etc/pf.anchors/minitart` and a LaunchDaemon that loads it at boot)
 and touches nothing else. Read it first if you like: it is short. Its neighbour,
@@ -79,7 +80,7 @@ Instead of copying the lines, `minitart doctor --fix` runs these and step 3 for 
 for the password once.
 
 Check: `doctor` shows `ok  Network: Softnet: jobs reach the internet and nothing private`
-and `ok  Firewall: A VM reaches this Mac for DHCP and DNS only`. Step 5 tests both for real.
+and `ok  Firewall: A VM reaches this Mac for DNS only`. Step 5 tests both for real.
 
 ## 3. Keep the Mac awake (**Owner**, `sudo`)
 
