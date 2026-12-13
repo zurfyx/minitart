@@ -100,6 +100,19 @@ test('room: how many more VMs of each kind could start, by memory and by free sl
   const noMac = { linux: true, macos: false };
   assert.equal(room(state({ room: { linux: 2, macos: 1 }, images: noMac })), 'Room for 2 Linux');
   assert.equal(room(state({ room: { linux: 2, macos: 1 }, draining: true })), null);
+  // A kind whose runner GitHub no longer gives jobs waits for a rebuild, not for memory.
+  const refused = [{ pool: 'macos', past: true, why: 'GitHub refuses runner 2.337.0 as too old' }];
+  assert.equal(
+    room(state({ room: { linux: 2, macos: 1 }, outdated: refused })),
+    'Room for 2 Linux',
+  );
+  const soon = [
+    { pool: 'macos', past: false, why: 'GitHub stops giving runner 2.337.0 jobs on 24 Nov' },
+  ];
+  assert.equal(
+    room(state({ room: { linux: 2, macos: 1 }, outdated: soon })),
+    'Room for 2 Linux or 1 macOS',
+  );
   assert.equal(room(state({ room: { linux: 2, macos: 1 }, blocked: 'Firewall' })), null);
   // Not known: macOS could not be asked, or an older minitart sent no figure.
   assert.equal(room(state({ room: null })), null);

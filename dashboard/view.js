@@ -91,7 +91,7 @@ export function stats(state) {
  * How many more VMs of each kind could start now, for the memory tile: as many as the memory
  * to spare holds at the kind's size (D22), and no more than the kind's free slots. "Room for
  * 2 Linux or 1 macOS": the kinds share the memory, so it is one or the other. A kind with no
- * slot free (or no image) is left out, since memory is not what holds it back, and with none
+ * slot free (no image, or a runner GitHub no longer gives jobs) is left out, since memory is not what holds it back, and with none
  * free there is nothing to say. `null` too while no VM may start (blocked, draining), and when
  * the memory is not known (macOS could not be asked, or a minitart from before it was sent).
  */
@@ -101,8 +101,10 @@ export function room(state) {
   const counts = [];
   for (const pool of ['linux', 'macos']) {
     const used = state.vms.filter((vm) => vm.pool === pool).length;
-    // A kind with no image to clone has no slot to start a VM in.
-    const free = state.images?.[pool] === false ? 0 : state.settings[pool].max - used;
+    // A kind with no image to clone, or whose runner GitHub no longer gives jobs, has no slot
+    // to start a useful VM in: rebuilding is what it waits for, not memory.
+    const stopped = (state.outdated ?? []).some((kind) => kind.pool === pool && kind.past);
+    const free = state.images?.[pool] === false || stopped ? 0 : state.settings[pool].max - used;
     if (free > 0) counts.push([POOL[pool], Math.min(free, state.room[pool])]);
   }
   if (counts.length === 0) return null;

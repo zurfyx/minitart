@@ -24,8 +24,9 @@ older job of the other kind starts first.
 
 The memory tile on Now says how many more VMs of each kind the memory to spare holds, by
 the same arithmetic ("Room for 2 Linux or 1 macOS"), no more than each kind's free slots. A
-kind with no slot free, or no image, is left out; with none free, while no VM may start
-(draining, or the network not closed), and when macOS cannot be asked, it says nothing.
+kind with no slot free, no image, or a runner GitHub no longer gives jobs (D31) is left
+out; with none free, while no VM may start (draining, or the network not closed), and when
+macOS cannot be asked, it says nothing.
 
 This is on top of the settings' own limit: the VMs that may run at once, each kind at its
 own size, must fit, together, in the Mac's memory.
