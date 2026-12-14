@@ -139,12 +139,19 @@ automatic login is on, and that needs FileVault off. Which you prefer is yours t
 
 ### What a job starts with
 
-The Linux image is Ubuntu with Docker and a 50 GB disk. The macOS image is Cirrus Labs' base
-image, which has no Xcode. For iOS and macOS builds, start from one that does:
+The Linux image is Ubuntu with a 50 GB disk, Docker, `build-essential` (gcc, g++, make), `git`, `curl`, `jq`,
+Python with `pip`, and `gh`. The macOS image is Cirrus Labs' base image, which has no Xcode.
+For iOS and macOS builds, start from one that does:
 
 ```bash
 minitart image build macos --from ghcr.io/cirruslabs/macos-tahoe-xcode:latest
 ```
+
+That is far less than GitHub's hosted images, on purpose: an image has what GitHub's has and
+no setup action provides ([D11](docs/decisions/D11-images-are-built-on-the-mac.md)). A job
+that calls `node`, `go` or `cargo` on Linux installs it first, with `actions/setup-node` and
+the like. `minitart image build` prints what the image has. Moving a repo from GitHub's
+runners: [docs/moving-from-github.md](docs/moving-from-github.md).
 
 Rebuild an image when `doctor` says its runner has fallen behind: GitHub stops accepting old
 runner versions a few weeks after a new one is out.

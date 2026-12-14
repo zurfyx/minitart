@@ -1,4 +1,4 @@
-# D11: Images are built on the Mac from an upstream image and a readable script
+# D11: Images are built on the Mac from an upstream image and readable scripts
 
 Status: `DECIDED`
 
@@ -6,20 +6,50 @@ Status: `DECIDED`
 
 `minitart image build linux|macos` makes the image job VMs are cloned from: it clones an
 upstream image (Cirrus Labs' Ubuntu and macOS base images by default, any Tart image with
-`--from`), boots it, runs `images/<kind>.sh` in it, and keeps the result as
-`minitart-base-<kind>`. The script installs GitHub's runner, checked against the checksum
-GitHub publishes, and on Linux, Docker.
+`--from`), boots it, runs two scripts in it, and keeps the result as `minitart-base-<kind>`:
+
+- **The base**, `images/<kind>.sh`: the system as jobs need it, and the tools any CI job may
+  assume. On Linux that is Docker, `build-essential`, `git`, `curl`, `jq`, and Python with
+  `pip`.
+- **What GitHub's jobs need**, `images/github/<kind>.sh`: GitHub's runner, checked against
+  the checksum GitHub publishes, and `gh`.
+
+Then it looks for the tools a job is most likely to call without installing them first, and
+records which the image has in `images.json`, next to the runner version. A tool counts only
+if it runs: macOS keeps stand-ins on the PATH for the developer tools it lacks. The build
+prints the list.
+
+**What goes in an image:** what GitHub's hosted image has and no setup action provides.
+`gh` qualifies: GitHub's runners have it, workflows call it as if it were always there, and
+no official action installs it. Node, Go, Rust, Java and Python versions do not: each has a
+setup action (`actions/setup-node` and the rest), and any version in the image would be the
+wrong one for someone. `pip` is the one convenience: the base already has Python, and
+Ubuntu's Python comes without it.
 
 minitart publishes no images.
 
 ## Why
 
 A published image would be a thing to maintain, to trust and to keep patched, and it would
-be most of the project. A forty-line script on top of an image someone else maintains is
+be most of the project. Short scripts on top of an image someone else maintains are
 auditable, and the owner can add what their jobs need (Xcode, a toolchain) by starting from
-another image or editing the script.
+another image or editing a script. Services that copy GitHub's hosted images whole rebuild
+tens of gigabytes every week or month; that is what they are paid for, and one Mac neither
+needs nor holds it.
 
-The image is built in a staging VM and replaces the old one only when the script succeeds,
+The rule above keeps the image small without leaving holes nobody can see: what has a setup
+action is installed by the workflow, at the version it asks for, and what has none is in the
+image.
+
+The base and GitHub's part are two scripts so the system and the forge stay apart: a forge
+other than GitHub, if minitart ever serves one, is another script beside `images/github/`,
+on the same base. Each runs as its own step, so a failed build says which one failed, and
+only GitHub's is given the runner's URL and checksum.
+
+The list of tools is recorded because a job's surprises come from what its image lacks, and
+"far less than GitHub's" is not something a workflow author can check.
+
+The image is built in a staging VM and replaces the old one only when both scripts succeed,
 so a failed build leaves a working image.
 
 ## Consequences
@@ -30,4 +60,8 @@ so a failed build leaves a working image.
   version an image was built with, asks GitHub once a day when that version stops getting
   jobs, and says it, louder as the date comes (D31). Rebuilding is one command, and is not
   automated.
-- A job starts with what the image has, which is far less than GitHub's hosted images.
+- A workflow that calls a tool the image lacks fails with "command not found". Moving a repo
+  from GitHub's runners means adding the setup actions its jobs relied on without saying so
+  (`docs/moving-from-github.md`).
+- A new tool in a script reaches an install at its next rebuild, which GitHub's runner dates
+  make at least monthly.

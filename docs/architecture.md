@@ -104,7 +104,7 @@ is kept.
 | `src/doctor.ts`                                                              | Is this Mac set up the way the security model assumes                                                                           |
 | `src/memory.ts`                                                              | What macOS has to spare for a new VM                                                                                            |
 | `src/selftest.ts`                                                            | Boots a VM and checks what it can reach                                                                                         |
-| `src/image.ts`                                                               | Builds the image job VMs are cloned from, with `images/*.sh`                                                                    |
+| `src/image.ts`                                                               | Builds the image job VMs are cloned from: the base (`images/*.sh`), GitHub's part (`images/github/*.sh`), and what it has       |
 | `src/service.ts`                                                             | Installs the LaunchAgent                                                                                                        |
 | `src/upgrade.ts`                                                             | `minitart upgrade`: drain, upgrade (the menu bar app too, when installed), put right, restart                                   |
 | `src/version.ts`                                                             | The version a release wrote, or `0.0.0-dev` for a checkout                                                                      |

@@ -174,9 +174,17 @@ enters a VM.
 - **A bug in Softnet or Tart.** Same, for the network. `selftest` catches a
   misconfiguration, not a flaw.
 - **The image's supply chain.** Job VMs start from an image built on your Mac from an
-  upstream image (Cirrus Labs' Ubuntu and macOS images by default), plus GitHub's runner,
-  whose download is checked against the checksum GitHub publishes. A bad upstream image is a
-  bad VM, not a bad Mac.
+  upstream image (Cirrus Labs' Ubuntu and macOS images by default), plus:
+  - Ubuntu's packages, from Ubuntu's archive;
+  - GitHub's runner, whose download is checked against the checksum GitHub publishes;
+  - `gh`, from GitHub's package repository at cli.github.com, whose key the build fetches
+    over HTTPS, so what is trusted is that site. The repository stays configured in the
+    image, so a job's `apt-get update` trusts it too;
+  - on macOS, `gh` from Homebrew when the upstream image lacks it, so Homebrew's formulae and
+    bottles.
+
+  A bad package is a bad VM, not a bad Mac.
+
 - **Denial of service.** A job can use all the CPU, memory and disk its VM has. A VM is
   started only when macOS has its whole memory to spare and is not under pressure
   ([D22](decisions/D22-a-vm-needs-its-memory-first.md)).
