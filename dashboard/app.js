@@ -14,7 +14,7 @@ import {
   totals,
   usd,
 } from './cost.js';
-import { GB, headline, lanes, room, stats } from './view.js';
+import { GB, headline, imageTools, lanes, room, stats } from './view.js';
 import { findRepos, findViews, marked } from './find.js';
 
 const $ = (id) => /** @type {HTMLElement} */ (document.getElementById(id));
@@ -319,6 +319,16 @@ function render() {
       ),
     ),
   );
+
+  // What a job starts with on each kind: reference, under the kind's settings.
+  for (const pool of ['linux', 'macos']) {
+    const tools = imageTools(state, pool);
+    $(`${pool}-tools-row`).hidden = tools === null;
+    $(`${pool}-tools`).replaceChildren(
+      tools?.text ?? '',
+      tools?.fix ? h('code', { class: 'fix' }, tools.fix) : '',
+    );
+  }
 
   for (const cores of document.querySelectorAll('#settings-form .cores')) {
     cores.textContent = `this Mac’s ${state.machine.cpus}`;

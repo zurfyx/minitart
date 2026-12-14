@@ -139,6 +139,42 @@ export function foundTools(lines: readonly string[]): string[] {
   return TOOLS.filter((tool) => found.has(tool));
 }
 
+/** What images.json says of an image's tools, for the dashboard. */
+export interface ImageTools {
+  /** Which of TOOLS it has, or null when not recorded. */
+  list: string[] | null;
+  /** The image it was built from, so a rebuild keeps what that image brought, or null. */
+  from: string | null;
+}
+
+/** An image reference as `--from` takes it, and nothing a page or a shell could read as more. */
+const IMAGE_REF = /^[a-z0-9][a-z0-9._/:@-]*$/;
+
+/**
+ * What an images.json record says of the image `name`: nothing when it is another image's.
+ * The file is read, not trusted: a list with anything but names from TOOLS is refused whole,
+ * and so is a `from` that is not a plain image reference.
+ */
+export function recordedTools(record: unknown, name: string): ImageTools {
+  const none = { list: null, from: null };
+  if (typeof record !== 'object' || record === null || Array.isArray(record)) return none;
+  const {
+    name: named,
+    tools,
+    from,
+  } = record as { name?: unknown; tools?: unknown; from?: unknown };
+  if (named !== undefined && named !== name) return none;
+  const known: readonly unknown[] = TOOLS;
+  const listed =
+    Array.isArray(tools) &&
+    tools.every((tool) => known.includes(tool)) &&
+    new Set(tools).size === tools.length;
+  return {
+    list: listed ? [...(tools as string[])] : null,
+    from: typeof from === 'string' && from.length <= 200 && IMAGE_REF.test(from) ? from : null,
+  };
+}
+
 /** Upstream Linux images have a 20 GB disk, which one Docker build fills. */
 const LINUX_DISK_GB = 50;
 

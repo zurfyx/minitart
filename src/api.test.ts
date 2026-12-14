@@ -151,3 +151,31 @@ test('a drain says who asked for it, from a short list, or nothing', () => {
     ],
   );
 });
+
+test("the state says what each kind's image has, reading images.json once for both", () => {
+  const { manager } = setup();
+  const asked: Record<string, string>[] = [];
+  const api = createApi({
+    manager,
+    github: () => null,
+    app: () => null,
+    health: () => [],
+    imageTools: (names) => {
+      asked.push(names);
+      return {
+        linux: { list: ['git', 'docker'], from: 'ghcr.io/cirruslabs/ubuntu:latest' },
+        macos: { list: null, from: null },
+      };
+    },
+    machine,
+    machineName: () => 'mac-mini.local',
+  });
+  const state = api.state() as { tools: unknown };
+  assert.deepEqual(state.tools, {
+    linux: { list: ['git', 'docker'], from: 'ghcr.io/cirruslabs/ubuntu:latest' },
+    macos: { list: null, from: null },
+  });
+  assert.deepEqual(asked, [
+    { linux: manager.settings.linux.image, macos: manager.settings.macos.image },
+  ]);
+});

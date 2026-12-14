@@ -881,7 +881,8 @@ section > p {
   font-weight: 400;
 }
 
-.row code.fix {
+.row code.fix,
+.setting code.fix {
   display: block;
   width: fit-content;
   max-width: 100%;
@@ -1016,6 +1017,11 @@ button.quiet:hover {
   padding: 10px 0;
 }
 
+/* A row that says what a kind's image has, until there is an image to say it of. */
+.setting[hidden] {
+  display: none;
+}
+
 .setting .name {
   display: block;
   color: var(--ink);
@@ -1036,6 +1042,12 @@ button.quiet:hover {
   justify-items: end;
   align-items: center;
   gap: 8px;
+}
+
+/* A command under a setting's help wraps with it, whole, rather than hide behind a scroll. */
+.setting code.fix {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .setting .unit {

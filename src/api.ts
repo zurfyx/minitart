@@ -9,9 +9,10 @@ import type { GitHub } from './github/types.ts';
 import { DRAIN_BY, shown, type DrainBy, type Manager } from './manager.ts';
 import { KEEP_MS, localDay, type History } from './history.ts';
 import { PRICES_CHECKED, PROVIDERS } from './pricing.ts';
+import type { ImageTools } from './image.ts';
 import type { ResourcesView } from './resources.ts';
 import { historyView, rangeFor, stepFor } from './history-view.ts';
-import { mergeSettings, SettingsError, type Machine } from './settings.ts';
+import { mergeSettings, SettingsError, type Machine, type Pool } from './settings.ts';
 import type { TailnetName } from './tailnet.ts';
 import { VERSION } from './version.ts';
 
@@ -32,6 +33,11 @@ export interface ApiDeps {
   logs?: () => { files: number; bytes: number; kept: number };
   /** minitart's own log files, where it writes what the Activity list shows, and their size. */
   ownLogs?: () => { path: string; bytes: number }[];
+  /**
+   * Which tools each kind's image, by name, has, as its build recorded them (D11), and what it
+   * was built from. One reading of images.json for both.
+   */
+  imageTools?: (names: Record<Pool, string>) => Record<Pool, ImageTools>;
   machine: Machine;
   /** The Mac's name as the page shows it, read each time: the Mac can be renamed. */
   machineName: () => string;
@@ -62,8 +68,20 @@ export interface Api {
 }
 
 export function createApi(deps: ApiDeps): Api {
+  const none = { list: null, from: null };
+  const tools = () => {
+    const { linux, macos } = deps.manager.settings;
+    return (
+      deps.imageTools?.({ linux: linux.image, macos: macos.image }) ?? {
+        linux: none,
+        macos: none,
+      }
+    );
+  };
   const state = () => ({
     ...deps.manager.snapshot(),
+    // What each kind's image has, for its section in Settings.
+    tools: tools(),
     health: deps.health(),
     app: appView(deps.app()),
     machine: { name: deps.machineName(), ...deps.machine },

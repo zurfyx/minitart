@@ -16,6 +16,7 @@ import {
   buildImage,
   foundTools,
   parseRunnerRelease,
+  recordedTools,
   toolSearch,
   TOOLS,
   type BuiltImage,
@@ -26,6 +27,7 @@ import { defaultSettings } from './settings.ts';
 import { availableMb } from './memory.ts';
 import { networkArgs, lineSplitter } from './tart.ts';
 import { FakeTart } from './testing/fakes.ts';
+import { DEMO_TOOLS } from './demo.ts';
 
 const settings = defaultSettings({ cpus: 15, memoryBytes: 64 * 1024 ** 3 });
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8');
@@ -376,6 +378,64 @@ test('image: the tool search reads only its own lines, in the order of TOOLS', (
   assert.match(toolSearch(), /command -v "\$t" >\/dev\/null 2>&1 && "\$t" "\$v"/);
   assert.match(toolSearch(), /java\|xcodebuild\) v=-version/);
   assert.match(toolSearch(), /\ntrue$/);
+});
+
+test('image: images.json is untrusted, so only names from TOOLS reach the page', () => {
+  const name = 'minitart-base-linux';
+  const list = (tools: unknown) => recordedTools({ runner: '2.338.2', name, tools }, name).list;
+  assert.deepEqual(list(['git', 'curl', 'gh']), ['git', 'curl', 'gh']);
+  // An empty list is an image with none of them, not one nobody looked in.
+  assert.deepEqual(list([]), []);
+  // No list: built before minitart looked, or the search failed.
+  assert.equal(recordedTools({ runner: '2.338.2', name }, name).list, null);
+  // A record from before minitart kept the image's name is taken as this image's.
+  assert.deepEqual(recordedTools({ tools: ['git'] }, name).list, ['git']);
+  // Refused whole, never cut down to what passes: nothing is coerced.
+  assert.equal(list(['git', '<img src=x onerror=alert(1)>']), null);
+  assert.equal(list(['git', 'rm -rf /']), null);
+  assert.equal(list(['git', 7]), null);
+  assert.equal(list(['git', 'git']), null);
+  assert.equal(list('git, curl'), null);
+  assert.equal(list({ 0: 'git', length: 1 }), null);
+  // A record of another image says nothing of this one, not even what it was built from.
+  assert.deepEqual(recordedTools({ name: 'old', tools: ['git'], from: 'ghcr.io/a/b:1' }, name), {
+    list: null,
+    from: null,
+  });
+  for (const record of [null, undefined, 'git', 7, ['git']]) {
+    assert.deepEqual(recordedTools(record, name), { list: null, from: null });
+  }
+  // The demo shows lists a real build could have recorded.
+  for (const pool of ['linux', 'macos'] as const) {
+    const { list, from } = DEMO_TOOLS[pool];
+    assert.deepEqual(recordedTools({ tools: list, from }, name), DEMO_TOOLS[pool]);
+  }
+});
+
+test('image: what an image was built from reaches the page only as a plain image reference', () => {
+  const from = (value: unknown) => recordedTools({ from: value }, 'minitart-base-macos').from;
+  for (const good of [
+    'ghcr.io/cirruslabs/macos-tahoe-xcode:latest',
+    'ghcr.io/cirruslabs/ubuntu:latest',
+    'my-macos',
+    `ghcr.io/octo/image@sha256:${'a'.repeat(64)}`,
+  ]) {
+    assert.equal(from(good), good);
+  }
+  for (const bad of [
+    '',
+    '--from',
+    'ghcr.io/x; rm -rf ~',
+    'ghcr.io/x $(id)',
+    '<b>x</b>',
+    'Ghcr.io/x',
+    'ghcr.io/x\nminitart',
+    `ghcr.io/${'a'.repeat(200)}`,
+    7,
+    null,
+  ]) {
+    assert.equal(from(bad), null, String(bad));
+  }
 });
 
 test("the image scripts stop on the first error, and only GitHub's layer installs the runner", () => {

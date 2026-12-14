@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { test } from 'node:test';
-import { dateTicks, headline, lanes, room, stats, timeTicks } from './view.js';
+import { dateTicks, headline, imageTools, lanes, room, stats, timeTicks } from './view.js';
 
 const NOW = new Date(2026, 10, 19, 15, 0).getTime();
 const MIN = 60_000;
@@ -266,4 +268,56 @@ test('a dated axis: whole hours for a day, days for a week, months for a year', 
   );
   assert.match(narrow[0].label, /2026/);
   assert.match(narrow[3].label, /2027/);
+});
+
+test("a kind's tools: a list, none of them, or not recorded with a rebuild that keeps its image", () => {
+  const images = { linux: true, macos: true };
+  const tools = {
+    linux: { list: ['git', 'curl', 'gh'], from: 'ghcr.io/cirruslabs/ubuntu:latest' },
+    macos: { list: [], from: null },
+  };
+  assert.deepEqual(imageTools(state({ images, tools }), 'linux'), {
+    text: 'git, curl, gh',
+    fix: null,
+  });
+  assert.deepEqual(imageTools(state({ images, tools }), 'macos'), {
+    text: 'None of the tools minitart looks for.',
+    fix: null,
+  });
+  // Not recorded, built from Cirrus Labs' Xcode image: the rebuild starts from it again, so
+  // it keeps Xcode.
+  const xcode = 'ghcr.io/cirruslabs/macos-tahoe-xcode:latest';
+  const fromXcode = { linux: tools.linux, macos: { list: null, from: xcode } };
+  assert.deepEqual(imageTools(state({ images, tools: fromXcode }), 'macos'), {
+    text: 'Not recorded for this image. Rebuilding it records it:',
+    fix: `minitart image build macos --from ${xcode}`,
+  });
+  // Not known what it was built from: no command, which could start from the default image.
+  const unknown = imageTools(
+    state({ images, tools: { ...tools, macos: { list: null, from: null } } }),
+    'macos',
+  );
+  assert.equal(unknown.fix, null);
+  assert.equal(
+    unknown.text,
+    'Not recorded for this image. Rebuilding it from the image it was built from records it.',
+  );
+  // No image to say it of, and a minitart from before the lists: nothing.
+  assert.equal(imageTools(state({ images: { linux: false, macos: true }, tools }), 'linux'), null);
+  assert.equal(imageTools(state({ images }), 'linux'), null);
+});
+
+test('what the page is sent reaches it as text: no script of the dashboard writes HTML', () => {
+  // The tools come from images.json, which is untrusted: they are passed through as strings,
+  // and app.js puts strings on the page only as text nodes (replaceChildren, textContent).
+  const tools = { linux: { list: ['<img src=x onerror=alert(1)>'], from: null } };
+  assert.equal(imageTools(state({ tools }), 'linux').text, '<img src=x onerror=alert(1)>');
+  for (const file of ['app.js', 'view.js', 'charts.js', 'cost.js', 'find.js']) {
+    const code = readFileSync(join(import.meta.dirname, file), 'utf8');
+    assert.doesNotMatch(
+      code,
+      /innerHTML|outerHTML|insertAdjacentHTML|document\.write|DOMParser/,
+      file,
+    );
+  }
 });
