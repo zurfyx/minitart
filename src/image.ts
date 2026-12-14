@@ -189,8 +189,11 @@ export async function buildImage(options: BuildOptions): Promise<void> {
       throw new Error(`images/github/${pool}.sh exited with code ${githubCode}`);
     }
     const lines: string[] = [];
+    // Each tool is run, so one that waits on a prompt is cut off, not waited for: two minutes
+    // is far more than the whole search takes.
     const searched = await tart.exec(staging, guestShell(pool, toolSearch()), {
       onLine: (line) => lines.push(line),
+      timeoutMs: 120_000,
     });
     // A failed search costs the record its list, not the image: no list is not "no tools".
     if (searched === 0) {
