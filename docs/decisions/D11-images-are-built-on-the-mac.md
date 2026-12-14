@@ -9,14 +9,15 @@ upstream image (Cirrus Labs' Ubuntu and macOS base images by default, any Tart i
 `--from`), boots it, runs two scripts in it, and keeps the result as `minitart-base-<kind>`:
 
 - **The base**, `images/<kind>.sh`: the system as jobs need it, and the tools any CI job may
-  assume. On Linux that is Docker, the compilers, `git`, `curl`, `jq`, and Python with
+  assume. On Linux that is Docker, `build-essential`, `git`, `curl`, `jq`, and Python with
   `pip`.
 - **What GitHub's jobs need**, `images/github/<kind>.sh`: GitHub's runner, checked against
   the checksum GitHub publishes, and `gh`.
 
 Then it looks for the tools a job is most likely to call without installing them first, and
-records which the image has in `images.json`, next to the runner version. The build prints
-the list.
+records which the image has in `images.json`, next to the runner version. A tool counts only
+if it runs: macOS keeps stand-ins on the PATH for the developer tools it lacks. The build
+prints the list.
 
 **What goes in an image:** what GitHub's hosted image has and no setup action provides.
 `gh` qualifies: GitHub's runners have it, workflows call it as if it were always there, and

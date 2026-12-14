@@ -46,7 +46,8 @@ not found". Add the setup action the job leaned on without saying so: `actions/s
 `dtolnay/rust-toolchain` for Rust. Look past `run:` steps too: an action may call a tool
 itself.
 
-Actions written in JavaScript need nothing: the runner brings its own Node to run them.
+An action written in JavaScript runs on the Node the runner brings, so the action itself
+needs nothing; what it calls in turn, it needs like any step.
 
 ## Key caches by architecture
 
@@ -71,7 +72,7 @@ A job that needs x86 itself (an amd64-only container image, an x86 binary) stays
 ## Keep publishing on GitHub's runners
 
 npm's trusted publishing (OIDC, no token) works only from GitHub-hosted runners; npm does not
-support self-hosted ones yet ([npm's docs](https://docs.npmjs.com/trusted-publishers)). A
+support self-hosted ones ([npm's docs](https://docs.npmjs.com/trusted-publishers)). A
 release job that publishes to npm that way stays on `ubuntu-latest`. It is one short job per
 release.
 

@@ -139,7 +139,7 @@ automatic login is on, and that needs FileVault off. Which you prefer is yours t
 
 ### What a job starts with
 
-The Linux image is Ubuntu with a 50 GB disk, Docker, the compilers, `git`, `curl`, `jq`,
+The Linux image is Ubuntu with a 50 GB disk, Docker, `build-essential` (gcc, g++, make), `git`, `curl`, `jq`,
 Python with `pip`, and `gh`. The macOS image is Cirrus Labs' base image, which has no Xcode.
 For iOS and macOS builds, start from one that does:
 

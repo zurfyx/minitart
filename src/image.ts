@@ -113,9 +113,20 @@ export const TOOLS = [
 /** A line the tool search prints, so nothing else the guest's shell prints is read as one. */
 const TOOL_MARK = 'minitart-tool ';
 
-/** The guest command that prints TOOL_MARK and the name of each of TOOLS it finds. */
+/**
+ * The guest command that prints TOOL_MARK and the name of each of TOOLS that runs. A tool
+ * counts only if asking its version succeeds: macOS keeps stand-ins in /usr/bin for `java`,
+ * `xcodebuild`, `git` and the rest of the developer tools, which are on the PATH and only
+ * say how to install the real one.
+ */
 export function toolSearch(): string {
-  return `for t in ${TOOLS.join(' ')}; do command -v "$t" >/dev/null 2>&1 && echo "${TOOL_MARK}$t"; done; true`;
+  return [
+    `for t in ${TOOLS.join(' ')}; do`,
+    '  case "$t" in java|xcodebuild) v=-version ;; go) v=version ;; *) v=--version ;; esac',
+    `  command -v "$t" >/dev/null 2>&1 && "$t" "$v" </dev/null >/dev/null 2>&1 && echo "${TOOL_MARK}$t"`,
+    'done',
+    'true',
+  ].join('\n');
 }
 
 /** The tools the search found, in TOOLS' order, from the lines it printed. */
@@ -148,7 +159,7 @@ export async function buildImage(options: BuildOptions): Promise<void> {
     await tart.pull(from, print);
   }
   await tart.clone(from, staging);
-  // Set by the search inside the try; the build only gets past it with a list.
+  // Set by the search inside the try, when it ran.
   let tools: string[] | undefined;
   try {
     if (pool === 'linux') await tart.resize(staging, LINUX_DISK_GB);
@@ -178,12 +189,18 @@ export async function buildImage(options: BuildOptions): Promise<void> {
       throw new Error(`images/github/${pool}.sh exited with code ${githubCode}`);
     }
     const lines: string[] = [];
-    // A failed search costs the record its list, not the image.
-    await tart.exec(staging, guestShell(pool, toolSearch()), {
+    const searched = await tart.exec(staging, guestShell(pool, toolSearch()), {
       onLine: (line) => lines.push(line),
     });
-    tools = foundTools(lines);
-    print(`The image has: ${tools.join(', ') || 'none of the tools minitart looks for'}`);
+    // A failed search costs the record its list, not the image: no list is not "no tools".
+    if (searched === 0) {
+      tools = foundTools(lines);
+      print(`The image has: ${tools.join(', ') || 'none of the tools minitart looks for'}`);
+    } else {
+      print(
+        `Could not look for the image's tools (exit code ${searched}); it is kept without a list`,
+      );
+    }
     await tart.stop(staging);
   } catch (error) {
     await tart.stop(staging).catch(() => {});
@@ -198,7 +215,7 @@ export async function buildImage(options: BuildOptions): Promise<void> {
     from,
     builtAt: new Date().toISOString(),
     name,
-    tools: tools ?? [],
+    ...(tools === undefined ? {} : { tools }),
   });
   print(`${name} is ready`);
 }

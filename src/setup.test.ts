@@ -341,6 +341,27 @@ test('image: what the finished image has is looked for and kept with it', async 
   });
   assert.deepEqual(built[0]?.tools, ['git', 'gh']);
   assert.ok(printed.includes('The image has: git, gh'));
+
+  // A search that could not run keeps the image, with no list rather than an empty one.
+  tart.exec = async (name, command, execOptions) =>
+    command[2] === toolSearch() ? 127 : exec(name, command, execOptions);
+  await buildImage({
+    tart,
+    pool: 'linux',
+    from: 'ghcr.io/cirruslabs/ubuntu:latest',
+    name: 'minitart-base-linux',
+    network: 'softnet',
+    runner: parseRunnerRelease(release, 'linux'),
+    print: (line) => printed.push(line),
+    record: (image) => built.push(image),
+    sleep: async () => {},
+  });
+  assert.ok(tart.vms.has('minitart-base-linux'));
+  assert.equal(built[1]?.runner, '2.338.2');
+  assert.ok(!('tools' in (built[1] ?? {})));
+  assert.ok(
+    printed.some((line) => /Could not look for the image's tools \(exit code 127\)/.test(line)),
+  );
 });
 
 test('image: the tool search reads only its own lines, in the order of TOOLS', () => {
@@ -351,7 +372,10 @@ test('image: the tool search reads only its own lines, in the order of TOOLS', (
   assert.deepEqual(foundTools([]), []);
   // Every name is a plain word, so the search puts none of them through the shell as more.
   for (const tool of TOOLS) assert.match(tool, /^[a-z0-9]+$/);
-  assert.match(toolSearch(), /; true$/);
+  // A tool counts only if it runs: macOS's /usr/bin stand-ins are on the PATH and fail.
+  assert.match(toolSearch(), /command -v "\$t" >\/dev\/null 2>&1 && "\$t" "\$v"/);
+  assert.match(toolSearch(), /java\|xcodebuild\) v=-version/);
+  assert.match(toolSearch(), /\ntrue$/);
 });
 
 test("the image scripts stop on the first error, and only GitHub's layer installs the runner", () => {
@@ -362,7 +386,10 @@ test("the image scripts stop on the first error, and only GitHub's layer install
     assert.match(github, /set -euo pipefail/);
     assert.doesNotMatch(base, /RUNNER_|actions-runner|\bgh\b/);
     assert.match(github, /\$RUNNER_SHA256 {2}runner\.tar\.gz/);
-    assert.match(github, /gh/);
+    assert.match(
+      github,
+      pool === 'linux' ? /apt-get install .* gh$/m : /brew install --quiet gh$/m,
+    );
   }
   // pip, which GitHub's Ubuntu image has and Ubuntu's Python lacks without it.
   assert.match(read('../images/linux.sh'), /python3-pip/);
