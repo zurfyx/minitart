@@ -122,23 +122,30 @@ export function room(state) {
 
 /**
  * What a kind's image has of the tools minitart looks for, for the kind's section in Settings:
- * the names its build recorded (D11); that it has none of them; or, with no list, that the
- * image was built before minitart kept one, and the command that records it. `{ text, fix }`,
- * `fix` null but for the last. `null` while the kind has no image, or a minitart from before
- * the lists sends none.
+ * the names its build recorded (D11); that it has none of them; or, with no list, that none
+ * is recorded, and how a rebuild records one. The rebuild's command is offered only with the
+ * image it was built from: one from the default image could leave out what that image
+ * brought (Xcode, and every tool with it). `{ text, fix }`, `fix` null but for that command.
+ * `null` while the kind has no image, or a minitart from before the lists sends none.
  */
 export function imageTools(state, pool) {
   if (!state.tools || state.images?.[pool] === false) return null;
-  const tools = state.tools[pool];
-  if (Array.isArray(tools)) {
+  const { list, from } = state.tools[pool] ?? {};
+  if (Array.isArray(list)) {
     return {
-      text: tools.length ? tools.join(', ') : 'None of the tools minitart looks for.',
+      text: list.length ? list.join(', ') : 'None of the tools minitart looks for.',
       fix: null,
     };
   }
+  if (typeof from === 'string') {
+    return {
+      text: 'Not recorded for this image. Rebuilding it records it:',
+      fix: `minitart image build ${pool} --from ${from}`,
+    };
+  }
   return {
-    text: 'Not recorded: the image was built before minitart kept this list. Rebuilding it records it.',
-    fix: `minitart image build ${pool}`,
+    text: 'Not recorded for this image. Rebuilding it from the image it was built from records it.',
+    fix: null,
   };
 }
 

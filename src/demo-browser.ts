@@ -54,7 +54,7 @@ export async function startDemo(machine = DEMO_MAC): Promise<Demo> {
     app: () => DEMO_APP,
     githubUsage: demoGitHubUsage,
     health: () => [],
-    imageTools: (pool) => DEMO_TOOLS[pool],
+    imageTools: () => DEMO_TOOLS,
     resources: () => resources.view(),
     history,
     logs: () => ({ files: 0, bytes: 0, kept: 50 }),

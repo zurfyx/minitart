@@ -382,28 +382,59 @@ test('image: the tool search reads only its own lines, in the order of TOOLS', (
 
 test('image: images.json is untrusted, so only names from TOOLS reach the page', () => {
   const name = 'minitart-base-linux';
-  const tools = (value: unknown) => recordedTools({ runner: '2.338.2', name, tools: value }, name);
-  assert.deepEqual(tools(['git', 'curl', 'gh']), ['git', 'curl', 'gh']);
+  const list = (tools: unknown) => recordedTools({ runner: '2.338.2', name, tools }, name).list;
+  assert.deepEqual(list(['git', 'curl', 'gh']), ['git', 'curl', 'gh']);
   // An empty list is an image with none of them, not one nobody looked in.
-  assert.deepEqual(tools([]), []);
+  assert.deepEqual(list([]), []);
   // No list: built before minitart looked, or the search failed.
-  assert.equal(recordedTools({ runner: '2.338.2', name }, name), null);
-  assert.equal(recordedTools({ runner: '2.338.2', tools: ['git'] }, name)?.length, 1);
+  assert.equal(recordedTools({ runner: '2.338.2', name }, name).list, null);
+  // A record from before minitart kept the image's name is taken as this image's.
+  assert.deepEqual(recordedTools({ tools: ['git'] }, name).list, ['git']);
   // Refused whole, never cut down to what passes: nothing is coerced.
-  assert.equal(tools(['git', '<img src=x onerror=alert(1)>']), null);
-  assert.equal(tools(['git', 'rm -rf /']), null);
-  assert.equal(tools(['git', 7]), null);
-  assert.equal(tools(['git', 'git']), null);
-  assert.equal(tools('git, curl'), null);
-  assert.equal(tools({ 0: 'git', length: 1 }), null);
-  // A record of another image is not this one's.
-  assert.equal(recordedTools({ name: 'old-image', tools: ['git'] }, name), null);
+  assert.equal(list(['git', '<img src=x onerror=alert(1)>']), null);
+  assert.equal(list(['git', 'rm -rf /']), null);
+  assert.equal(list(['git', 7]), null);
+  assert.equal(list(['git', 'git']), null);
+  assert.equal(list('git, curl'), null);
+  assert.equal(list({ 0: 'git', length: 1 }), null);
+  // A record of another image says nothing of this one, not even what it was built from.
+  assert.deepEqual(recordedTools({ name: 'old', tools: ['git'], from: 'ghcr.io/a/b:1' }, name), {
+    list: null,
+    from: null,
+  });
   for (const record of [null, undefined, 'git', 7, ['git']]) {
-    assert.equal(recordedTools(record, name), null);
+    assert.deepEqual(recordedTools(record, name), { list: null, from: null });
   }
   // The demo shows lists a real build could have recorded.
   for (const pool of ['linux', 'macos'] as const) {
-    assert.deepEqual(recordedTools({ tools: DEMO_TOOLS[pool] }, name), DEMO_TOOLS[pool]);
+    const { list, from } = DEMO_TOOLS[pool];
+    assert.deepEqual(recordedTools({ tools: list, from }, name), DEMO_TOOLS[pool]);
+  }
+});
+
+test('image: what an image was built from reaches the page only as a plain image reference', () => {
+  const from = (value: unknown) => recordedTools({ from: value }, 'minitart-base-macos').from;
+  for (const good of [
+    'ghcr.io/cirruslabs/macos-tahoe-xcode:latest',
+    'ghcr.io/cirruslabs/ubuntu:latest',
+    'my-macos',
+    `ghcr.io/octo/image@sha256:${'a'.repeat(64)}`,
+  ]) {
+    assert.equal(from(good), good);
+  }
+  for (const bad of [
+    '',
+    '--from',
+    'ghcr.io/x; rm -rf ~',
+    'ghcr.io/x $(id)',
+    '<b>x</b>',
+    'Ghcr.io/x',
+    'ghcr.io/x\nminitart',
+    `ghcr.io/${'a'.repeat(200)}`,
+    7,
+    null,
+  ]) {
+    assert.equal(from(bad), null, String(bad));
   }
 });
 

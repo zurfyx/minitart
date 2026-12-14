@@ -33,8 +33,8 @@ that calls another repository's workflow, which runs wherever that workflow says
 GitHub's hosted images have hundreds of tools; a minitart image has what
 [D11](decisions/D11-images-are-built-on-the-mac.md) lets in: what GitHub's image has and no
 setup action provides. `minitart image build` prints what an image has, and keeps it in
-`~/.minitart/images.json`; the dashboard's Settings show it under each kind. With the default Linux image and Cirrus Labs' Xcode image for
-macOS:
+`~/.minitart/images.json`; the dashboard's Settings show it under each kind. With the default
+Linux image and Cirrus Labs' Xcode image for macOS:
 
 | Linux                                               | macOS                                                                                                                       |
 | --------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |

@@ -178,8 +178,8 @@ Everything else is rebuilt from GitHub and Tart on start.
 - `GET /api/state`, and `GET /api/events` (server-sent events): running, queued, done,
   repos, health, activity, how many more VMs of each kind the memory to spare holds
   (`room`, null when macOS could not be asked), and which tools each kind's image has
-  (`tools`: names from `TOOLS` in `src/image.ts` only, null when `images.json` records none
-  for that image).
+  and what it was built from (`tools`: names from `TOOLS` in `src/image.ts` only, and a plain
+  image reference; each null when `images.json` records none for that image).
 - `GET /api/resources`: the last hour of CPU, memory, network, disk and GPU, a point every ten seconds
   (a point a minute from before a restart),
   and the disk (`src/resources.ts`, [D23](decisions/D23-what-the-dashboard-leads-with.md)).

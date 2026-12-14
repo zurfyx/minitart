@@ -1044,6 +1044,12 @@ button.quiet:hover {
   gap: 8px;
 }
 
+/* A command under a setting's help wraps with it, whole, rather than hide behind a scroll. */
+.setting code.fix {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 .setting .unit {
   justify-self: start;
   color: var(--muted);

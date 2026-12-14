@@ -4,6 +4,7 @@
 import type { AppCredentials } from './github/app.ts';
 import type { ApiUsage } from './github/meter.ts';
 import type { MinitartEvent, QueueMinute } from './history.ts';
+import type { ImageTools } from './image.ts';
 import type { DoneView, ImageIdentity, UnusedVm, VmUsage, VmView } from './manager.ts';
 import type { Memory } from './memory.ts';
 import { POINTS, STEP_MS, type ResourcePoint, type ResourcesView } from './resources.ts';
@@ -76,34 +77,26 @@ const IMAGES: { runner: string; daysAgo: number; from: string }[] = [
   { runner: '2.336.0', daysAgo: 71, from: 'ghcr.io/cirruslabs/ubuntu:latest' },
 ];
 
+/** The image the demo's macOS images are built from: Cirrus Labs' image with Xcode. */
+const MACOS_FROM = 'ghcr.io/cirruslabs/macos-tahoe-xcode:latest';
+
 /**
  * What the demo's images have of the tools minitart looks for: the lists real builds recorded,
  * of the default Linux image and of Cirrus Labs' Xcode image for macOS.
  */
-export const DEMO_TOOLS: Record<Pool, string[]> = {
-  linux: ['git', 'curl', 'jq', 'make', 'gcc', 'python3', 'pip3', 'docker', 'gh'],
-  macos: [
-    'git',
-    'curl',
-    'jq',
-    'yq',
-    'make',
-    'gcc',
-    'cmake',
-    'python3',
-    'pip3',
-    'gh',
-    'node',
-    'npm',
-    'pnpm',
-    'java',
-    'ruby',
-    'swift',
-    'xcodebuild',
-    'fastlane',
-    'brew',
-    'aws',
-  ],
+export const DEMO_TOOLS: Record<Pool, ImageTools> = {
+  linux: {
+    list: ['git', 'curl', 'jq', 'make', 'gcc', 'python3', 'pip3', 'docker', 'gh'],
+    from: 'ghcr.io/cirruslabs/ubuntu:latest',
+  },
+  macos: {
+    // prettier-ignore
+    list: [
+      'git', 'curl', 'jq', 'yq', 'make', 'gcc', 'cmake', 'python3', 'pip3', 'gh', 'node', 'npm',
+      'pnpm', 'java', 'ruby', 'swift', 'xcodebuild', 'fastlane', 'brew', 'aws',
+    ],
+    from: MACOS_FROM,
+  },
 };
 
 /** The image the demo's VMs are cloned from now. */
@@ -440,7 +433,7 @@ export function demoWorld(machine: Machine): {
         detail: {
           pool,
           runner: image.runner,
-          from: pool === 'linux' ? image.from : 'ghcr.io/cirruslabs/macos-tahoe-xcode:latest',
+          from: pool === 'linux' ? image.from : MACOS_FROM,
           ok: true,
         },
       });
