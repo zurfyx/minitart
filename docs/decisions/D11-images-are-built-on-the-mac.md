@@ -55,13 +55,13 @@ so a failed build leaves a working image.
 ## Consequences
 
 - The first macOS build downloads tens of gigabytes.
-- Images go stale: GitHub stops giving a runner jobs 30 days after a newer one is out (at
-  once, after a critical release), and the OS needs patches. minitart records the runner
-  version an image was built with, asks GitHub once a day when that version stops getting
-  jobs, and says it, louder as the date comes (D31). Rebuilding is one command, and is not
-  automated.
+- Images go stale: the OS needs patches, and GitHub stops giving a runner jobs 30 days after
+  a newer one is out (at once, after a critical release). minitart keeps the newest runner
+  on the Mac and sends it into VMs whose image is older (D32), so the runner's date passes
+  without a rebuild, and says one only when it cannot (D31). Rebuilding is one command, and
+  is not automated.
 - A workflow that calls a tool the image lacks fails with "command not found". Moving a repo
   from GitHub's runners means adding the setup actions its jobs relied on without saying so
   (`docs/moving-from-github.md`).
-- A new tool in a script reaches an install at its next rebuild, which GitHub's runner dates
-  make at least monthly.
+- A new tool in a script reaches an install at its next rebuild, which nothing forces on a
+  date.

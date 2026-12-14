@@ -1740,3 +1740,117 @@ test('a runner GitHub refuses as too old is kept as refused, not as a VM that fa
     'and which runner GitHub refused',
   );
 });
+
+test("a runner newer than the image's is sent in before its VM registers, and is the one named (D32)", async () => {
+  const asked: { vm: string; pool: string; image: string | null; registered: number }[] = [];
+  const { github, tart, manager, settle } = setup({
+    deps: {
+      image: () => ({ runner: '2.339.0', builtAt: null }),
+      sendRunner: async (vm, pool, image) => {
+        asked.push({ vm, pool, image, registered: github.runners.size });
+        return { version: '2.340.0', ok: true };
+      },
+    },
+  });
+  github.queue('octo/app', ['minitart-linux'], 'test');
+  await manager.tick();
+  await settle();
+  const [name] = tart.runners();
+  assert.ok(name);
+  // Asked with the image's runner, before any runner was registered for the VM.
+  assert.deepEqual(asked, [{ vm: name, pool: 'linux', image: '2.339.0', registered: 0 }]);
+  assert.match(
+    manager.vmLog(name)?.join('\n') ?? '',
+    /sent runner 2\.340\.0, newer than the image's/,
+  );
+  tart.exit(name, RUNNER_TOO_OLD);
+  await settle();
+  // A refusal names the runner that ran, not the image's.
+  assert.ok(
+    manager
+      .snapshot()
+      .log.some((line) => line.text.includes('GitHub refuses runner 2.340.0 as too old')),
+  );
+});
+
+test("a runner that cannot be sent leaves the image's to run, and says so (D32)", async () => {
+  const { github, tart, manager, settle } = setup({
+    deps: {
+      image: () => ({ runner: '2.339.0', builtAt: null }),
+      sendRunner: async () => ({ version: '2.340.0', ok: false }),
+    },
+  });
+  github.queue('octo/app', ['minitart-linux'], 'test');
+  await manager.tick();
+  await settle();
+  const [name] = tart.runners();
+  assert.ok(name, 'the runner still starts');
+  assert.match(
+    manager.vmLog(name)?.join('\n') ?? '',
+    /could not send runner 2\.340\.0; the image's runner runs/,
+  );
+  assert.ok(
+    manager
+      .snapshot()
+      .log.some((line) => line.text.includes(`${name}: could not send runner 2.340.0`)),
+  );
+  tart.exit(name, RUNNER_TOO_OLD);
+  await settle();
+  assert.ok(
+    manager
+      .snapshot()
+      .log.some((line) => line.text.includes('GitHub refuses runner 2.339.0 as too old')),
+  );
+});
+
+test("the guest runs a runner sent in before the image's own (D32)", () => {
+  const fresh = RUN_SCRIPT.indexOf('cd "$HOME/actions-runner-fresh"');
+  const own = RUN_SCRIPT.indexOf('cd "$HOME/actions-runner" ');
+  assert.ok(fresh >= 0 && own > fresh);
+});
+
+test("an image whose runner is not known is sent the kept runner, and history does not call it the image's (D32)", async () => {
+  const asked: (string | null)[] = [];
+  const { github, tart, manager, history, settle } = setup({
+    deps: {
+      runners: () => ({ linux: { version: '2.340.0', at: null, exact: true } }),
+      sendRunner: async (_vm, _pool, image) => {
+        asked.push(image);
+        return { version: '2.340.0', ok: true };
+      },
+    },
+  });
+  github.queue('octo/app', ['minitart-linux'], 'test');
+  await manager.tick();
+  await settle();
+  const [name] = tart.runners();
+  assert.ok(name);
+  assert.deepEqual(asked, [null], 'asked with no image runner, not the one D31 reads');
+  tart.exit(name, RUNNER_TOO_OLD);
+  await settle();
+  const [vm] = history.unusedVms(0, Infinity);
+  assert.equal(vm?.imageRunner, undefined);
+});
+
+test("a send that throws is said, and the image's runner runs (D32)", async () => {
+  const { github, tart, manager, settle } = setup({
+    deps: {
+      image: () => ({ runner: '2.339.0', builtAt: null }),
+      sendRunner: async () => {
+        throw new Error('disk full');
+      },
+    },
+  });
+  github.queue('octo/app', ['minitart-linux'], 'test');
+  await manager.tick();
+  await settle();
+  const [name] = tart.runners();
+  assert.ok(name);
+  assert.ok(
+    manager
+      .snapshot()
+      .log.some((line) =>
+        line.text.includes(`${name}: could not send the newest runner (disk full)`),
+      ),
+  );
+});

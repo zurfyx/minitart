@@ -41,14 +41,18 @@ or remove one only with the app.
    `tart clone` the kind's image (copy-on-write, under a second), set the kind's CPUs and
    memory,
    `tart run` it headless on the isolated network, and wait for the guest agent.
-5. **Register.** The manager asks GitHub for a just-in-time runner config for that repo: a
+5. **Newest runner.** If the Mac keeps a runner newer than the image's, `tart exec` sends it
+   in on standard input, in 8 MB pieces; the guest checks it against GitHub's checksum and
+   unpacks it beside the image's. If that fails, the image's runner runs
+   ([D32](decisions/D32-the-newest-runner-is-sent-in.md)).
+6. **Register.** The manager asks GitHub for a just-in-time runner config for that repo: a
    runner that exists for one job, named after the VM.
-6. **Run.** `tart exec` starts the runner in the guest. The config goes in on standard input
-   and reaches the runner through its environment, never as an argument. The runner takes
-   one job, and its output is the VM's log. A runner GitHub refuses as too old exits with
+7. **Run.** `tart exec` starts the runner in the guest: the one sent in, or the image's.
+   The config goes in on standard input and reaches the runner through its environment,
+   never as an argument. The runner takes one job, and its output is the VM's log. A runner GitHub refuses as too old exits with
    code 7, which minitart says as "rebuild the image", not as a VM that failed
    ([D31](decisions/D31-the-runner-has-a-date.md)).
-7. **Delete.** When the runner exits, `tart stop`, `tart delete`. The job is added to the
+8. **Delete.** When the runner exits, `tart stop`, `tart delete`. The job is added to the
    done list with GitHub's link to it.
 
 A VM that no job comes for (the run was cancelled, another runner took it) is deleted after
@@ -105,6 +109,7 @@ is kept.
 | `src/memory.ts`                                                              | What macOS has to spare for a new VM                                                                                            |
 | `src/selftest.ts`                                                            | Boots a VM and checks what it can reach                                                                                         |
 | `src/image.ts`                                                               | Builds the image job VMs are cloned from: the base (`images/*.sh`), GitHub's part (`images/github/*.sh`), and what it has       |
+| `src/runner-store.ts`                                                        | Keeps the newest runner on the Mac, checked, and sends it into VMs whose image is older (D32)                                   |
 | `src/service.ts`                                                             | Installs the LaunchAgent                                                                                                        |
 | `src/upgrade.ts`                                                             | `minitart upgrade`: drain, upgrade (the menu bar app too, when installed), put right, restart                                   |
 | `src/version.ts`                                                             | The version a release wrote, or `0.0.0-dev` for a checkout                                                                      |
@@ -166,6 +171,7 @@ The App subscribes to no events and its webhook is inactive.
 | `app.json`      | The App's id and private key. The one secret.                                                                                                       |
 | `settings.json` | The repos that are served, and what the owner changed in the dashboard                                                                              |
 | `images.json`   | The runner version each image was built with, from what, when, the image's name, and which of the tools minitart looks for it has                   |
+| `runners/`      | The newest runner release of each kind, when newer than its image's, named by version and checksum (D32)                                            |
 | `history.db`    | Every job that ran, a year of them (D24), the charts' minutes, kept forever by default (D27), and what is kept to improve minitart (D30), in SQLite |
 | `logs/`         | The manager's log and each VM's output                                                                                                              |
 

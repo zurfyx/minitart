@@ -260,13 +260,14 @@ Open at Login turns that off. `minitart upgrade` upgrades it with the rest
 
 ## Later
 
-- **`doctor` says a runner stops getting jobs.** GitHub stops giving a runner jobs 30 days
-  after a newer one is out, and at once after a critical release; an image's runner never
-  updates itself. `doctor` and Health say the date GitHub set (`around` a date when it is
-  only estimated from the releases), as a note until a week before it and as a `FIX` from
-  then on, and the dashboard's headline names it. Rebuild that image (step 4); it replaces
-  the old one only when the build succeeds
-  ([D31](decisions/D31-the-runner-has-a-date.md)).
+- **The runner keeps itself current.** GitHub stops giving a runner jobs 30 days after a
+  newer one is out, and at once after a critical release. An image's runner never updates
+  itself, so minitart keeps the newest release on the Mac and sends it into each VM whose
+  image is older; nothing to do ([D32](decisions/D32-the-newest-runner-is-sent-in.md)).
+  Rebuild an image (step 4) for the OS's patches and new tools, and the VMs stop needing
+  the runner sent in. Only if minitart cannot get the newest runner for long do `doctor` and
+  Health say the date GitHub set, as a note until a week before it and as a `FIX` from then
+  on; a rebuild fixes it ([D31](decisions/D31-the-runner-has-a-date.md)).
 - **Upgrading.** `minitart upgrade`, not `brew upgrade`. It lets running jobs finish and
   starts no new ones, upgrades minitart, Tart and Softnet together (and the menu bar app, if
   you have it), asks for the Mac's password once to give the new Softnet its permission back

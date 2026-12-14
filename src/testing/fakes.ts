@@ -174,6 +174,10 @@ export class FakeTart implements Tart {
   bootFailure: string | null = null;
   /** While set, the guest agent of a booted VM does not answer. */
   agentDown = false;
+  /** Every piece of bytes sent into a guest, as `[vm, length]`. */
+  readonly sent: [name: string, bytes: number][] = [];
+  /** While set, a piece of bytes sent into a guest fails. */
+  sendFails = false;
   /** Errors the next calls of a command throw, one per call. */
   readonly #failures = new Map<string, Error[]>();
 
@@ -267,8 +271,14 @@ export class FakeTart implements Tart {
     if (!vm?.running || this.agentDown) return Promise.resolve(1);
     this.commands.push([name, ...command]);
     if (options.stdin === undefined) return Promise.resolve(0);
+    // Bytes, not a runner's config: a piece of a runner sent in (D32), kept, and done.
+    if (typeof options.stdin !== 'string') {
+      this.sent.push([name, options.stdin.length]);
+      return Promise.resolve(this.sendFails ? 1 : 0);
+    }
+    const stdin = options.stdin;
     return new Promise((resolve) => {
-      vm.run = { print: options.onLine ?? (() => {}), exit: resolve, stdin: options.stdin ?? '' };
+      vm.run = { print: options.onLine ?? (() => {}), exit: resolve, stdin };
       if (this.runnerConnects) vm.run.print('2026-11-18 10:00:00Z: Listening for Jobs');
       this.onRun?.(name);
     });

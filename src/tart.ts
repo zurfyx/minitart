@@ -19,7 +19,7 @@ export interface TartVm {
 
 export interface ExecOptions {
   /** Sent to the command's standard input, which is then closed. */
-  stdin?: string;
+  stdin?: string | Uint8Array;
   onLine?: (line: string) => void;
   /** The command is killed, and the exit code is 124, if it runs longer than this. */
   timeoutMs?: number;

@@ -4,8 +4,10 @@ Status: `DECIDED`
 
 ## Decision
 
-minitart works out when GitHub stops giving the runner in each image jobs, and says it,
-louder as the date comes:
+minitart works out when GitHub stops giving the runner each kind's VMs run jobs, and says it,
+louder as the date comes. That runner is the image's, or the newer one minitart keeps on the
+Mac and sends in (D32), which follows GitHub's releases within the hour; so the date is said
+only when minitart cannot get the newest runner, and a rebuilt image is the fix:
 
 - **The date is GitHub's own.** GitHub's runner deprecation API
   (`GET /repos/{repo}/actions/runners/deprecations/{version}`) answers when a version may no
@@ -62,8 +64,9 @@ the API needs (read), and the answer is one request per version a day.
 
 ## Consequences
 
-- Each image's runner version is what `minitart image build` recorded in `images.json`. An
-  image built otherwise has no date.
+- The runner version is the kept one (D32) when it is newer, otherwise what
+  `minitart image build` recorded in `images.json`. An image built otherwise, with nothing
+  kept, has no date.
 - A runner older than 2.333.0 does not know the exit code and exits 0 when refused; the date
   still says it.
 - A date only estimated can be early (GitHub's dates come later than the 30 days, so far):

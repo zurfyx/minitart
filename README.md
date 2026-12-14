@@ -154,8 +154,10 @@ the like. `minitart image build` prints what the image has, and the dashboard's 
 it under each kind. Moving a repo from GitHub's runners:
 [docs/moving-from-github.md](docs/moving-from-github.md).
 
-Rebuild an image when `doctor` says its runner has fallen behind: GitHub stops accepting old
-runner versions a few weeks after a new one is out.
+GitHub stops accepting old runner versions a few weeks after a new one is out. minitart keeps
+the newest runner on the Mac and sends it into VMs whose image is older
+([D32](docs/decisions/D32-the-newest-runner-is-sent-in.md)), so that needs nothing from you.
+Rebuild an image now and then for the OS's patches and new tools.
 
 ### When jobs do not start
 
