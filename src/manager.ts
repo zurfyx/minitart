@@ -33,7 +33,8 @@ export const RUNNER_TOO_OLD = 7;
  */
 export const RUN_SCRIPT = [
   'IFS= read -r JIT',
-  'cd "$HOME/actions-runner" 2>/dev/null || { echo "minitart: this image has no ~/actions-runner; build it with: minitart image build"; exit 78; }',
+  // A runner newer than the image's, when minitart sent one (D32); otherwise the image's.
+  'cd "$HOME/actions-runner-fresh" 2>/dev/null || cd "$HOME/actions-runner" 2>/dev/null || { echo "minitart: this image has no ~/actions-runner; build it with: minitart image build"; exit 78; }',
   'export ACTIONS_RUNNER_INPUT_JITCONFIG="$JIT"',
   'unset JIT',
   `export ACTIONS_RUNNER_RETURN_VERSION_DEPRECATED_EXIT_CODE=1`,
@@ -275,7 +276,10 @@ interface Vm extends VmView, Omit<VmSteps, 'stopReason'> {
   retiring: boolean;
   /** Whether the runner has connected to GitHub and is waiting for its job. */
   listening: boolean;
-  /** The runner version of the image it was cloned from, where known (D31). */
+  /**
+   * The runner version it runs, where known (D31): its image's, or the newer one sent in
+   * (D32).
+   */
   runnerVersion: string | null;
   /** `tart delete` failed, so a sweep has to find this VM again. */
   removeFailed: boolean;
@@ -308,6 +312,16 @@ export interface ManagerDeps {
   runners?: () => Partial<Record<Pool, Deadline>>;
   /** Told when GitHub refused a runner as too old, so the dates are read again. */
   runnerRefused?: (pool: Pool) => void;
+  /**
+   * Sends the runner kept on the Mac into a booted VM when it is newer than its image's
+   * (D32). Resolves with the version and whether the VM has it, or `null` when the image's
+   * runner is the newest kept.
+   */
+  sendRunner?: (
+    vm: string,
+    pool: Pool,
+    imageRunner: string | null,
+  ) => Promise<{ version: string; ok: boolean } | null>;
   /** The version of minitart running, for the events kept (D30). */
   version?: string;
   /**
@@ -1150,6 +1164,7 @@ export class Manager {
 
   #launch(github: GitHub, repo: string, pool: Pool): void {
     const now = this.#now();
+    const image = this.#imageOf(pool);
     const vm: Vm = {
       name: `minitart-${pool}-${randomHex(3)}`,
       repo,
@@ -1165,7 +1180,7 @@ export class Manager {
       stopReason: null,
       stopCode: null,
       error: null,
-      image: this.#imageOf(pool),
+      image,
       run: null,
       log: [],
       logBytes: 0,
@@ -1173,7 +1188,8 @@ export class Manager {
       retiring: false,
       listening: false,
       // The runner in the image it is cloned from: the image can be rebuilt while it boots.
-      runnerVersion: this.#deps.runners?.()[pool]?.version ?? null,
+      // A newer one sent in replaces it once it is there (D32).
+      runnerVersion: image?.runner ?? this.#deps.runners?.()[pool]?.version ?? null,
       removeFailed: false,
       missingSince: null,
     };
@@ -1225,6 +1241,20 @@ export class Manager {
       await this.#untilReady(vm, () => (exited ? said || 'no reason given' : null));
       if (vm.stopReason !== null) return;
       vm.bootedAt = this.#now();
+
+      // A runner newer than the image's, when the Mac keeps one (D32). One that cannot be
+      // sent costs nothing but the time: the image's runner runs, as before.
+      const sent = await this.#deps
+        .sendRunner?.(vm.name, vm.pool, vm.runnerVersion)
+        .catch(() => null);
+      if (sent?.ok === true) {
+        vm.runnerVersion = sent.version;
+        print(`minitart: sent runner ${sent.version}, newer than the image's`);
+      } else if (sent) {
+        print(`minitart: could not send runner ${sent.version}; the image's runner runs`);
+        this.#say('warn', `${vm.name}: could not send runner ${sent.version}; the image's runs`);
+      }
+      if (vm.stopReason !== null) return;
 
       const runner = await github.registerRunner(vm.repo, vm.name, [...LABELS[vm.pool]]);
       vm.runnerId = runner.runnerId;

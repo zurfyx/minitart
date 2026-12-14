@@ -176,7 +176,9 @@ enters a VM.
 - **The image's supply chain.** Job VMs start from an image built on your Mac from an
   upstream image (Cirrus Labs' Ubuntu and macOS images by default), plus:
   - Ubuntu's packages, from Ubuntu's archive;
-  - GitHub's runner, whose download is checked against the checksum GitHub publishes;
+  - GitHub's runner, whose download is checked against the checksum GitHub publishes. A
+    newer one kept on the Mac (D32) is checked the same way when it downloads, and again
+    inside the VM after it is sent in on standard input, before it runs;
   - `gh`, from GitHub's package repository at cli.github.com, whose key the build fetches
     over HTTPS, so what is trusted is that site. The repository stays configured in the
     image, so a job's `apt-get update` trusts it too;

@@ -100,9 +100,11 @@ export interface DoctorInput {
 }
 
 /**
- * The runner in a kind's image, when there is something to say of it. Its image never
- * updates it, and GitHub stops giving an old runner jobs (runner-deadline.ts): with a date,
- * the check says it, and from a week before, or once past, it is no longer only advice.
+ * The runner a kind's VMs run, when there is something to say of it: the image's, or the
+ * newer one minitart keeps and sends in (D32). GitHub stops giving an old runner jobs
+ * (runner-deadline.ts): with a date, the check says it, and from a week before, or once
+ * past, it is no longer only advice. Kept up to date, there is nothing to say; a rebuilt
+ * image fixes it when minitart cannot get the newest runner.
  */
 export function runnerCheck(
   pool: Pool,
@@ -134,8 +136,8 @@ export function runnerCheck(
     title,
     detail:
       deadline?.exact === true
-        ? `The image has runner ${have}; ${latest} is out. GitHub has set no date to stop it yet`
-        : `The image has runner ${have}; ${latest} is out. GitHub stops giving old runners jobs`,
+        ? `VMs run runner ${have}; ${latest} is out. GitHub has set no date to stop it yet`
+        : `VMs run runner ${have}; ${latest} is out. GitHub stops giving old runners jobs`,
     fix,
   };
 }

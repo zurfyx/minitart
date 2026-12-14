@@ -62,6 +62,7 @@ How expensive is this to get wrong?
 | [D29](D29-the-gpu.md)                          | The GPU is measured, minitart's share by GPU time, and Now shows the Mac as tiles                           | LOW    | `DECIDED` |
 | [D30](D30-what-is-kept-to-improve-minitart.md) | What is kept to improve minitart: each job's start-up, unused VMs, why jobs waited, events; on the Mac only | LOW    | `DECIDED` |
 | [D31](D31-the-runner-has-a-date.md)            | An image's runner has a date, GitHub's own, and minitart says it louder as it comes                         | MED    | `DECIDED` |
+| [D32](D32-the-newest-runner-is-sent-in.md)     | The newest runner is kept on the Mac and sent into VMs whose image is older                                 | MED    | `DECIDED` |
 | [D16](D16-how-minitart-is-installed.md)        | minitart is installed with Homebrew, released from every green main, and upgraded by `minitart upgrade`     | MED    | `DECIDED` |
 
 ## Tier 3: how the repo is worked on
