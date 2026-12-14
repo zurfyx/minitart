@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import type { RunnerRelease } from './image.ts';
-import { PIECE_BYTES, RunnerStore, sendRunner } from './runner-store.ts';
+import { PIECE_BYTES, RunnerStore, runnersRun, sendRunner } from './runner-store.ts';
 import type { Pool } from './settings.ts';
 import { FakeTart } from './testing/fakes.ts';
 
@@ -57,7 +57,10 @@ test('a download that does not match the checksum GitHub publishes is not kept (
   const dir = mkdtempSync(join(tmpdir(), 'runners-'));
   const github = releases('2.340.0', bytes, true);
   const store = new RunnerStore({ dir, latest: github.latest, fetch: github.fetch });
-  await assert.rejects(store.refresh({}), /does not match the checksum GitHub publishes/);
+  await assert.rejects(
+    store.refresh({ linux: '2.339.0', macos: '2.339.0' }),
+    /does not match the checksum GitHub publishes/,
+  );
   assert.equal(store.kept('linux'), null);
   assert.equal(store.kept('macos'), null);
   assert.deepEqual(readdirSync(dir), [], 'and no part of it is left');
@@ -74,7 +77,10 @@ test('a kind that fails keeps what it had, and the other is still kept (D32)', a
     },
     fetch: good.fetch,
   });
-  await assert.rejects(store.refresh({}), /linux: GitHub is down/);
+  await assert.rejects(
+    store.refresh({ linux: '2.339.0', macos: '2.339.0' }),
+    /linux: GitHub is down/,
+  );
   assert.equal(store.kept('macos')?.version, '2.340.0');
 });
 
@@ -149,4 +155,44 @@ test("a piece that does not arrive stops the send, and the VM keeps its image's 
   const odd = { version: '1; rm -rf /', sha256: 'a'.repeat(64), path };
   assert.equal(await sendRunner(tart, 'vm', 'linux', odd, (s) => ['/bin/sh', '-c', s]), false);
   assert.ok(existsSync(path));
+});
+
+test('a kind with no image built by minitart gets no runner downloaded (D32)', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'runners-'));
+  const github = releases('2.340.0', bytes);
+  const store = new RunnerStore({ dir, latest: github.latest, fetch: github.fetch });
+  await store.refresh({ linux: '2.339.0' });
+  assert.equal(store.kept('linux')?.version, '2.340.0');
+  assert.equal(store.kept('macos'), null);
+  assert.deepEqual(github.downloads, ['https://example.test/linux-2.340.0.tar.gz']);
+});
+
+test('the runner VMs run is the kept one only while sending it works (D31, D32)', () => {
+  const store = {
+    newerThan: (pool: Pool, image: string | null) =>
+      pool === 'linux' && image === '2.339.0'
+        ? { version: '2.340.0', sha256: 'a'.repeat(64), path: '/x' }
+        : null,
+  };
+  const images = { linux: '2.339.0', macos: '2.340.0' };
+  assert.deepEqual(runnersRun(images, store, {}), { linux: '2.340.0', macos: '2.340.0' });
+  assert.deepEqual(runnersRun(images, store, { linux: true }), {
+    linux: '2.340.0',
+    macos: '2.340.0',
+  });
+  // A send that failed: the VMs run the image's, and that is the one GitHub's date is read for.
+  assert.deepEqual(runnersRun(images, store, { linux: false }), {
+    linux: '2.339.0',
+    macos: '2.340.0',
+  });
+});
+
+test('a runner file gone before a send starts sends nothing (D32)', async () => {
+  const tart = new FakeTart();
+  tart.addImage('base');
+  await tart.clone('base', 'vm');
+  void tart.boot('vm', 'softnet', () => {});
+  const kept = { version: '2.340.0', sha256: 'a'.repeat(64), path: '/nonexistent/r.tar.gz' };
+  assert.equal(await sendRunner(tart, 'vm', 'linux', kept, (s) => ['/bin/sh', '-c', s]), false);
+  assert.deepEqual(tart.commands, [], 'nothing reached the VM');
 });

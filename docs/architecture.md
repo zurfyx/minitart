@@ -47,9 +47,9 @@ or remove one only with the app.
    ([D32](decisions/D32-the-newest-runner-is-sent-in.md)).
 6. **Register.** The manager asks GitHub for a just-in-time runner config for that repo: a
    runner that exists for one job, named after the VM.
-7. **Run.** `tart exec` starts the runner in the guest: the one sent in, or the image's. The config goes in on standard input
-   and reaches the runner through its environment, never as an argument. The runner takes
-   one job, and its output is the VM's log. A runner GitHub refuses as too old exits with
+7. **Run.** `tart exec` starts the runner in the guest: the one sent in, or the image's.
+   The config goes in on standard input and reaches the runner through its environment,
+   never as an argument. The runner takes one job, and its output is the VM's log. A runner GitHub refuses as too old exits with
    code 7, which minitart says as "rebuild the image", not as a VM that failed
    ([D31](decisions/D31-the-runner-has-a-date.md)).
 8. **Delete.** When the runner exits, `tart stop`, `tart delete`. The job is added to the

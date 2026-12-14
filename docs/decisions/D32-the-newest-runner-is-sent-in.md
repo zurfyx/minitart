@@ -16,11 +16,15 @@ When a VM has booted, before its runner is registered, minitart sends the kept r
 it is newer than the image's: on standard input, in pieces of 8 MB, which the guest appends to
 one file. The guest checks the file against the same checksum, unpacks it into
 `~/actions-runner-fresh`, and the runner starts from there. An image's own `~/actions-runner`
-is left as it is. If any step fails, what was sent is removed and the image's runner runs, as
-it would have without this.
+is left as it is. If a step fails, or takes more than a minute, the image's runner runs, and
+what was sent is removed if the guest still answers.
 
 The version GitHub's dates are read for (D31) is the one VMs run: the kept one when it is
-newer, otherwise the image's.
+newer and the last send of that kind worked, otherwise the image's. So a runner that cannot be
+sent is warned of like one that cannot be fetched.
+
+Only a kind whose image minitart built, and so recorded, gets a runner kept: nothing else
+would use it.
 
 ## Why
 
@@ -35,7 +39,7 @@ Tart 2.43.0:
 
 | Way                                                     | Cost per job                                        |
 | ------------------------------------------------------- | --------------------------------------------------- |
-| The image's runner only (as before)                     | none; a deadline every month                        |
+| The image's runner only                                 | none; a deadline every month                        |
 | Send the runner into every VM                           | 2.3 to 3.4 s                                        |
 | Every VM downloads it from GitHub                       | 3.9 to 5.9 s, and GitHub per job                    |
 | Send it only when it is newer than the image's (chosen) | none, except between a release and the next rebuild |
@@ -62,7 +66,7 @@ the process that runs on the Mac all the time, so it is the one that keeps the r
 
 - A new runner release reaches the next job within the hour, with no command run. D31's date
   is said only when minitart cannot get the newest runner (GitHub failing for days, a full
-  disk), and a rebuilt image still fixes it then.
+  disk) or cannot send it into VMs, and a rebuilt image fixes it then.
 - Rebuilding an image is for the OS's patches and new tools, and to stop sending the runner
   in; nothing forces it on a date.
 - Between a release and a rebuild, each VM's start takes a few seconds more. The time is in

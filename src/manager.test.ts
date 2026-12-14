@@ -1808,3 +1808,49 @@ test("the guest runs a runner sent in before the image's own (D32)", () => {
   const own = RUN_SCRIPT.indexOf('cd "$HOME/actions-runner" ');
   assert.ok(fresh >= 0 && own > fresh);
 });
+
+test("an image whose runner is not known is sent the kept runner, and history does not call it the image's (D32)", async () => {
+  const asked: (string | null)[] = [];
+  const { github, tart, manager, history, settle } = setup({
+    deps: {
+      runners: () => ({ linux: { version: '2.340.0', at: null, exact: true } }),
+      sendRunner: async (_vm, _pool, image) => {
+        asked.push(image);
+        return { version: '2.340.0', ok: true };
+      },
+    },
+  });
+  github.queue('octo/app', ['minitart-linux'], 'test');
+  await manager.tick();
+  await settle();
+  const [name] = tart.runners();
+  assert.ok(name);
+  assert.deepEqual(asked, [null], 'asked with no image runner, not the one D31 reads');
+  tart.exit(name, RUNNER_TOO_OLD);
+  await settle();
+  const [vm] = history.unusedVms(0, Infinity);
+  assert.equal(vm?.imageRunner, undefined);
+});
+
+test("a send that throws is said, and the image's runner runs (D32)", async () => {
+  const { github, tart, manager, settle } = setup({
+    deps: {
+      image: () => ({ runner: '2.339.0', builtAt: null }),
+      sendRunner: async () => {
+        throw new Error('disk full');
+      },
+    },
+  });
+  github.queue('octo/app', ['minitart-linux'], 'test');
+  await manager.tick();
+  await settle();
+  const [name] = tart.runners();
+  assert.ok(name);
+  assert.ok(
+    manager
+      .snapshot()
+      .log.some((line) =>
+        line.text.includes(`${name}: could not send the newest runner (disk full)`),
+      ),
+  );
+});

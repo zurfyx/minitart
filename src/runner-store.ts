@@ -37,6 +37,8 @@ export interface KeptRunner {
 
 /** What one piece sent into a VM holds: well under where `tart exec` drops its input. */
 export const PIECE_BYTES = 8 * 1024 * 1024;
+/** How long one step of a send may take: a piece takes well under a second. */
+const STEP_MS = 60_000;
 
 const POOLS: readonly Pool[] = ['linux', 'macos'];
 const VERSION = /^\d+\.\d+\.\d+$/;
@@ -73,7 +75,7 @@ export class RunnerStore {
   /**
    * The runner to send into a VM whose image has runner `imageRunner`: the kept one when it
    * is newer, otherwise `null`, and the image's own runs. An image whose runner is not known
-   * gets the kept one.
+   * gets the kept one, if one is kept.
    */
   newerThan(pool: Pool, imageRunner: string | null): KeptRunner | null {
     const kept = this.kept(pool);
@@ -83,9 +85,10 @@ export class RunnerStore {
   }
 
   /**
-   * Asks GitHub for the newest runner of each kind and keeps it when it is newer than both
-   * what is kept and the image's (`imageRunners`). One refresh at a time; a second call
-   * waits for the first. A kind that fails keeps what it had.
+   * Asks GitHub for the newest runner of each kind that has an image (`imageRunners`) and
+   * keeps it when it is newer than both what is kept and the image's. A kind with no image
+   * built by minitart is left alone: nothing would use it. One refresh at a time; a second
+   * call waits for the first. A kind that fails keeps what it had.
    */
   refresh(imageRunners: Partial<Record<Pool, string>>): Promise<void> {
     this.#refreshing ??= this.#refreshAll(imageRunners).finally(() => {
@@ -97,6 +100,7 @@ export class RunnerStore {
   async #refreshAll(imageRunners: Partial<Record<Pool, string>>): Promise<void> {
     const errors: string[] = [];
     for (const pool of POOLS) {
+      if (imageRunners[pool] === undefined) continue;
       try {
         await this.#refreshOne(pool, imageRunners[pool] ?? null);
       } catch (error) {
@@ -192,7 +196,15 @@ export class RunnerStore {
       if (keep.has(path)) continue;
       // A download under way, maybe another process's (`doctor` reads the folder while the
       // manager runs), is left alone; one an hour old was cut short.
-      if (name.endsWith('.part') && Date.now() - statSync(path).mtimeMs < 60 * 60_000) continue;
+      if (name.endsWith('.part')) {
+        let age: number;
+        try {
+          age = Date.now() - statSync(path).mtimeMs;
+        } catch {
+          continue; // Renamed into place by the manager since the folder was read.
+        }
+        if (age < 60 * 60_000) continue;
+      }
       rmSync(path, { force: true, recursive: true });
     }
     return found;
@@ -221,14 +233,22 @@ export async function sendRunner(
   shell: (script: string) => string[],
 ): Promise<boolean> {
   if (!VERSION.test(kept.version) || !SHA256.test(kept.sha256)) return false;
-  const start = await tart.exec(vm, shell(`rm -rf ${SENT_DIR} ${SENT_FILE}`));
+  // Read before the first wait: a refresh may replace or remove the file meanwhile.
+  let bytes: Buffer;
+  try {
+    bytes = readFileSync(kept.path);
+  } catch {
+    return false;
+  }
+  // Each step is bounded: a guest that stops answering must not hold its VM's slot.
+  const run = (script: string, stdin?: Uint8Array) =>
+    tart.exec(vm, shell(script), { timeoutMs: STEP_MS, ...(stdin ? { stdin } : {}) });
+  const start = await run(`rm -rf ${SENT_DIR} ${SENT_FILE}`);
   if (start !== 0) return false;
-  const bytes = readFileSync(kept.path);
   for (let at = 0; at < bytes.length; at += PIECE_BYTES) {
-    const piece = bytes.subarray(at, at + PIECE_BYTES);
-    const code = await tart.exec(vm, shell(`cat >> ${SENT_FILE}`), { stdin: piece });
+    const code = await run(`cat >> ${SENT_FILE}`, bytes.subarray(at, at + PIECE_BYTES));
     if (code !== 0) {
-      await tart.exec(vm, shell(`rm -f ${SENT_FILE}`)).catch(() => 1);
+      await run(`rm -f ${SENT_FILE}`).catch(() => 1);
       return false;
     }
   }
@@ -238,9 +258,25 @@ export async function sendRunner(
     `tar xzf ${SENT_FILE} -C ${SENT_DIR}`,
     `rm -f ${SENT_FILE}`,
   ].join(' && ');
-  const code = await tart.exec(
-    vm,
-    shell(`${unpack} || { rm -rf ${SENT_DIR} ${SENT_FILE}; exit 1; }`),
-  );
+  const code = await run(`${unpack} || { rm -rf ${SENT_DIR} ${SENT_FILE}; exit 1; }`);
   return code === 0;
+}
+
+/**
+ * The runner each kind's VMs run (D31 reads GitHub's dates for it): the kept one when it is
+ * newer than the image's and sending it works, otherwise the image's. A kind whose last send
+ * failed counts as running its image's runner until one works again, so a runner that cannot
+ * be delivered is warned of like one that cannot be fetched.
+ */
+export function runnersRun(
+  images: Partial<Record<Pool, string>>,
+  store: Pick<RunnerStore, 'newerThan'>,
+  delivered: Partial<Record<Pool, boolean>>,
+): Partial<Record<Pool, string>> {
+  const run = { ...images };
+  for (const pool of POOLS) {
+    const kept = store.newerThan(pool, images[pool] ?? null);
+    if (kept !== null && delivered[pool] !== false) run[pool] = kept.version;
+  }
+  return run;
 }

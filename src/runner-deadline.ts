@@ -240,7 +240,7 @@ export function deadlineClause(
 }
 
 /**
- * The dates of each image's runner: GitHub's own, asked of `repo` with the App, or the
+ * The dates of the runner each kind's VMs run: GitHub's own, asked of `repo` with the App, or the
  * estimate from the releases when there is no App. `null` while there is an App and no repo
  * known to ask with (the manager has not read the repos yet): an estimate then would be said
  * where GitHub's date is a moment away.

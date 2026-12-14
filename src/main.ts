@@ -29,7 +29,7 @@ import {
   type BuiltImage,
   type ImageTools,
 } from './image.ts';
-import { RunnerStore, sendRunner } from './runner-store.ts';
+import { RunnerStore, runnersRun, sendRunner } from './runner-store.ts';
 import {
   readDeadlines,
   RunnerDeadlines,
@@ -134,19 +134,6 @@ function builtRunners(home: Home): Partial<Record<Pool, string>> {
     if (typeof runner === 'string') have[pool] = runner;
   }
   return have;
-}
-
-/**
- * The runner each kind's VMs run: the one kept on the Mac when it is newer than the image's
- * (D32), otherwise the image's. This is the version GitHub's dates are read for (D31).
- */
-function runnersRun(home: Home, store: RunnerStore): Partial<Record<Pool, string>> {
-  const run = builtRunners(home);
-  for (const pool of ['linux', 'macos'] as const) {
-    const kept = store.newerThan(pool, run[pool] ?? null);
-    if (kept !== null) run[pool] = kept.version;
-  }
-  return run;
 }
 
 /**
@@ -263,7 +250,7 @@ interface Host {
   ownLogs: () => { path: string; bytes: number }[];
   /** Deletes the older VM logs, keeping those of `keep`. */
   pruneLogs: (keep: ReadonlySet<string>) => void;
-  /** When GitHub stops giving each image's runner jobs, as last read. */
+  /** When GitHub stops giving the runner each kind's VMs run jobs, as last read (D31, D32). */
   runners?: () => Partial<Record<Pool, Deadline>>;
   /** GitHub refused a runner as too old: its date is read again. */
   runnerRefused?: () => void;
@@ -345,6 +332,8 @@ function thisMac(options: {
   // The newest runner, kept here and sent into VMs whose image is older (D32). GitHub is asked
   // every hour, and at once after it refused a runner; a download never holds up a check.
   const store = new RunnerStore({ dir: home.path('runners') });
+  // Whether the last send of each kind reached its VM: one that fails is not what VMs run.
+  const delivered: Partial<Record<Pool, boolean>> = {};
   let storedAt = 0;
   const keepNewestRunner = (): void => {
     storedAt = Date.now();
@@ -364,7 +353,7 @@ function thisMac(options: {
         newestAt = Date.now();
       }
       if (Date.now() - storedAt > 60 * 60_000) keepNewestRunner();
-      const have = runnersRun(home, store);
+      const have = runnersRun(builtRunners(home), store, delivered);
       // Kept as they were until the manager knows a repo to ask GitHub with; it checks again
       // right after its first poll.
       deadlines = (await readDeadlines(runnerDates, have, github, running.repo())) ?? deadlines;
@@ -427,6 +416,7 @@ function thisMac(options: {
       if (kept === null) return null;
       // A plain shell: the pieces need no login, and each one is a command of its own.
       const ok = await sendRunner(tart, vm, pool, kept, (script) => ['/bin/sh', '-c', script]);
+      delivered[pool] = ok;
       return { version: kept.version, ok };
     },
     blocked: () => blockedBy(health, network),
@@ -714,11 +704,13 @@ async function main(): Promise<number> {
     const home = new Home();
     const settings = loadSettings(home);
     const app = loadApp(home);
-    // GitHub's date for each image's runner, asked of a repo that is served (D31).
+    // GitHub's date for the runner each kind's VMs run, asked of a repo that is served (D31).
     const runnerDates = new RunnerDeadlines({ releases: () => runnerReleases(fetch) });
     const github = app ? new GitHubClient(new AppAuth(app)) : null;
     const check = async () => {
-      const have = runnersRun(home, new RunnerStore({ dir: home.path('runners') }));
+      // This process cannot know whether sends work: the kept runner is taken as run.
+      const store = new RunnerStore({ dir: home.path('runners') });
+      const have = runnersRun(builtRunners(home), store, {});
       // A repo the App is on, a served one first, to ask GitHub with.
       const installed = github ? await github.repos().catch(() => []) : [];
       const served = settings.repos.map((name) => name.toLowerCase());

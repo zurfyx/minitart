@@ -281,6 +281,8 @@ interface Vm extends VmView, Omit<VmSteps, 'stopReason'> {
    * (D32).
    */
   runnerVersion: string | null;
+  /** Whether a runner newer than its image's was sent in (D32). */
+  sentRunner?: boolean;
   /** `tart delete` failed, so a sweep has to find this VM again. */
   removeFailed: boolean;
   /** When a running VM's job was first missing from GitHub's unfinished runs. */
@@ -308,7 +310,7 @@ export interface ManagerDeps {
    * The jobs wait on GitHub until it is.
    */
   blocked?: () => string | null;
-  /** When GitHub stops giving each image's runner jobs, where known (runner-deadline.ts). */
+  /** When GitHub stops giving the runner each kind's VMs run jobs, where known (runner-deadline.ts). */
   runners?: () => Partial<Record<Pool, Deadline>>;
   /** Told when GitHub refused a runner as too old, so the dates are read again. */
   runnerRefused?: (pool: Pool) => void;
@@ -1243,18 +1245,26 @@ export class Manager {
       vm.bootedAt = this.#now();
 
       // A runner newer than the image's, when the Mac keeps one (D32). One that cannot be
-      // sent costs nothing but the time: the image's runner runs, as before.
-      const sent = await this.#deps
-        .sendRunner?.(vm.name, vm.pool, vm.runnerVersion)
-        .catch(() => null);
+      // sent costs nothing but the time: the image's runner runs.
+      let sent: { version: string; ok: boolean } | null = null;
+      let sendError: string | null = null;
+      try {
+        sent = (await this.#deps.sendRunner?.(vm.name, vm.pool, vm.image?.runner ?? null)) ?? null;
+      } catch (error) {
+        sendError = message(error);
+      }
+      // A VM stopped while it was being sent to is not a send that failed.
+      if (vm.stopReason !== null) return;
       if (sent?.ok === true) {
         vm.runnerVersion = sent.version;
+        vm.sentRunner = true;
         print(`minitart: sent runner ${sent.version}, newer than the image's`);
-      } else if (sent) {
-        print(`minitart: could not send runner ${sent.version}; the image's runner runs`);
-        this.#say('warn', `${vm.name}: could not send runner ${sent.version}; the image's runs`);
+      } else if (sent !== null || sendError !== null) {
+        const what = sent === null ? 'the newest runner' : `runner ${sent.version}`;
+        const why = sendError === null ? '' : ` (${sendError})`;
+        print(`minitart: could not send ${what}${why}; the image's runner runs`);
+        this.#say('warn', `${vm.name}: could not send ${what}${why}; the image's runs`);
       }
-      if (vm.stopReason !== null) return;
 
       const runner = await github.registerRunner(vm.repo, vm.name, [...LABELS[vm.pool]]);
       vm.runnerId = runner.runnerId;
@@ -1268,7 +1278,7 @@ export class Manager {
       vm.runnerExit = code;
       const noJob = vm.stopReason === null && vm.job === null && vm.result === null;
       if (noJob && code === RUNNER_TOO_OLD) {
-        // Not a VM that failed: the image's runner is one GitHub no longer gives jobs (D31).
+        // Not a VM that failed: the runner it ran is one GitHub no longer gives jobs (D31).
         // The kind still waits before its next VM, as for any runner that took no job.
         const version = vm.runnerVersion;
         this.#refused[vm.pool] = { at: this.#now(), version };
@@ -1601,8 +1611,8 @@ function steps(vm: Vm): VmSteps {
     stopReason: vm.stopCode ?? (vm.error !== null ? 'failed' : refused ? 'refused' : 'exited'),
   };
   // One source for the version: images.json read when the VM was made, which goes with its
-  // build date; else the one D31 knew of the image then.
-  const runner = vm.image?.runner ?? vm.runnerVersion;
+  // build date; else the one D31 knew of the image then, unless a newer one was sent in.
+  const runner = vm.image?.runner ?? (vm.sentRunner === true ? null : vm.runnerVersion);
   if (runner !== null && runner !== undefined) found.imageRunner = runner;
   for (const key of [
     'clonedAt',

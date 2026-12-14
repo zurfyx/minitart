@@ -77,7 +77,7 @@ export interface DoctorInput {
   firewall?: () => { rules: string | null; daemon: boolean };
   /**
    * The runner version in each kind's image, GitHub's newest, and when GitHub stops giving
-   * each image's runner jobs, where known (runner-deadline.ts).
+   * the runner each kind's VMs run jobs, where known (runner-deadline.ts).
    */
   runners?: {
     have: Partial<Record<Pool, string>>;
