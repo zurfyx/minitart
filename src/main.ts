@@ -254,6 +254,8 @@ interface Host {
   runners?: () => Partial<Record<Pool, Deadline>>;
   /** GitHub refused a runner as too old: its date is read again. */
   runnerRefused?: () => void;
+  /** Whether a runner sent in reached a VM that was not stopped meanwhile (D32). */
+  runnerDelivered?: (pool: Pool, ok: boolean) => void;
   /** Sends the runner kept on the Mac into a VM, when newer than its image's (D32). */
   sendRunner?: (
     vm: string,
@@ -416,8 +418,10 @@ function thisMac(options: {
       if (kept === null) return null;
       // A plain shell: the pieces need no login, and each one is a command of its own.
       const ok = await sendRunner(tart, vm, pool, kept, (script) => ['/bin/sh', '-c', script]);
-      delivered[pool] = ok;
       return { version: kept.version, ok };
+    },
+    runnerDelivered: (pool, ok) => {
+      delivered[pool] = ok;
     },
     blocked: () => blockedBy(health, network),
     image: (pool, name) => builtImage(home, pool, name),
@@ -528,6 +532,7 @@ async function start(flags: { port: number; network: Network; demo: boolean }): 
     ...(host.runners ? { runners: host.runners } : {}),
     ...(host.runnerRefused ? { runnerRefused: host.runnerRefused } : {}),
     ...(host.sendRunner ? { sendRunner: host.sendRunner } : {}),
+    ...(host.runnerDelivered ? { runnerDelivered: host.runnerDelivered } : {}),
     memory: host.memory,
     github: host.github,
     tart: host.tart,

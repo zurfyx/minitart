@@ -232,13 +232,33 @@ export async function sendRunner(
   kept: KeptRunner,
   shell: (script: string) => string[],
 ): Promise<boolean> {
-  if (!VERSION.test(kept.version) || !SHA256.test(kept.sha256)) return false;
+  const ok = await sendPieces(tart, vm, pool, kept, shell);
+  if (ok === null) return false;
+  if (!ok) {
+    // Whatever step failed, nothing half-sent or half-unpacked may stay: RUN_SCRIPT would
+    // start a runner from it. Bounded, like every step, for a guest that stopped answering.
+    await tart
+      .exec(vm, shell(`rm -rf ${SENT_DIR} ${SENT_FILE}`), { timeoutMs: STEP_MS })
+      .catch(() => 1);
+  }
+  return ok;
+}
+
+async function sendPieces(
+  tart: Tart,
+  vm: string,
+  pool: Pool,
+  kept: KeptRunner,
+  shell: (script: string) => string[],
+): Promise<boolean | null> {
+  // `null`: nothing reached the VM, so there is nothing to clear.
+  if (!VERSION.test(kept.version) || !SHA256.test(kept.sha256)) return null;
   // Read before the first wait: a refresh may replace or remove the file meanwhile.
   let bytes: Buffer;
   try {
     bytes = readFileSync(kept.path);
   } catch {
-    return false;
+    return null;
   }
   // Each step is bounded: a guest that stops answering must not hold its VM's slot.
   const run = (script: string, stdin?: Uint8Array) =>

@@ -324,6 +324,11 @@ export interface ManagerDeps {
     pool: Pool,
     imageRunner: string | null,
   ) => Promise<{ version: string; ok: boolean } | null>;
+  /**
+   * Told whether a runner sent in reached its VM, for a VM that was not stopped meanwhile: a
+   * send cut short by a stop says nothing of whether sending works (D32).
+   */
+  runnerDelivered?: (pool: Pool, ok: boolean) => void;
   /** The version of minitart running, for the events kept (D30). */
   version?: string;
   /**
@@ -1255,6 +1260,8 @@ export class Manager {
       }
       // A VM stopped while it was being sent to is not a send that failed.
       if (vm.stopReason !== null) return;
+      if (sent !== null) this.#deps.runnerDelivered?.(vm.pool, sent.ok);
+      else if (sendError !== null) this.#deps.runnerDelivered?.(vm.pool, false);
       if (sent?.ok === true) {
         vm.runnerVersion = sent.version;
         vm.sentRunner = true;

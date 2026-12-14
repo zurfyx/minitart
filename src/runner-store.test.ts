@@ -150,7 +150,12 @@ test("a piece that does not arrive stops the send, and the VM keeps its image's 
   const kept = { version: '2.340.0', sha256: 'a'.repeat(64), path };
   assert.equal(await sendRunner(tart, 'vm', 'linux', kept, (s) => ['/bin/sh', '-c', s]), false);
   assert.equal(tart.sent.length, 1, 'no more pieces after the one that failed');
-  assert.match(tart.commands.at(-1)?.[3] ?? '', /^rm -f "\$HOME\/\.minitart-runner\.tar\.gz"/);
+  // The piece's own cleanup, then the send's: nothing half-sent is left for RUN_SCRIPT.
+  assert.match(tart.commands.at(-2)?.[3] ?? '', /^rm -f "\$HOME\/\.minitart-runner\.tar\.gz"/);
+  assert.match(
+    tart.commands.at(-1)?.[3] ?? '',
+    /^rm -rf "\$HOME\/actions-runner-fresh" "\$HOME\/\.minitart-runner\.tar\.gz"$/,
+  );
   // What does not look like a version and a checksum is never put in a command.
   const odd = { version: '1; rm -rf /', sha256: 'a'.repeat(64), path };
   assert.equal(await sendRunner(tart, 'vm', 'linux', odd, (s) => ['/bin/sh', '-c', s]), false);
