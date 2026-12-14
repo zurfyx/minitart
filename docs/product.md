@@ -59,7 +59,9 @@ runs-on: ${{ vars.RUNNER_LINUX || 'ubuntu-latest' }}
 Set `RUNNER_LINUX` to `minitart-linux` to use the Mac; delete the variable to go back.
 
 Linux VMs are arm64, like the Mac. A job that needs x86 (an amd64-only container image, an
-x86 binary) stays on `ubuntu-latest`; that is a choice each repo makes, job by job.
+x86 binary) stays on `ubuntu-latest`; that is a choice each repo makes, job by job. What else
+a job may need when it moves, from tools to caches:
+[moving-from-github.md](moving-from-github.md).
 
 ## What it does not do
 

@@ -12,7 +12,14 @@ import {
   softnetIsSetuidRoot,
   type DoctorInput,
 } from './doctor.ts';
-import { buildImage, parseRunnerRelease, type BuiltImage } from './image.ts';
+import {
+  buildImage,
+  foundTools,
+  parseRunnerRelease,
+  toolSearch,
+  TOOLS,
+  type BuiltImage,
+} from './image.ts';
 import { plist, stableNode } from './service.ts';
 import { passed, probes, probeScript, reached, wildcardListeners } from './selftest.ts';
 import { defaultSettings } from './settings.ts';
@@ -281,25 +288,84 @@ test('image: built in a staging VM, and the old image goes only once the new one
   assert.deepEqual(tart.networks, ['softnet']);
   assert.deepEqual(tart.resized, [['minitart-build-linux', 50]]);
   assert.equal(built[0]?.runner, '2.338.2');
-  const install = tart.commands.find((command) => command[1] === '/bin/bash');
-  assert.match(install?.[3] ?? '', /RUNNER_SHA256='b{64}'/);
-  assert.match(install?.[3] ?? '', /sha256sum -c/);
+  // The base first, then GitHub's layer; only the layer is told which runner to install.
+  const scripts = tart.commands
+    .filter((command) => command[1] === '/bin/bash')
+    .map((c) => c[3] ?? '');
+  assert.match(scripts[0] ?? '', /the Linux base is ready/);
+  assert.doesNotMatch(scripts[0] ?? '', /RUNNER_/);
+  assert.match(scripts[1] ?? '', /RUNNER_SHA256='b{64}'/);
+  assert.match(scripts[1] ?? '', /sha256sum -c/);
+  assert.equal(scripts[2], toolSearch());
 
-  // A failed install leaves the image that was there.
-  tart.exec = async (_name, command) => (command[0] === 'true' ? 0 : 1);
-  await assert.rejects(buildImage(options), /install script exited with code 1/);
-  assert.deepEqual([...tart.vms.keys()].sort(), [
-    'ghcr.io/cirruslabs/ubuntu:latest',
-    'minitart-base-linux',
-  ]);
+  // A failed script leaves the image that was there, and says which script failed.
+  const exec = tart.exec.bind(tart);
+  for (const [failing, said] of [
+    ['the Linux base is ready', /images\/linux\.sh exited with code 1/],
+    ['RUNNER_SHA256', /images\/github\/linux\.sh exited with code 1/],
+  ] as const) {
+    tart.exec = async (name, command, execOptions) =>
+      (command[2] ?? '').includes(failing) ? 1 : exec(name, command, execOptions);
+    await assert.rejects(buildImage(options), said);
+    assert.deepEqual([...tart.vms.keys()].sort(), [
+      'ghcr.io/cirruslabs/ubuntu:latest',
+      'minitart-base-linux',
+    ]);
+  }
 });
 
-test('the image scripts verify the runner download and stop on the first error', () => {
+test('image: what the finished image has is looked for and kept with it', async () => {
+  const tart = new FakeTart();
+  const exec = tart.exec.bind(tart);
+  tart.exec = async (name, command, execOptions) => {
+    if (command[2] === toolSearch()) {
+      // A login shell may print anything first; only the marked lines are read.
+      for (const line of ['Welcome to Ubuntu', 'minitart-tool gh', 'minitart-tool git']) {
+        execOptions?.onLine?.(line);
+      }
+    }
+    return exec(name, command, execOptions);
+  };
+  const built: BuiltImage[] = [];
+  const printed: string[] = [];
+  await buildImage({
+    tart,
+    pool: 'linux',
+    from: 'ghcr.io/cirruslabs/ubuntu:latest',
+    name: 'minitart-base-linux',
+    network: 'softnet',
+    runner: parseRunnerRelease(release, 'linux'),
+    print: (line) => printed.push(line),
+    record: (image) => built.push(image),
+    sleep: async () => {},
+  });
+  assert.deepEqual(built[0]?.tools, ['git', 'gh']);
+  assert.ok(printed.includes('The image has: git, gh'));
+});
+
+test('image: the tool search reads only its own lines, in the order of TOOLS', () => {
+  assert.deepEqual(
+    foundTools(['minitart-tool node', 'node', 'minitart-tool git ', 'minitart-tool rm -rf', 'x']),
+    ['git', 'node'],
+  );
+  assert.deepEqual(foundTools([]), []);
+  // Every name is a plain word, so the search puts none of them through the shell as more.
+  for (const tool of TOOLS) assert.match(tool, /^[a-z0-9]+$/);
+  assert.match(toolSearch(), /; true$/);
+});
+
+test("the image scripts stop on the first error, and only GitHub's layer installs the runner", () => {
   for (const pool of ['linux', 'macos']) {
-    const script = read(`../images/${pool}.sh`);
-    assert.match(script, /set -euo pipefail/);
-    assert.match(script, /\$RUNNER_SHA256 {2}runner\.tar\.gz/);
+    const base = read(`../images/${pool}.sh`);
+    const github = read(`../images/github/${pool}.sh`);
+    assert.match(base, /set -euo pipefail/);
+    assert.match(github, /set -euo pipefail/);
+    assert.doesNotMatch(base, /RUNNER_|actions-runner|\bgh\b/);
+    assert.match(github, /\$RUNNER_SHA256 {2}runner\.tar\.gz/);
+    assert.match(github, /gh/);
   }
+  // pip, which GitHub's Ubuntu image has and Ubuntu's Python lacks without it.
+  assert.match(read('../images/linux.sh'), /python3-pip/);
 });
 
 test('the service is a LaunchAgent that restarts, with Homebrew on its PATH', () => {

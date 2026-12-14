@@ -1,6 +1,7 @@
 // `minitart image build <kind>`: the image every job VM of that kind is cloned from (D11).
-// It is an upstream image plus the GitHub Actions runner (and Docker, on Linux), built on
-// this Mac by a script anyone can read (images/*.sh).
+// It is an upstream image, plus a base script (images/<kind>.sh: the system, and on Linux
+// Docker and the common tools), plus what GitHub's jobs need (images/github/<kind>.sh: the
+// runner and gh), built on this Mac by scripts anyone can read.
 
 import { readFileSync } from 'node:fs';
 import type { Fetch } from './github/client.ts';
@@ -71,6 +72,60 @@ export interface BuiltImage {
   builtAt: string;
   /** The image's name. Absent from records written before minitart kept it. */
   name?: string;
+  /**
+   * Which of TOOLS the finished image has on its PATH, in TOOLS' order. Absent from records
+   * written before minitart looked.
+   */
+  tools?: string[];
+}
+
+/**
+ * The tools a job is most likely to call without installing first, looked for in every
+ * image when it is built, so what a job starts with is written down, not guessed (D11).
+ */
+export const TOOLS = [
+  'git',
+  'curl',
+  'jq',
+  'yq',
+  'make',
+  'gcc',
+  'cmake',
+  'python3',
+  'pip3',
+  'docker',
+  'gh',
+  'node',
+  'npm',
+  'pnpm',
+  'go',
+  'rustc',
+  'cargo',
+  'java',
+  'ruby',
+  'swift',
+  'xcodebuild',
+  'fastlane',
+  'brew',
+  'aws',
+] as const;
+
+/** A line the tool search prints, so nothing else the guest's shell prints is read as one. */
+const TOOL_MARK = 'minitart-tool ';
+
+/** The guest command that prints TOOL_MARK and the name of each of TOOLS it finds. */
+export function toolSearch(): string {
+  return `for t in ${TOOLS.join(' ')}; do command -v "$t" >/dev/null 2>&1 && echo "${TOOL_MARK}$t"; done; true`;
+}
+
+/** The tools the search found, in TOOLS' order, from the lines it printed. */
+export function foundTools(lines: readonly string[]): string[] {
+  const found = new Set(
+    lines
+      .filter((line) => line.startsWith(TOOL_MARK))
+      .map((line) => line.slice(TOOL_MARK.length).trim()),
+  );
+  return TOOLS.filter((tool) => found.has(tool));
 }
 
 /** Upstream Linux images have a 20 GB disk, which one Docker build fills. */
@@ -80,7 +135,8 @@ export async function buildImage(options: BuildOptions): Promise<void> {
   const { tart, pool, from, name, network, runner, print } = options;
   const sleep = options.sleep ?? ((ms: number) => new Promise((r) => setTimeout(r, ms)));
   const staging = `minitart-build-${pool}`;
-  const script = readFileSync(new URL(`../images/${pool}.sh`, import.meta.url), 'utf8');
+  const base = readFileSync(new URL(`../images/${pool}.sh`, import.meta.url), 'utf8');
+  const github = readFileSync(new URL(`../images/github/${pool}.sh`, import.meta.url), 'utf8');
 
   const existing = new Set((await tart.list()).map((vm) => vm.name));
   if (existing.has(staging)) {
@@ -92,6 +148,8 @@ export async function buildImage(options: BuildOptions): Promise<void> {
     await tart.pull(from, print);
   }
   await tart.clone(from, staging);
+  // Set by the search inside the try; the build only gets past it with a list.
+  let tools: string[] | undefined;
   try {
     if (pool === 'linux') await tart.resize(staging, LINUX_DISK_GB);
     print(`Booting ${staging}`);
@@ -104,16 +162,28 @@ export async function buildImage(options: BuildOptions): Promise<void> {
       if (waited > 300) throw new Error('the VM did not come up in time');
       await sleep(1000);
     }
-    print(`Installing the runner ${runner.version}`);
-    const code = await tart.exec(
+    print('Installing the base');
+    const baseCode = await tart.exec(staging, guestShell(pool, base), { onLine: print });
+    if (baseCode !== 0) throw new Error(`images/${pool}.sh exited with code ${baseCode}`);
+    print(`Installing what GitHub's jobs need, and the runner ${runner.version}`);
+    const githubCode = await tart.exec(
       staging,
       guestShell(
         pool,
-        `export RUNNER_URL='${runner.url}' RUNNER_SHA256='${runner.sha256}'\n${script}`,
+        `export RUNNER_URL='${runner.url}' RUNNER_SHA256='${runner.sha256}'\n${github}`,
       ),
       { onLine: print },
     );
-    if (code !== 0) throw new Error(`the install script exited with code ${code}`);
+    if (githubCode !== 0) {
+      throw new Error(`images/github/${pool}.sh exited with code ${githubCode}`);
+    }
+    const lines: string[] = [];
+    // A failed search costs the record its list, not the image.
+    await tart.exec(staging, guestShell(pool, toolSearch()), {
+      onLine: (line) => lines.push(line),
+    });
+    tools = foundTools(lines);
+    print(`The image has: ${tools.join(', ') || 'none of the tools minitart looks for'}`);
     await tart.stop(staging);
   } catch (error) {
     await tart.stop(staging).catch(() => {});
@@ -123,6 +193,12 @@ export async function buildImage(options: BuildOptions): Promise<void> {
   // The old image goes only once the new one is whole.
   if (existing.has(name)) await tart.remove(name);
   await tart.rename(staging, name);
-  options.record?.({ runner: runner.version, from, builtAt: new Date().toISOString(), name });
+  options.record?.({
+    runner: runner.version,
+    from,
+    builtAt: new Date().toISOString(),
+    name,
+    tools: tools ?? [],
+  });
   print(`${name} is ready`);
 }
