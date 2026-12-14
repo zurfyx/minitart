@@ -121,6 +121,28 @@ export function room(state) {
 }
 
 /**
+ * What a kind's image has of the tools minitart looks for, for the kind's section in Settings:
+ * the names its build recorded (D11); that it has none of them; or, with no list, that the
+ * image was built before minitart kept one, and the command that records it. `{ text, fix }`,
+ * `fix` null but for the last. `null` while the kind has no image, or a minitart from before
+ * the lists sends none.
+ */
+export function imageTools(state, pool) {
+  if (!state.tools || state.images?.[pool] === false) return null;
+  const tools = state.tools[pool];
+  if (Array.isArray(tools)) {
+    return {
+      text: tools.length ? tools.join(', ') : 'None of the tools minitart looks for.',
+      fix: null,
+    };
+  }
+  return {
+    text: 'Not recorded: the image was built before minitart kept this list. Rebuilding it records it.',
+    fix: `minitart image build ${pool}`,
+  };
+}
+
+/**
  * The timeline's lanes: one per slot of each kind, macOS first, and as many more as VMs
  * that overlapped need (the limit was higher then). Each VM of the window goes in the first
  * lane of its kind that was free when it was cloned.

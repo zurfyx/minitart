@@ -17,7 +17,7 @@ upstream image (Cirrus Labs' Ubuntu and macOS base images by default, any Tart i
 Then it looks for the tools a job is most likely to call without installing them first, and
 records which the image has in `images.json`, next to the runner version. A tool counts only
 if it runs: macOS keeps stand-ins on the PATH for the developer tools it lacks. The build
-prints the list.
+prints the list, and the dashboard's Settings show it under each kind.
 
 **What goes in an image:** what GitHub's hosted image has and no setup action provides.
 `gh` qualifies: GitHub's runners have it, workflows call it as if it were always there, and

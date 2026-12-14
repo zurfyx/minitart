@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { dateTicks, headline, lanes, room, stats, timeTicks } from './view.js';
+import { dateTicks, headline, imageTools, lanes, room, stats, timeTicks } from './view.js';
 
 const NOW = new Date(2026, 10, 19, 15, 0).getTime();
 const MIN = 60_000;
@@ -266,4 +266,23 @@ test('a dated axis: whole hours for a day, days for a week, months for a year', 
   );
   assert.match(narrow[0].label, /2026/);
   assert.match(narrow[3].label, /2027/);
+});
+
+test("a kind's tools: a list, none of them, or not recorded with the command that records it", () => {
+  const images = { linux: true, macos: true };
+  const tools = { linux: ['git', 'curl', 'gh'], macos: [] };
+  assert.deepEqual(imageTools(state({ images, tools }), 'linux'), {
+    text: 'git, curl, gh',
+    fix: null,
+  });
+  assert.deepEqual(imageTools(state({ images, tools }), 'macos'), {
+    text: 'None of the tools minitart looks for.',
+    fix: null,
+  });
+  const none = imageTools(state({ images, tools: { linux: null, macos: null } }), 'macos');
+  assert.match(none.text, /^Not recorded: the image was built before minitart kept this list/);
+  assert.equal(none.fix, 'minitart image build macos');
+  // No image to say it of, and a minitart from before the lists: nothing.
+  assert.equal(imageTools(state({ images: { linux: false, macos: true }, tools }), 'linux'), null);
+  assert.equal(imageTools(state({ images }), 'linux'), null);
 });

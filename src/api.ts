@@ -11,7 +11,7 @@ import { KEEP_MS, localDay, type History } from './history.ts';
 import { PRICES_CHECKED, PROVIDERS } from './pricing.ts';
 import type { ResourcesView } from './resources.ts';
 import { historyView, rangeFor, stepFor } from './history-view.ts';
-import { mergeSettings, SettingsError, type Machine } from './settings.ts';
+import { mergeSettings, SettingsError, type Machine, type Pool } from './settings.ts';
 import type { TailnetName } from './tailnet.ts';
 import { VERSION } from './version.ts';
 
@@ -32,6 +32,11 @@ export interface ApiDeps {
   logs?: () => { files: number; bytes: number; kept: number };
   /** minitart's own log files, where it writes what the Activity list shows, and their size. */
   ownLogs?: () => { path: string; bytes: number }[];
+  /**
+   * Which tools the image `name` of a kind has, as its build recorded them (D11), or null when
+   * none were recorded.
+   */
+  imageTools?: (pool: Pool, name: string) => readonly string[] | null;
   machine: Machine;
   /** The Mac's name as the page shows it, read each time: the Mac can be renamed. */
   machineName: () => string;
@@ -62,8 +67,11 @@ export interface Api {
 }
 
 export function createApi(deps: ApiDeps): Api {
+  const tools = (pool: Pool) => deps.imageTools?.(pool, deps.manager.settings[pool].image) ?? null;
   const state = () => ({
     ...deps.manager.snapshot(),
+    // What each kind's image has, for its section in Settings.
+    tools: { linux: tools('linux'), macos: tools('macos') },
     health: deps.health(),
     app: appView(deps.app()),
     machine: { name: deps.machineName(), ...deps.machine },

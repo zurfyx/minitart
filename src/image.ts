@@ -139,6 +139,22 @@ export function foundTools(lines: readonly string[]): string[] {
   return TOOLS.filter((tool) => found.has(tool));
 }
 
+/**
+ * The tools an images.json record says the image `name` has, or null when it does not say:
+ * a record from before minitart looked, of another image, or not a list of TOOLS. The file
+ * is read, not trusted: a list with anything but names from TOOLS is refused whole.
+ */
+export function recordedTools(record: unknown, name: string): string[] | null {
+  if (typeof record !== 'object' || record === null) return null;
+  const { name: named, tools } = record as { name?: unknown; tools?: unknown };
+  if (named !== undefined && named !== name) return null;
+  if (!Array.isArray(tools)) return null;
+  const known: readonly unknown[] = TOOLS;
+  if (!tools.every((tool) => known.includes(tool))) return null;
+  if (new Set(tools).size !== tools.length) return null;
+  return [...(tools as string[])];
+}
+
 /** Upstream Linux images have a 20 GB disk, which one Docker build fills. */
 const LINUX_DISK_GB = 50;
 

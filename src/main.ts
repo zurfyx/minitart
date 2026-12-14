@@ -7,14 +7,21 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, statSync } from 'node:fs';
-import { DEMO_APP, DEMO_IMAGE, demoGitHubUsage, demoSettings, demoWorld } from './demo.ts';
+import {
+  DEMO_APP,
+  DEMO_IMAGE,
+  DEMO_TOOLS,
+  demoGitHubUsage,
+  demoSettings,
+  demoWorld,
+} from './demo.ts';
 import { applyFixes, blockedBy, firewallInstalled, runChecks, type Check } from './doctor.ts';
 import { AppAuth, appIdentity, parseAppCredentials, type AppCredentials } from './github/app.ts';
 import { GitHubClient } from './github/client.ts';
 import { ApiMeter, type ApiUsage } from './github/meter.ts';
 import type { GitHub } from './github/types.ts';
 import { Home } from './home.ts';
-import { buildImage, latestRunner, UPSTREAM, type BuiltImage } from './image.ts';
+import { buildImage, latestRunner, recordedTools, UPSTREAM, type BuiltImage } from './image.ts';
 import {
   readDeadlines,
   RunnerDeadlines,
@@ -138,6 +145,18 @@ function builtImage(home: Home, pool: Pool, name: string): ImageIdentity | null 
   return { runner: built.runner, builtAt: Number.isFinite(builtAt) ? builtAt : null };
 }
 
+/** Which tools the image a kind's VMs are cloned from has, as `image build` found, or null. */
+function builtTools(home: Home, pool: Pool, name: string): string[] | null {
+  try {
+    return recordedTools(
+      (home.readJson('images.json') as Record<string, unknown> | null)?.[pool],
+      name,
+    );
+  } catch {
+    return null;
+  }
+}
+
 /** The newest minitart released, as `1.2.3`, or `null` when GitHub cannot be asked. */
 async function newestMinitart(): Promise<string | null> {
   try {
@@ -205,6 +224,8 @@ interface Host {
   blocked: () => string | null;
   /** What the image a kind's VMs are cloned from was built with (images.json). */
   image: (pool: Pool, name: string) => ImageIdentity | null;
+  /** Which tools that image has, or null when not recorded (images.json). */
+  tools: (pool: Pool, name: string) => string[] | null;
   /** What macOS had to spare when last read. */
   memory: () => Memory | null;
   /** Reads what macOS has to spare again. */
@@ -362,6 +383,7 @@ function thisMac(options: {
     },
     blocked: () => blockedBy(health, network),
     image: (pool, name) => builtImage(home, pool, name),
+    tools: (pool, name) => builtTools(home, pool, name),
     memory: () => memory,
     readMemory: readMemoryNow,
     charts: liveResources({
@@ -403,6 +425,7 @@ function demoMac(running: Started): Host {
   return {
     tart: demo.tart,
     image: () => DEMO_IMAGE,
+    tools: (pool) => DEMO_TOOLS[pool],
     app: () => DEMO_APP,
     githubUsage: demoGitHubUsage,
     github: () => demo.github,
@@ -539,6 +562,7 @@ async function start(flags: { port: number; network: Network; demo: boolean }): 
     saveApp: host.saveApp,
     health: host.health,
     githubUsage: host.githubUsage,
+    imageTools: host.tools,
     resources: () => charts.view(),
     history,
     vmLogFile: host.vmLogFile,

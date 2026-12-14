@@ -8,7 +8,7 @@ import type { DoneView, ImageIdentity, UnusedVm, VmUsage, VmView } from './manag
 import type { Memory } from './memory.ts';
 import { POINTS, STEP_MS, type ResourcePoint, type ResourcesView } from './resources.ts';
 import { SERIES, type MinuteSample } from './samples.ts';
-import { defaultSettings, type Machine, type Settings } from './settings.ts';
+import { defaultSettings, type Machine, type Pool, type Settings } from './settings.ts';
 import type { Job } from './github/types.ts';
 import { FakeGitHub, FakeTart } from './testing/fakes.ts';
 
@@ -75,6 +75,36 @@ const IMAGES: { runner: string; daysAgo: number; from: string }[] = [
   { runner: '2.337.0', daysAgo: 38, from: 'ghcr.io/cirruslabs/ubuntu:latest' },
   { runner: '2.336.0', daysAgo: 71, from: 'ghcr.io/cirruslabs/ubuntu:latest' },
 ];
+
+/**
+ * What the demo's images have of the tools minitart looks for: the lists real builds recorded,
+ * of the default Linux image and of Cirrus Labs' Xcode image for macOS.
+ */
+export const DEMO_TOOLS: Record<Pool, string[]> = {
+  linux: ['git', 'curl', 'jq', 'make', 'gcc', 'python3', 'pip3', 'docker', 'gh'],
+  macos: [
+    'git',
+    'curl',
+    'jq',
+    'yq',
+    'make',
+    'gcc',
+    'cmake',
+    'python3',
+    'pip3',
+    'gh',
+    'node',
+    'npm',
+    'pnpm',
+    'java',
+    'ruby',
+    'swift',
+    'xcodebuild',
+    'fastlane',
+    'brew',
+    'aws',
+  ],
+};
 
 /** The image the demo's VMs are cloned from now. */
 export const DEMO_IMAGE: ImageIdentity = imageAt(Date.now());
@@ -410,7 +440,7 @@ export function demoWorld(machine: Machine): {
         detail: {
           pool,
           runner: image.runner,
-          from: pool === 'linux' ? image.from : 'ghcr.io/cirruslabs/macos-tahoe-base:latest',
+          from: pool === 'linux' ? image.from : 'ghcr.io/cirruslabs/macos-tahoe-xcode:latest',
           ok: true,
         },
       });

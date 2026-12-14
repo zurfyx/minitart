@@ -83,6 +83,11 @@ inverted.
   line under each heading only: each setting says what it is and what it does, its control
   on the right, the controls' edges in one line. Save is offered only
   once something has changed. On a phone the control goes under what it is.
+- **Each kind's section ends with the tools a job starts with**: what its image's build
+  found of the tools minitart looks for ([D11](decisions/D11-images-are-built-on-the-mac.md)),
+  in `--muted`, as reference, not a state. An image with none of them says so; one built
+  before minitart kept the list says that, and the command that records it. With no image,
+  nothing.
 - **No element shares its id with a view**: an address such as `#settings` would scroll
   to it, and take the focus there.
 - **The search (⌘K, Ctrl K elsewhere) finds a view, a repo or a job**: a field at the top

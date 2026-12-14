@@ -16,6 +16,7 @@ import {
   buildImage,
   foundTools,
   parseRunnerRelease,
+  recordedTools,
   toolSearch,
   TOOLS,
   type BuiltImage,
@@ -26,6 +27,7 @@ import { defaultSettings } from './settings.ts';
 import { availableMb } from './memory.ts';
 import { networkArgs, lineSplitter } from './tart.ts';
 import { FakeTart } from './testing/fakes.ts';
+import { DEMO_TOOLS } from './demo.ts';
 
 const settings = defaultSettings({ cpus: 15, memoryBytes: 64 * 1024 ** 3 });
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8');
@@ -376,6 +378,33 @@ test('image: the tool search reads only its own lines, in the order of TOOLS', (
   assert.match(toolSearch(), /command -v "\$t" >\/dev\/null 2>&1 && "\$t" "\$v"/);
   assert.match(toolSearch(), /java\|xcodebuild\) v=-version/);
   assert.match(toolSearch(), /\ntrue$/);
+});
+
+test('image: images.json is untrusted, so only names from TOOLS reach the page', () => {
+  const name = 'minitart-base-linux';
+  const tools = (value: unknown) => recordedTools({ runner: '2.338.2', name, tools: value }, name);
+  assert.deepEqual(tools(['git', 'curl', 'gh']), ['git', 'curl', 'gh']);
+  // An empty list is an image with none of them, not one nobody looked in.
+  assert.deepEqual(tools([]), []);
+  // No list: built before minitart looked, or the search failed.
+  assert.equal(recordedTools({ runner: '2.338.2', name }, name), null);
+  assert.equal(recordedTools({ runner: '2.338.2', tools: ['git'] }, name)?.length, 1);
+  // Refused whole, never cut down to what passes: nothing is coerced.
+  assert.equal(tools(['git', '<img src=x onerror=alert(1)>']), null);
+  assert.equal(tools(['git', 'rm -rf /']), null);
+  assert.equal(tools(['git', 7]), null);
+  assert.equal(tools(['git', 'git']), null);
+  assert.equal(tools('git, curl'), null);
+  assert.equal(tools({ 0: 'git', length: 1 }), null);
+  // A record of another image is not this one's.
+  assert.equal(recordedTools({ name: 'old-image', tools: ['git'] }, name), null);
+  for (const record of [null, undefined, 'git', 7, ['git']]) {
+    assert.equal(recordedTools(record, name), null);
+  }
+  // The demo shows lists a real build could have recorded.
+  for (const pool of ['linux', 'macos'] as const) {
+    assert.deepEqual(recordedTools({ tools: DEMO_TOOLS[pool] }, name), DEMO_TOOLS[pool]);
+  }
 });
 
 test("the image scripts stop on the first error, and only GitHub's layer installs the runner", () => {

@@ -881,7 +881,8 @@ section > p {
   font-weight: 400;
 }
 
-.row code.fix {
+.row code.fix,
+.setting code.fix {
   display: block;
   width: fit-content;
   max-width: 100%;
@@ -1014,6 +1015,11 @@ button.quiet:hover {
   align-items: center;
   gap: 4px 32px;
   padding: 10px 0;
+}
+
+/* A row that says what a kind's image has, until there is an image to say it of. */
+.setting[hidden] {
+  display: none;
 }
 
 .setting .name {

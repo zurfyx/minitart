@@ -150,7 +150,8 @@ minitart image build macos --from ghcr.io/cirruslabs/macos-tahoe-xcode:latest
 That is far less than GitHub's hosted images, on purpose: an image has what GitHub's has and
 no setup action provides ([D11](docs/decisions/D11-images-are-built-on-the-mac.md)). A job
 that calls `node`, `go` or `cargo` on Linux installs it first, with `actions/setup-node` and
-the like. `minitart image build` prints what the image has. Moving a repo from GitHub's
+the like. `minitart image build` prints what the image has, and the dashboard's Settings show
+it under each kind. Moving a repo from GitHub's
 runners: [docs/moving-from-github.md](docs/moving-from-github.md).
 
 Rebuild an image when `doctor` says its runner has fallen behind: GitHub stops accepting old
