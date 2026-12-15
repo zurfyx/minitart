@@ -6,8 +6,19 @@
 set -euo pipefail
 
 export DEBIAN_FRONTEND=noninteractive
-sudo -E apt-get update -qq
-sudo -E apt-get install -y -qq --no-install-recommends \
+# The image's own apt waits for dpkg's lock, which Ubuntu may hold just after boot.
+apt() { sudo -E apt-get -o DPkg::Lock::Timeout=600 "$@"; }
+
+# No upgrades in a job VM. Ubuntu's unattended-upgrades and its apt timers start a minute
+# after boot, take dpkg's lock, and a job's own `apt-get install` (Playwright's
+# `install --with-deps`, for one) fails at once on it. A job VM lives for one job: the system
+# is patched when the image is rebuilt, never in a job's first minutes (D11).
+sudo systemctl disable --now apt-daily.timer apt-daily-upgrade.timer
+sudo systemctl mask apt-daily.service apt-daily-upgrade.service
+apt purge -y -qq unattended-upgrades
+
+apt update -qq
+apt install -y -qq --no-install-recommends \
   ca-certificates curl git jq tar unzip zip build-essential python3-pip \
   docker.io docker-buildx docker-compose-v2
 
@@ -23,6 +34,6 @@ echo 'GRUB_CMDLINE_LINUX="$GRUB_CMDLINE_LINUX ipv6.disable=1"' |
   sudo tee /etc/default/grub.d/99-minitart.cfg >/dev/null
 sudo update-grub
 
-sudo apt-get clean
+apt clean
 sync
 echo "minitart: the Linux base is ready"

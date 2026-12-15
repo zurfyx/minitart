@@ -55,6 +55,10 @@ so a failed build leaves a working image.
 ## Consequences
 
 - The first macOS build downloads tens of gigabytes.
+- A job VM never upgrades itself: the Linux base removes Ubuntu's unattended-upgrades and
+  turns off its apt timers, which would otherwise take dpkg's lock in a VM's first minutes
+  and fail a job's own `apt-get install`. A VM lives for one job; the system is patched when
+  the image is rebuilt.
 - Images go stale: the OS needs patches, and GitHub stops giving a runner jobs 30 days after
   a newer one is out (at once, after a critical release). minitart keeps the newest runner
   on the Mac and sends it into VMs whose image is older (D32), so the runner's date passes

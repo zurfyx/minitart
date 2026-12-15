@@ -448,11 +448,25 @@ test("the image scripts stop on the first error, and only GitHub's layer install
     assert.match(github, /\$RUNNER_SHA256 {2}runner\.tar\.gz/);
     assert.match(
       github,
-      pool === 'linux' ? /apt-get install .* gh$/m : /brew install --quiet gh$/m,
+      pool === 'linux' ? /apt-get .*install .* gh$/m : /brew install --quiet gh$/m,
     );
   }
   // pip, which GitHub's Ubuntu image has and Ubuntu's Python lacks without it.
   assert.match(read('../images/linux.sh'), /python3-pip/);
+  // No upgrades in a job VM: they hold dpkg's lock as a job's own apt starts, and fail it.
+  const linux = read('../images/linux.sh');
+  assert.match(linux, /apt purge -y -qq unattended-upgrades/);
+  assert.match(linux, /systemctl disable --now apt-daily\.timer apt-daily-upgrade\.timer/);
+  assert.match(linux, /systemctl mask apt-daily\.service apt-daily-upgrade\.service/);
+  // Removed before the image's own apt runs, which waits for the lock all the same.
+  assert.ok(linux.indexOf('unattended-upgrades') < linux.indexOf('apt update'));
+  for (const script of [linux, read('../images/github/linux.sh')]) {
+    const code = script
+      .split('\n')
+      .filter((line) => !line.trimStart().startsWith('#'))
+      .join('\n');
+    assert.doesNotMatch(code, /apt-get (?!-o DPkg::Lock::Timeout)/);
+  }
 });
 
 test('the service is a LaunchAgent that restarts, with Homebrew on its PATH', () => {
