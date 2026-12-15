@@ -187,6 +187,10 @@ enters a VM.
 
   A bad package is a bad VM, not a bad Mac.
 
+- **A job VM's own patches.** A Linux job VM's system is as current as the image's last
+  build, which upgrades every package; the VM itself never upgrades
+  ([D11](decisions/D11-images-are-built-on-the-mac.md)). Rebuild the image to patch it. A
+  macOS image is as current as the upstream image it was built from.
 - **Denial of service.** A job can use all the CPU, memory and disk its VM has. A VM is
   started only when macOS has its whole memory to spare and is not under pressure
   ([D22](decisions/D22-a-vm-needs-its-memory-first.md)).

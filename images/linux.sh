@@ -12,12 +12,17 @@ apt() { sudo -E apt-get -o DPkg::Lock::Timeout=600 "$@"; }
 # No upgrades in a job VM. Ubuntu's unattended-upgrades and its apt timers start a minute
 # after boot, take dpkg's lock, and a job's own `apt-get install` (Playwright's
 # `install --with-deps`, for one) fails at once on it. A job VM lives for one job: the system
-# is patched when the image is rebuilt, never in a job's first minutes (D11).
+# is upgraded here, when the image is built, never in a job's first minutes (D11). Stopping
+# the services waits for a run the timers already started, whose lock on apt's lists no
+# timeout covers.
 sudo systemctl disable --now apt-daily.timer apt-daily-upgrade.timer
-sudo systemctl mask apt-daily.service apt-daily-upgrade.service
-apt purge -y -qq unattended-upgrades
+sudo systemctl mask --now apt-daily.service apt-daily-upgrade.service
+if dpkg -s unattended-upgrades >/dev/null 2>&1; then
+  apt purge -y -qq unattended-upgrades
+fi
 
 apt update -qq
+apt full-upgrade -y -qq
 apt install -y -qq --no-install-recommends \
   ca-certificates curl git jq tar unzip zip build-essential python3-pip \
   docker.io docker-buildx docker-compose-v2

@@ -457,9 +457,15 @@ test("the image scripts stop on the first error, and only GitHub's layer install
   const linux = read('../images/linux.sh');
   assert.match(linux, /apt purge -y -qq unattended-upgrades/);
   assert.match(linux, /systemctl disable --now apt-daily\.timer apt-daily-upgrade\.timer/);
-  assert.match(linux, /systemctl mask apt-daily\.service apt-daily-upgrade\.service/);
-  // Removed before the image's own apt runs, which waits for the lock all the same.
-  assert.ok(linux.indexOf('unattended-upgrades') < linux.indexOf('apt update'));
+  // Stopped, not only masked: a run the timers started holds apt's lists lock.
+  assert.match(linux, /systemctl mask --now apt-daily\.service apt-daily-upgrade\.service/);
+  // All of it before the image's own apt, and the image upgraded instead.
+  const at = (text: string) => linux.indexOf(text);
+  assert.ok(at('systemctl mask --now') < at('apt update'));
+  assert.ok(at('apt purge') < at('apt update'));
+  assert.ok(
+    at('apt update') < at('apt full-upgrade') && at('apt full-upgrade') < at('apt install'),
+  );
   for (const script of [linux, read('../images/github/linux.sh')]) {
     const code = script
       .split('\n')
