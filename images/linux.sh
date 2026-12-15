@@ -6,8 +6,12 @@
 set -euo pipefail
 
 export DEBIAN_FRONTEND=noninteractive
-# The image's own apt waits for dpkg's lock, which Ubuntu may hold just after boot.
-apt() { sudo -E apt-get -o DPkg::Lock::Timeout=600 "$@"; }
+# The image's own apt waits for dpkg's lock, which Ubuntu may hold just after boot, and keeps
+# a config file the upstream image changed rather than stopping to ask.
+apt() {
+  sudo -E apt-get -o DPkg::Lock::Timeout=600 \
+    -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold "$@"
+}
 
 # No upgrades in a job VM. Ubuntu's unattended-upgrades and its apt timers start a minute
 # after boot, take dpkg's lock, and a job's own `apt-get install` (Playwright's
