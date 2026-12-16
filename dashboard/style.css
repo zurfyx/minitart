@@ -1562,11 +1562,15 @@ h2 .legend {
  * a wide window leaves the page as narrow as a tablet's. The queries name the window width
  * at which the page's content is that wide: the window less the 224px rail and the page's
  * 80px of padding, or on a phone (700px and under, the rail a menu) less 32px.
+ * dashboard/style.test.mjs checks that the widths add up.
  *
- * Not a size container (`container-type`), which would say it directly: Safari (WebKit)
- * lays the page out once without a container's new content to work out its queries, and
- * when a live update replaced the jobs' rows and changed the rail at once, it scrolled the
- * page up to fit that shorter page. dashboard/style.test.mjs keeps them out.
+ * A window's width counts a scrollbar that takes room (Windows, Linux, a Mac with a mouse),
+ * so with one the narrow rules start about 15px later than the page's own width would say.
+ *
+ * Not a size container (`container-type`), which would say it exactly: Safari works out a
+ * size container's queries from a layout without its newly inserted content, so an update
+ * that replaces the jobs' rows and also changes the rail scrolls a phone's page up to fit
+ * that shorter page. The test keeps size containers out.
  */
 
 /* The page's content 860px wide or narrower. */
