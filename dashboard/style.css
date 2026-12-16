@@ -1559,13 +1559,22 @@ h2 .legend {
 
 /*
  * The page's own width decides how its content lays out, not the window's: beside the rail
- * a wide window leaves the page as narrow as a tablet's.
+ * a wide window leaves the page as narrow as a tablet's. The queries name the window width
+ * at which the page's content is that wide: the window less the 224px rail and the page's
+ * 80px of padding, or on a phone (700px and under, the rail a menu) less 32px.
+ * dashboard/style.test.mjs checks that the widths add up.
+ *
+ * A window's width counts a scrollbar that takes room (Windows, Linux, a Mac with a mouse),
+ * so with one the narrow rules start about 15px later than the page's own width would say.
+ *
+ * Not a size container (`container-type`), which would say it exactly: Safari works out a
+ * size container's queries from a layout without its newly inserted content, so an update
+ * that replaces the jobs' rows and also changes the rail scrolls a phone's page up to fit
+ * that shorter page. The test keeps size containers out.
  */
-.page {
-  container: page / inline-size;
-}
 
-@container page (max-width: 860px) {
+/* The page's content 860px wide or narrower. */
+@media (width <= 1164px) {
   .hero {
     grid-template-columns: 1fr 1fr;
   }
@@ -1619,7 +1628,8 @@ h2 .legend {
   }
 }
 
-@container page (max-width: 660px) {
+/* The page's content 660px wide or narrower: on a phone up to 692px, or beside the rail. */
+@media (width <= 692px), (700px < width <= 964px) {
   /* A setting's control goes under what it is, where a thumb finds it. */
   .setting {
     grid-template-columns: minmax(0, 1fr);
