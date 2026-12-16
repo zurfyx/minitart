@@ -51,6 +51,9 @@ inverted.
   a crosshair whose tooltip lists every series; the keyboard moves it too. A tile's line is
   not a chart: its figures are the tile's text, and its chart is in History.
 - **Charts are not redrawn under the pointer**, so a tooltip stays where it is read.
+- **A live update leaves the page where it was scrolled to.** The page lays out by its own
+  width, beside the rail, but through media queries on the window's width: with a size
+  container, Safari scrolled a phone's page up each time an update redrew the jobs.
 - **Now shows the Mac as tiles, History as charts**
   ([D29](decisions/D29-the-gpu.md)): CPU, memory, network, disk and GPU each a tile with its
   figure now, minitart's share or what it is out of, and a line of the hour without axes. A
