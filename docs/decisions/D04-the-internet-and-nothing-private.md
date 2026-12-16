@@ -6,8 +6,11 @@ Status: `DECIDED`
 
 Every VM runs on Tart's Softnet network (`tart run --net-softnet`). Softnet forwards a
 packet from the VM only to a globally routable IPv4 address or to the VM's own gateway, and
-drops everything else, including every frame that is not IPv4 or ARP. minitart adds
-`--net-softnet-block=100.64.0.0/10`.
+drops everything else, including every frame that is not IPv4 or ARP. It also answers the
+VM's DHCP itself, in its own process, so that never reaches the Mac. minitart adds
+`--net-softnet-block=100.64.0.0/10`, and uses none of Softnet's other options: no rules by
+port or protocol, no `.internal` names for the host, no WireGuard (whose traffic bypasses
+Softnet's allow and block rules). Using any of them is a new decision.
 
 minitart starts VMs on no other network. Without Softnet, or without the firewall rule of
 [D21](D21-what-a-job-reaches-on-the-mac-itself.md), no VM is started, and the dashboard says

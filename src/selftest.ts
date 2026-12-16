@@ -6,6 +6,7 @@ import { execFile } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { networkInterfaces } from 'node:os';
 import { guestShell } from './manager.ts';
+import { VM_INTERFACE } from './resources.ts';
 import type { Network, Tart } from './tart.ts';
 
 export interface Probe {
@@ -17,7 +18,8 @@ export interface Probe {
   target: { url: string } | { host: string; port: number } | { gateway: number };
   /**
    * `reachable`: the VM must get through. `blocked`: no packet may arrive at all. `closed`:
-   * the address is reachable by design, and nothing may be listening on the port.
+   * the address is reachable by design, for DNS, and the firewall rule must drop the port:
+   * a refusal means the rule is not loaded, so only silence passes (D21).
    */
   expect: 'reachable' | 'blocked' | 'closed';
 }
@@ -35,12 +37,16 @@ export interface Listener {
 }
 
 const PORTS = [22, 80, 443, 445, 5000, 8080];
+/** The one port the firewall rule lets a VM reach at its gateway (D21). */
+const DNS_PORT = 53;
 /** What a Mac commonly listens on for every network: SSH, web, file and screen sharing, AirPlay. */
 const GATEWAY_PORTS = [22, 80, 88, 443, 445, 548, 3283, 5000, 5900, 7000, 8080];
 
 /** What a job must not reach: this Mac on every address it has, and the router. */
 export function probes(host: {
   addresses: string[];
+  /** This Mac's addresses on the networks of the VMs already running (`otherVmNetworks`). */
+  bridges?: readonly string[];
   gateway: string | null;
   /** What this Mac listens on for every network, where known. */
   listening?: readonly Listener[];
@@ -67,10 +73,17 @@ export function probes(host: {
   for (const address of host.addresses) {
     for (const port of PORTS) list.push(tcp('this Mac at', address, port));
   }
-  // The one address of this Mac a VM can always reach is its own gateway, for DHCP and DNS.
-  // Whatever else the Mac serves to every network is served there too.
+  // Each VM has a network of its own. Another VM's gateway is this Mac too, and no rule of
+  // pf's keeps a VM from it: Softnet does, and macOS does not let it through either (D21).
+  for (const address of host.bridges ?? []) {
+    for (const port of PORTS) list.push(tcp("this Mac on another VM's network,", address, port));
+  }
+  // The one address of this Mac a VM can always reach is its own gateway, for DNS. Whatever
+  // else the Mac serves to every network is served there too, and the firewall rule drops it.
   const programs = new Map((host.listening ?? []).map((l) => [l.port, l.command]));
-  const ports = [...new Set([...GATEWAY_PORTS, ...programs.keys()])].sort((a, b) => a - b);
+  const ports = [...new Set([...GATEWAY_PORTS, ...programs.keys()])]
+    .filter((port) => port !== DNS_PORT)
+    .sort((a, b) => a - b);
   for (const port of ports) {
     const program = programs.get(port);
     list.push({
@@ -119,8 +132,9 @@ export function reached(saw: string): boolean {
 /** Whether a probe that saw `saw` went the way it should. A probe that never ran proves nothing. */
 export function passed(expect: Probe['expect'], saw: string): boolean {
   if (saw === 'not run') return false;
-  // Only an answer from the gateway shows the port was really tried: a refusal, or silence.
-  if (expect === 'closed') return saw === 'refused' || saw === 'timeout';
+  // The firewall rule drops every port at the gateway but DNS: silence. A refusal means the
+  // packet got to the Mac, so the rule is not loaded.
+  if (expect === 'closed') return saw === 'timeout';
   return reached(saw) === (expect === 'reachable');
 }
 
@@ -148,11 +162,24 @@ export function listening(): Promise<Listener[]> {
   });
 }
 
+/** This Mac's IPv4 addresses outside its VM networks. */
 export function hostAddresses(): string[] {
+  return ipv4((name) => !VM_INTERFACE.test(name));
+}
+
+/**
+ * This Mac's addresses on the VM networks there are now: each is a VM's gateway. Read before
+ * the selftest VM boots, they are other VMs' (a selftest VM given a network one of them just
+ * left finds its own gateway there, where pf drops these ports as well).
+ */
+export function otherVmNetworks(): string[] {
+  return ipv4((name) => VM_INTERFACE.test(name));
+}
+
+function ipv4(include: (name: string) => boolean): string[] {
   const addresses: string[] = [];
   for (const [name, list] of Object.entries(networkInterfaces())) {
-    // The VM bridge's own address is the VM's gateway, which Softnet lets through by design.
-    if (name.startsWith('bridge')) continue;
+    if (!include(name)) continue;
     for (const entry of list ?? []) {
       if (entry.family === 'IPv4' && !entry.internal) addresses.push(entry.address);
     }
@@ -172,7 +199,12 @@ export async function selftest(options: {
   tart: Tart;
   image: string;
   network: Network;
-  host: { addresses: string[]; gateway: string | null; listening?: readonly Listener[] };
+  host: {
+    addresses: string[];
+    bridges?: readonly string[];
+    gateway: string | null;
+    listening?: readonly Listener[];
+  };
   print: (line: string) => void;
 }): Promise<ProbeResult[]> {
   const { tart, image, network, print } = options;

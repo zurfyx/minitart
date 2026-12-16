@@ -52,11 +52,27 @@ function brewInstall(formula: 'tart' | 'softnet'): { argv: string[]; mayFail?: b
 
 /** Older versions have bugs minitart would hit: leaked sockets and a spinning `exec -i`. */
 export const MIN_TART = '2.42.0';
-/** Older versions drop packets. */
+/**
+ * Older versions drop packets. Since 0.24 Softnet also answers a VM's DHCP itself, so DHCP
+ * never reaches the Mac and the firewall rules let DNS alone through (D21): an older Softnet
+ * would leave a VM with no address.
+ */
 export const MIN_SOFTNET = '0.24.1';
 const MIN_FREE_DISK_GB = 30;
-/** The first line firewall/install.sh writes. A change to the rules changes the version. */
-export const FIREWALL_VERSION = 'minitart firewall v1';
+/** The version of the rules firewall/install.sh writes. A change to the rules changes it. */
+const FIREWALL_RULES = 2;
+/** The first line firewall/install.sh writes. */
+export const FIREWALL_VERSION = `minitart firewall v${FIREWALL_RULES}`;
+
+/**
+ * Whether the rules a file holds are this version or a newer one: a newer minitart's rules
+ * are the ones it wants, and a manager still running while an upgrade installs them must not
+ * call them old.
+ */
+export function firewallCurrent(rules: string | null): boolean {
+  const have = rules === null ? undefined : /^# minitart firewall v(\d+)\./m.exec(rules)?.[1];
+  return have !== undefined && Number(have) >= FIREWALL_RULES;
+}
 const FIREWALL_SCRIPT = fileURLToPath(new URL('../firewall/install.sh', import.meta.url));
 
 export { atLeast };
@@ -232,16 +248,17 @@ export async function runChecks(input: DoctorInput): Promise<Check[]> {
     });
   }
 
-  // A VM can always reach the Mac at its own gateway, for DHCP and DNS. The firewall rules
-  // are what keep it to those two (D21).
+  // A VM can always reach the Mac at its own gateway, where macOS answers its DNS. The
+  // firewall rules are what keep it to DNS (D21). Rules of an older version do not count:
+  // the fix runs the installer again, which replaces them.
   const firewall = (input.firewall ?? readFirewall)();
-  const closed = firewall.daemon && (firewall.rules?.includes(FIREWALL_VERSION) ?? false);
+  const closed = firewall.daemon && firewallCurrent(firewall.rules);
   checks.push({
     id: 'firewall',
     ok: closed,
     title: 'Firewall',
     detail: closed
-      ? 'A VM reaches this Mac for DHCP and DNS only'
+      ? 'A VM reaches this Mac for DNS only'
       : firewall.rules === null
         ? 'A job can reach what this Mac serves to every network (AirPlay, Handoff, sharing)'
         : 'The firewall rules are from an older minitart, or are not loaded at boot',
@@ -413,7 +430,7 @@ export function blockedBy(checks: readonly Check[], network: Network): string | 
 /** Whether the firewall rule's files are in place, for commands that boot a VM by themselves. */
 export function firewallInstalled(): boolean {
   const firewall = readFirewall();
-  return firewall.daemon && (firewall.rules?.includes(FIREWALL_VERSION) ?? false);
+  return firewall.daemon && firewallCurrent(firewall.rules);
 }
 
 /**

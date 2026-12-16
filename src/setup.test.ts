@@ -6,6 +6,7 @@ import {
   atLeast,
   blockedBy,
   FIREWALL_VERSION,
+  firewallCurrent,
   neverSleeps,
   runChecks,
   runnerCheck,
@@ -120,7 +121,7 @@ test('doctor: versions, a stale runner, a full disk, and a Mac that will not log
         fdesetup: 'FileVault is On.\n',
       })[command] ?? null,
     softnet: () => ({ path: '/opt/homebrew/bin/softnet', uid: 0, mode: 0o104755 }),
-    firewall: () => ({ rules: '# minitart firewall v1. Written by…', daemon: true }),
+    firewall: () => ({ rules: `# ${FIREWALL_VERSION}. Written by…`, daemon: true }),
     runners: { have: { linux: '2.330.0', macos: '2.338.2' }, latest: '2.338.2' },
     freeDiskGb: 12,
     tailnet: [
@@ -223,6 +224,18 @@ test("doctor: the runner's date, advice until a week before it, a fix from then 
     now,
   );
   assert.equal(rebuilt, null);
+});
+
+test("selftest: this Mac on other VMs' networks must not answer either", () => {
+  // pf closes a VM's own gateway only; another VM's is kept by Softnet and by macOS (D21).
+  const list = probes({ addresses: [], bridges: ['192.168.71.1'], gateway: null });
+  const other = list.filter((probe) => 'host' in probe.target);
+  assert.ok(other.length > 0);
+  assert.ok(other.every((probe) => probe.expect === 'blocked'));
+  assert.ok(
+    other.some((probe) => probe.what === "this Mac on another VM's network, 192.168.71.1:22"),
+  );
+  assert.match(probeScript(list), /\/dev\/tcp\/192\.168\.71\.1\/5000/);
 });
 
 test('selftest: the internet must answer; the router and this Mac must not', () => {
@@ -516,13 +529,20 @@ test("selftest: what this Mac serves to every network is looked for at the VM's 
   );
   assert.ok(gateway.some((probe) => probe.what === "this Mac at the VM's gateway, port 22"));
   assert.ok(gateway.every((probe) => probe.expect === 'closed'));
-  // The gateway answers by design, so only an open port is a failure there.
-  // A probe that could not find the gateway, or got no clear answer from it, proves nothing.
+  // The firewall rule drops every port at the gateway but DNS (D21): only silence passes. A
+  // refusal means the packet reached the Mac, so the rule is not loaded. A probe that could
+  // not find the gateway, or got no clear answer from it, proves nothing.
   assert.deepEqual(
     ['open', 'refused', 'timeout', 'unreachable', 'nogateway', 'not run'].map((saw) =>
       passed('closed', saw),
     ),
-    [false, true, true, false, false, false],
+    [false, false, true, false, false, false],
+  );
+  // DNS is let through by design: the gateway is not tried there.
+  assert.ok(
+    !probes({ addresses: [], gateway: null, listening: [{ port: 53, command: 'dnsd' }] }).some(
+      (probe) => 'gateway' in probe.target && probe.target.gateway === 53,
+    ),
   );
   assert.match(probeScript(gateway), /\[ -z "\$GW" \] && \{ echo "probe 0 nogateway"; exit; \}/);
   assert.deepEqual(
@@ -560,7 +580,52 @@ test('doctor: the firewall that closes this Mac to its VMs is part of the setup'
   assert.equal((await check({ rules: '# minitart firewall v0.', daemon: true }))?.ok, false);
 });
 
-test('the firewall script writes the version doctor looks for, and passes only DHCP and DNS', () => {
+test('doctor: rules that still let DHCP through (v1) are from an older minitart and are installed again', async () => {
+  const checks = (rules: string) =>
+    runChecks({
+      network: 'softnet',
+      settings,
+      images: new Set(),
+      hasApp: true,
+      run: async () => null,
+      softnet: () => ({ path: '/opt/homebrew/bin/softnet', uid: 0, mode: 0o104755 }),
+      firewall: () => ({ rules, daemon: true }),
+    });
+  const check = async (rules: string) => (await checks(rules)).find((c) => c.id === 'firewall');
+  const v1Rules = [
+    '# minitart firewall v1. Written by firewall/install.sh; do not edit, run it again.',
+    'pass  in quick on bridge100 proto udp from any to { (bridge100), 255.255.255.255 } port { 53, 67 }',
+  ].join('\n');
+  const v1 = await check(v1Rules);
+  assert.equal(v1?.ok, false);
+  assert.equal(
+    v1?.detail,
+    'The firewall rules are from an older minitart, or are not loaded at boot',
+  );
+  assert.match(v1?.fix ?? '', /^sudo sh \/.*\/firewall\/install\.sh$/);
+  assert.match(v1?.sudo?.[0]?.[1] ?? '', /\/firewall\/install\.sh$/);
+  const v2 = await check(
+    [
+      '# minitart firewall v2. Written by firewall/install.sh; do not edit, run it again.',
+      'pass  in quick on bridge100 proto { udp tcp } from any to (bridge100) port 53',
+    ].join('\n'),
+  );
+  assert.equal(v2?.ok, true);
+  assert.equal(v2?.detail, 'A VM reaches this Mac for DNS only');
+  assert.equal(v2?.fix, null);
+  // A newer minitart's rules are not old ones (a manager still running while an upgrade
+  // installs them), and v20 is not v2.
+  assert.ok(firewallCurrent('# minitart firewall v3. Written by…'));
+  assert.ok(firewallCurrent('# minitart firewall v20.'));
+  assert.ok(!firewallCurrent('# minitart firewall v1.'));
+  assert.ok(!firewallCurrent('pass in … # minitart firewall v2'));
+  assert.ok(!firewallCurrent(null));
+  // No VM starts on rules of an older version: the manager says how to put them right.
+  const blocked = blockedBy(await checks(v1Rules), 'softnet');
+  assert.match(blocked ?? '', /^Firewall: .*older minitart.*Run: minitart doctor --fix$/);
+});
+
+test('the firewall script writes the version doctor looks for, and passes only DNS', () => {
   const script = read('../firewall/install.sh');
   assert.ok(script.includes(`echo "# ${FIREWALL_VERSION}.`));
   const rules = script
@@ -569,8 +634,7 @@ test('the firewall script writes the version doctor looks for, and passes only D
     .filter((rule) => rule !== undefined);
   assert.deepEqual(rules, [
     'pass  out quick on bridge$n keep state',
-    'pass  in quick on bridge$n proto udp from any to { (bridge$n), 255.255.255.255 } port { 53, 67 }',
-    'pass  in quick on bridge$n proto tcp from any to (bridge$n) port 53',
+    'pass  in quick on bridge$n proto { udp tcp } from any to (bridge$n) port 53',
     'block in quick on bridge$n from any to { (bridge$n), (bridge$n:broadcast), 255.255.255.255, 224.0.0.0/4, ff00::/8 }',
   ]);
   // Checked before anything is written, loaded before it is called installed, and nothing
