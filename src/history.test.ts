@@ -149,12 +149,12 @@ for (const [kind, make] of [
     assert.equal(history.samples(0, 10 * MINUTE_MS).length, 2);
   });
 
-  test(`${kind}: a GPU not measured stays not measured, apart from minutes that measured it`, () => {
+  test(`${kind}: a GPU or disk writes not measured stay not measured, apart from minutes that measured them`, () => {
     const history = make();
     const minute = (at: number, gpu: number | null) => {
       const sample = { at } as MinuteSample;
       for (const series of SERIES) {
-        const value = series.startsWith('gpu') ? gpu : 10;
+        const value = /^(gpu|diskRead|diskWrite)/.test(series) ? gpu : 10;
         sample[series] = value;
         sample[`${series}Max`] = value === null ? null : value * 2;
       }
@@ -181,6 +181,29 @@ for (const [kind, make] of [
         [null, null],
       ],
     );
+    assert.deepEqual(
+      history
+        .samples(0, 10 * MINUTE_MS, 5 * MINUTE_MS)
+        .map((one) => [one.diskWrite, one.diskWriteMax, one.diskRead, one.diskUsed]),
+      [
+        [15, 60, 15, 10],
+        [null, null, null, 10],
+      ],
+    );
+  });
+
+  test(`${kind}: a disk writing gigabytes a second is kept to the byte a second`, () => {
+    const history = make();
+    const sample = { at: 0 } as MinuteSample;
+    for (const series of SERIES) {
+      sample[series] = 1;
+      sample[`${series}Max`] = 1;
+    }
+    sample.diskWrite = 1_234_567_891;
+    sample.diskWriteMax = 3_000_000_007;
+    history.addSample(sample);
+    const [kept] = history.samples(0, MINUTE_MS);
+    assert.deepEqual([kept?.diskWrite, kept?.diskWriteMax], [1_234_567_891, 3_000_000_007]);
   });
 
   test(`${kind}: jobs are searched by name, workflow, repo or who ran them, whatever the case`, () => {
@@ -360,10 +383,48 @@ test('the charts’ minutes from before the GPU was read gain its columns, not m
   }
   history.addSample(sample);
   assert.deepEqual(
-    history.samples(0, 10 * MINUTE_MS).map((one) => [one.cpuVms, one.gpuVms, one.gpuOtherMax]),
+    history
+      .samples(0, 10 * MINUTE_MS)
+      .map((one) => [one.cpuVms, one.gpuVms, one.gpuOtherMax, one.diskWrite]),
     [
-      [10, null, null],
-      [20, 20, 40],
+      [10, null, null, null],
+      [20, 20, 40, 20],
+    ],
+  );
+  history.close();
+});
+
+test('the charts’ minutes from before the disk’s writes were read gain their columns, not measured', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'minitart-history-'));
+  // A history as minitart made it with the GPU and D30 but before D33: it has no disk_write.
+  const before = new SqliteHistory(join(dir, 'history.db'));
+  before.close();
+  const old = new DatabaseSync(join(dir, 'history.db'));
+  for (const column of ['disk_read', 'disk_read_max', 'disk_write', 'disk_write_max']) {
+    old.exec(`ALTER TABLE samples DROP COLUMN ${column}`);
+  }
+  const kept = (
+    old.prepare('PRAGMA table_info(samples)').all() as { name: string; notnull: number }[]
+  ).filter((column) => column.name !== 'at');
+  old.exec(
+    `INSERT INTO samples (at, ${kept.map((column) => column.name).join(', ')})
+      VALUES (0${', 70'.repeat(kept.length)})`,
+  );
+  old.close();
+  const history = openHistory(dir, () => {});
+  const sample = { at: MINUTE_MS } as MinuteSample;
+  for (const series of SERIES) {
+    sample[series] = 20;
+    sample[`${series}Max`] = 40;
+  }
+  history.addSample(sample);
+  assert.deepEqual(
+    history
+      .samples(0, 10 * MINUTE_MS)
+      .map((one) => [one.cpuVms, one.gpuVms, one.diskWrite, one.diskWriteMax, one.diskRead]),
+    [
+      [7, 7, null, null, null],
+      [20, 20, 20, 40, 20],
     ],
   );
   history.close();

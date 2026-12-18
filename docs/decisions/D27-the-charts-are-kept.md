@@ -5,7 +5,8 @@ Status: `DECIDED`
 ## Decision
 
 The Now view's charts are sampled every ten seconds (D23): CPU, memory, the network and,
-since 0.1.37, the GPU (D29), each split between minitart's job VMs and the rest of the Mac. Each minute of those points
+since 0.1.37, the GPU (D29), each split between minitart's job VMs and the rest of the Mac,
+and the disk's space and what the whole Mac reads from it and writes to it (D33). Each minute of those points
 is also kept in `~/.minitart/history.db`, in a table of its own: when the minute began, and
 each series' average and peak over it. The minutes are kept forever. This Mac's Settings can
 keep them a year, 90 days or 30 days instead.
@@ -44,4 +45,4 @@ little disk. Jobs stay kept a year (D24).
   from the jobs kept (D24), so it goes back a year: each step's average, and the most up at
   once in it. It counts the VMs that took a job, as those are the ones kept.
 - Since D30 each minute's row also keeps why jobs waited in it: whole numbers, about 20 bytes
-  a minute more.
+  a minute more. Since D33, the disk's reads and writes: about 20 bytes a minute more again.

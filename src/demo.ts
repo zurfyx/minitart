@@ -481,14 +481,26 @@ export function demoWorld(machine: Machine): {
     // Bytes a second: a job downloads most in its first minutes (its tools, its packages).
     let down = 0;
     let up = 0;
+    // Bytes a second to and from the disk: a VM reads its image as it boots, and a job writes
+    // most as it unpacks its tools and builds, in bursts (D33).
+    let read = 0;
+    let written = 0;
     for (const vm of vms) {
       const used = load(vm, time);
       busyCores += used.cores;
       gb += used.gb;
       if (vm.jobAt === null || time < vm.jobAt) {
         down += 40_000;
+        read += 90_000_000;
+        written += 12_000_000;
       } else {
         const minutes = (time - vm.jobAt) / 60_000;
+        read += Math.max(2, 30 - minutes * 6) * 1_000_000;
+        written +=
+          (Math.max(4, 45 - minutes * 9) +
+            Math.max(0, Math.sin(time / 17_000 + vm.createdAt)) * 25) *
+          (vm.pool === 'macos' ? 1.6 : 1) *
+          1_000_000;
         down +=
           Math.max(0.2, 9 - minutes * 3) *
           1_000_000 *
@@ -514,6 +526,9 @@ export function demoWorld(machine: Machine): {
       netOtherUp: Math.round(80_000 + wobble * 40_000),
       gpuVms: Math.round(Math.min(95, gpu) * 10) / 10,
       gpuOther: Math.round((2.5 + wobble * 1.5) * 10) / 10,
+      // Not split by who (D33): the whole Mac's, the rest of it a megabyte or two a second.
+      diskRead: Math.round(read + 3_000_000 + wobble * 1_500_000),
+      diskWrite: Math.round(written + 1_500_000 + wobble * 1_000_000),
       // The Mac holds some 292 GB; each VM writes as its job goes, and gives it back when it is deleted.
       diskUsed: Math.round(
         292 * 1024 +

@@ -14,7 +14,17 @@ import {
   totals,
   usd,
 } from './cost.js';
-import { GB, headline, imageTools, lanes, room, stats } from './view.js';
+import {
+  GB,
+  headline,
+  imageTools,
+  lanes,
+  peakWrites,
+  perSecond,
+  room,
+  stats,
+  writing,
+} from './view.js';
 import { findRepos, findViews, marked } from './find.js';
 
 const $ = (id) => /** @type {HTMLElement} */ (document.getElementById(id));
@@ -581,9 +591,10 @@ function gb(mb) {
 
 /**
  * Fills a tile of This Mac's hour (D23): its figure now, what it is out of or minitart's
- * share, and a sparkline of the hour. The tile is a link to History, where its chart is.
+ * share, a line more where the tile has one (the disk's writes), and a sparkline of the hour.
+ * The tile is a link to History, where its chart is.
  */
-function tile(id, { value, of, sub, share, spark, label }) {
+function tile(id, { value, of, sub, share, more, spark, label }) {
   const root = $(`tile-${id}`);
   // The space outside what it is out of, which may wrap under: a line does not start with it.
   root
@@ -592,6 +603,8 @@ function tile(id, { value, of, sub, share, spark, label }) {
   root
     .querySelector('.tile-sub')
     .replaceChildren(...(share ? [h('span', { class: 'swatch vm' })] : []), sub);
+  const moreBox = root.querySelector('.tile-more');
+  if (moreBox) moreBox.textContent = more ?? '';
   root.dataset.label = label;
   labelTile(root);
   const box = root.querySelector('.tile-spark');
@@ -682,17 +695,21 @@ function drawResources() {
   });
 
   // Space in use on the disk VMs are on: not split by who, since a VM shares its image's
-  // blocks until it writes. The VMs show as rises while they run and drops when deleted.
+  // blocks until it writes. The VMs show as rises while they run and drops when deleted. Under
+  // it, what the whole Mac writes to its disk now, not split either (D33); the line stays the
+  // space's, the tile's figure, and the writes have their chart in History.
   const diskTotalMb = resources.disk ? resources.disk.totalBytes / 1024 ** 2 : null;
   const diskKnown = diskTotalMb && last?.diskUsed > 0;
   const used = points.map((point) => point.diskUsed ?? 0);
+  const writes = last ? writing(last.diskWrite) : '';
   tile('disk', {
     value: diskKnown ? gb(diskTotalMb - last.diskUsed) : '–',
     of: diskKnown ? ' free' : '',
     sub: diskKnown ? `of ${gb(diskTotalMb)}` : 'Not measured yet',
+    more: writes,
     label: diskKnown
-      ? `Disk ${gb(diskTotalMb - last.diskUsed)} free of ${gb(diskTotalMb)}`
-      : 'Disk, not measured yet',
+      ? `Disk ${gb(diskTotalMb - last.diskUsed)} free of ${gb(diskTotalMb)}, ${writes}`
+      : `Disk, not measured yet${writes ? `, ${writes}` : ''}`,
     spark: enough &&
       diskKnown && {
         ...span,
@@ -1260,6 +1277,34 @@ function drawHistory() {
       ...diskRange(used, diskTotalMb),
       format: gb,
       label: 'Disk in use over the range',
+    });
+  }
+
+  // What the whole Mac wrote to its disk, only where it was measured: minutes from before
+  // minitart read it are a gap, never a 0 (D33). Its own chart: bytes a second are not space.
+  const writeSamples = samples.filter((one) => typeof one.diskWrite === 'number');
+  $('history-writes-now').textContent = peakWrites(samples);
+  if (!writeSamples.length) {
+    emptyChart('history-writes', 'Not measured for this range.');
+  } else {
+    // At least a megabyte a second: an idle range has a scale that reads.
+    const writeTop = niceMax(Math.max(1e6, ...writeSamples.map((one) => one.diskWrite)));
+    areaChart($('history-writes'), {
+      ...span,
+      times: writeSamples.map((one) => one.at),
+      height: 150,
+      series: [
+        {
+          name: 'Written',
+          values: writeSamples.map((one) => one.diskWrite),
+          peaks: writeSamples.map((one) => one.diskWriteMax),
+          color: 'whole',
+        },
+      ],
+      max: writeTop,
+      ticks: [0, writeTop / 2, writeTop],
+      format: perSecond,
+      label: 'Disk writes over the range',
     });
   }
 

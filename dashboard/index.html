@@ -201,6 +201,7 @@
               >
               <b class="tile-value num"></b>
               <span class="tile-sub num"></span>
+              <span class="tile-sub tile-more num"></span>
               <span class="tile-spark"></span>
             </a>
             <a class="tile" id="tile-gpu" href="#history">
@@ -304,7 +305,10 @@
           </span>
         </section>
 
-        <section class="pair" aria-label="CPU, memory, network, disk and GPU over the range">
+        <section
+          class="pair"
+          aria-label="CPU, memory, network, disk, disk writes and GPU over the range"
+        >
           <div>
             <h2>CPU <span class="aside num" id="history-cpu-now"></span></h2>
             <div id="history-cpu" class="chart"></div>
@@ -320,6 +324,10 @@
           <div>
             <h2>Disk <span class="aside num" id="history-disk-now"></span></h2>
             <div id="history-disk" class="chart"></div>
+          </div>
+          <div>
+            <h2>Disk writes <span class="aside num" id="history-writes-now"></span></h2>
+            <div id="history-writes" class="chart"></div>
           </div>
           <div>
             <h2>GPU <span class="aside num" id="history-gpu-now"></span></h2>
@@ -723,8 +731,8 @@
                 <span class="what">
                   <label class="name" for="set-keep">Keep the charts</label>
                   <span class="help" id="set-keep-help"
-                    >Each minute of CPU, memory, network and disk, about 36 MB a year. Jobs are kept
-                    a year.</span
+                    >Each minute of CPU, memory, network, disk, its reads and writes and the GPU,
+                    about 60 MB a year. Jobs are kept a year.</span
                   >
                 </span>
                 <span class="control"

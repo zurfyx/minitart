@@ -1232,6 +1232,11 @@ h2 .legend {
   font-size: 12px;
 }
 
+/* What the disk writes now: a figure and its unit, never apart (D33). */
+.tile-more {
+  white-space: nowrap;
+}
+
 .tile-spark {
   display: block;
   grid-row: 5;

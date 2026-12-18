@@ -64,6 +64,8 @@ async function setup(
           diskUsed: 300_000,
           gpuVms: 12,
           gpuOther: 3,
+          diskRead: 4_000_000,
+          diskWrite: 20_000_000,
         },
       ],
       disk: null,

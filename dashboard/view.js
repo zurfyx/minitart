@@ -283,3 +283,30 @@ export function dateTicks(from, to, width) {
 }
 
 export const GB = 1024 ** 3;
+
+/**
+ * Bytes a second to or from a disk, in decimal units as Activity Monitor writes them: KB/s
+ * under a megabyte, a decimal under ten.
+ */
+export function perSecond(bytes) {
+  // Under half a kilobyte reads as none; a unit is picked by the figure as it is rounded, so
+  // 999.6 KB/s is 1.0 MB/s, not 1000 KB/s.
+  if (!(bytes >= 500)) return '0 MB/s';
+  if (Math.round(bytes / 1e3) < 1000) return `${Math.round(bytes / 1e3)} KB/s`;
+  const [value, unit] = bytes >= 999.5e6 ? [bytes / 1e9, 'GB/s'] : [bytes / 1e6, 'MB/s'];
+  return `${value >= 9.95 ? Math.round(value) : value.toFixed(1)} ${unit}`;
+}
+
+/** What the Mac writes to its disk now, for the disk tile (D33): the whole Mac's, not split. */
+export function writing(bytes) {
+  return typeof bytes === 'number' ? `writing ${perSecond(bytes)}` : 'writes not measured';
+}
+
+/**
+ * The disk writes chart's heading: the most written in any minute of the range, of the steps
+ * that measured it. Empty when none did: the chart says not measured.
+ */
+export function peakWrites(samples) {
+  const peaks = samples.map((one) => one.diskWriteMax).filter((value) => typeof value === 'number');
+  return peaks.length ? `peak ${perSecond(Math.max(...peaks))} by the whole Mac` : '';
+}

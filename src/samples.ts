@@ -17,6 +17,8 @@ export const SERIES = [
   'diskUsed',
   'gpuVms',
   'gpuOther',
+  'diskRead',
+  'diskWrite',
 ] as const;
 export type Series = (typeof SERIES)[number];
 
@@ -24,7 +26,8 @@ export const MINUTE_MS = 60_000;
 
 /**
  * A minute: when it began, and each series' average and peak over its points. Null for a
- * series not measured in it: the GPU before minitart read it, or when it could not (D29).
+ * series not measured in it: the GPU (D29) or the disk's reads and writes (D33) before
+ * minitart read them, or when it could not.
  */
 export type MinuteSample = { at: number } & Record<Series, number | null> &
   Record<`${Series}Max`, number | null>;
@@ -77,7 +80,7 @@ export function summarise(at: number, points: readonly ResourcePoint[]): MinuteS
 }
 
 /** The series that may not have been measured; the others are always there. */
-const MAYBE: ReadonlySet<Series> = new Set(['gpuVms', 'gpuOther']);
+const MAYBE: ReadonlySet<Series> = new Set(['gpuVms', 'gpuOther', 'diskRead', 'diskWrite']);
 
 /** A minute as a chart point: its averages. */
 export function asPoint(sample: MinuteSample): ResourcePoint {

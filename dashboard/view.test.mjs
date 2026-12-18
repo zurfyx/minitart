@@ -2,7 +2,18 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { dateTicks, headline, imageTools, lanes, room, stats, timeTicks } from './view.js';
+import {
+  dateTicks,
+  headline,
+  imageTools,
+  lanes,
+  peakWrites,
+  perSecond,
+  room,
+  stats,
+  timeTicks,
+  writing,
+} from './view.js';
 
 const NOW = new Date(2026, 10, 19, 15, 0).getTime();
 const MIN = 60_000;
@@ -320,4 +331,38 @@ test('what the page is sent reaches it as text: no script of the dashboard write
       file,
     );
   }
+});
+
+test('the disk’s writes in decimal units, as Activity Monitor writes them, a decimal under ten', () => {
+  assert.equal(perSecond(0), '0 MB/s');
+  assert.equal(perSecond(null), '0 MB/s');
+  assert.equal(perSecond(640_400), '640 KB/s');
+  assert.equal(perSecond(4_250_000), '4.3 MB/s');
+  assert.equal(perSecond(120_400_000), '120 MB/s');
+  assert.equal(perSecond(2_480_000_000), '2.5 GB/s');
+  // The unit by the figure as rounded: never 1000 of one, nor 10.0.
+  assert.equal(perSecond(999_600), '1.0 MB/s');
+  assert.equal(perSecond(9_960_000), '10 MB/s');
+  assert.equal(perSecond(999_600_000), '1.0 GB/s');
+  assert.equal(perSecond(400), '0 MB/s', 'under half a kilobyte is none, said one way');
+});
+
+test('the disk tile says what the Mac writes now, or that it is not measured, never 0 (D33)', () => {
+  assert.equal(writing(120_000_000), 'writing 120 MB/s');
+  assert.equal(writing(0), 'writing 0 MB/s');
+  assert.equal(writing(null), 'writes not measured');
+  assert.equal(writing(undefined), 'writes not measured', 'a point from before minitart read it');
+});
+
+test('History’s disk writes heading: the peak of the steps that measured it, the whole Mac’s', () => {
+  assert.equal(
+    peakWrites([
+      { diskWriteMax: null },
+      { diskWriteMax: 80_000_000 },
+      { diskWriteMax: 233_000_000 },
+      {},
+    ]),
+    'peak 233 MB/s by the whole Mac',
+  );
+  assert.equal(peakWrites([{ diskWriteMax: null }, {}]), '', 'none measured: the chart says so');
 });

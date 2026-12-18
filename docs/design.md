@@ -61,7 +61,11 @@ inverted.
   ([D29](decisions/D29-the-gpu.md)): CPU, memory, network, disk and GPU each a tile with its
   figure now, minitart's share or what it is out of, and a line of the hour without axes. A
   tile opens History, where its chart is. On a narrow page they are rows, the line on the
-  right. What was not measured says so, and is a gap in a line, never a zero. The memory
+  right. What was not measured says so, and is a gap in a line, never a zero. The disk tile
+  says under its figures what the whole Mac writes now, on a line of its own so that it never
+  wraps mid-figure; its line stays the space's, its figure, and the writes have a chart of
+  their own in History, after the disk's: one scale a chart, and bytes a second are not
+  space ([D33](decisions/D33-what-the-mac-writes-to-its-disk.md)). The memory
   tile says, quietly under its figures, how many more VMs of each kind could start now:
   as many as the memory to spare holds at the kind's size, no more than its free slots
   ("Room for 2 Linux or 1 macOS", [D22](decisions/D22-a-vm-needs-its-memory-first.md)).

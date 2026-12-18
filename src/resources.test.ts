@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   cpuSeconds,
+  diskBytes,
+  diskSince,
   duSizes,
   gpuBusy,
   gpuClients,
@@ -39,6 +41,102 @@ function ioreg(busy: number, clients: [id: string, pid: number, ...times: number
     ]),
   ].join('\n');
 }
+
+/**
+ * What `ioreg -r -d 2 -w 0 -l -c IOBlockStorageDevice` writes, as on an M4 Mac mini: each disk,
+ * its properties, then its driver with the counts. Made-up serials and numbers.
+ */
+function disksIoreg(
+  disks: { id: string; read: number; written: number; kind: 'ssd' | 'image' | 'usb' }[],
+): string {
+  return disks
+    .flatMap(({ id, read, written, kind }) => {
+      const device =
+        kind === 'ssd'
+          ? [
+              `+-o NS_01@1  <class IOEmbeddedNVMeBlockDevice, id 0x${(BigInt(id) - 2n).toString(16)}, registered, matched, active, busy 0 (180 ms), retain 7>`,
+              '  | {',
+              '  |   "Logical Block Size" = 4096',
+              '  |   "Device Characteristics" = {"Serial Number"="0000000000000000","Medium Type"="Solid State","Product Name"="APPLE SSD AP0512Z","Vendor Name"="","Product Revision Level"="100.0.1"}',
+              '  |   "Protocol Characteristics" = {"Physical Interconnect"="Apple Fabric","Physical Interconnect Location"="Internal"}',
+              '  |   "IOReportLegend" = ({"IOReportGroupName"="NVMe","IOReportChannels"=((6082504312848663127,6442450945,"Tier0 BW Scale Factor"))})',
+              '  | }',
+              '  | ',
+            ]
+          : kind === 'image'
+            ? [
+                `+-o IODiskImageBlockStorageDeviceInKernel  <class IODiskImageBlockStorageDeviceInKernel, id 0x${(BigInt(id) - 1n).toString(16)}, registered, matched, active, busy 0 (20 ms), retain 6>`,
+                '  | {',
+                '  |   "Protocol Characteristics" = {"Physical Interconnect"="Virtual Interface"}',
+                '  |   "Device Characteristics" = {"Product Revision Level"="704","Product Name"="Disk Image","Vendor Name"="Apple"}',
+                '  | }',
+                '  | ',
+              ]
+            : [
+                `+-o IOUSBMassStorageDriverNub  <class IOSCSIPeripheralDeviceType00, id 0x${(BigInt(id) - 1n).toString(16)}, registered, matched, active, busy 0 (40 ms), retain 9>`,
+                '  | {',
+                '  |   "Protocol Characteristics" = {"Physical Interconnect"="USB","Physical Interconnect Location"="External"}',
+                '  | }',
+                '  | ',
+              ];
+      return [
+        ...device,
+        `  +-o IOBlockStorageDriver  <class IOBlockStorageDriver, id ${id}, registered, matched, active, busy 0 (180 ms), retain 8>`,
+        '      {',
+        '        "IOClass" = "IOBlockStorageDriver"',
+        `        "Statistics" = {"Operations (Write)"=81234,"Latency Time (Write)"=0,"Bytes (Read)"=${read},"Errors (Write)"=0,"Total Time (Read)"=912345678,"Latency Time (Read)"=0,"Retries (Read)"=0,"Errors (Read)"=0,"Total Time (Write)"=812345678,"Bytes (Write)"=${written},"Operations (Read)"=91234,"Retries (Write)"=0}`,
+        '        "IOPersonalityPublisher" = "com.apple.iokit.IOStorageFamily"',
+        '      }',
+        '      ',
+        '',
+      ];
+    })
+    .join('\n');
+}
+
+test('the disk’s counts are the internal disk’s, to the byte; disk images and USB disks are left out', () => {
+  const counts = diskBytes(
+    disksIoreg([
+      { id: '0x100000a10', read: 3_210_987_654_321, written: 9_007_199_254_740_000, kind: 'ssd' },
+      { id: '0x10000c0d2', read: 5_000_000, written: 0, kind: 'image' },
+      { id: '0x10000d0e1', read: 7_000_000, written: 8_000_000, kind: 'usb' },
+    ]),
+  );
+  assert.deepEqual(
+    [...counts],
+    [['0x100000a10', { read: 3_210_987_654_321, written: 9_007_199_254_740_000 }]],
+  );
+  // A disk whose name has spaces, as a disk's often does.
+  const spaced = disksIoreg([{ id: '0x100000a10', read: 1, written: 2, kind: 'ssd' }])
+    .replace('NS_01@1', 'APPLE SSD AP0512Z Disk@1')
+    .replace('+-o IOBlockStorageDriver ', '+-o IOBlockStorageDriver of a Disk ');
+  assert.deepEqual([...diskBytes(spaced)], [['0x100000a10', { read: 1, written: 2 }]]);
+  assert.deepEqual(diskBytes('+-o IOService <class IOService, id 0x1>\n'), new Map(), 'no disk');
+});
+
+test('the disk’s bytes since the last counts: a disk new, or whose count went back, counts from its next', () => {
+  const before = new Map([
+    ['0xa', { read: 1_000, written: 5_000 }],
+    ['0xb', { read: 9_000, written: 9_000 }],
+  ]);
+  assert.deepEqual(
+    diskSince(
+      before,
+      new Map([
+        ['0xa', { read: 1_500, written: 65_000 }],
+        // Started again (a disk reattached): not a negative, and not counted.
+        ['0xb', { read: 10, written: 20 }],
+        // Not counted before.
+        ['0xc', { read: 7e12, written: 7e12 }],
+      ]),
+    ),
+    { read: 500, written: 60_000 },
+  );
+  // Nothing counted both times is not known, not nothing.
+  assert.equal(diskSince(before, new Map([['0xb', { read: 0, written: 0 }]])), null);
+  assert.equal(diskSince(new Map(), before), null);
+  assert.deepEqual(diskSince(before, before), { read: 0, written: 0 }, 'idle is measured');
+});
 
 test('CPU time is read however ps writes it', () => {
   assert.equal(cpuSeconds('0:04.53'), 4.53);
@@ -151,6 +249,10 @@ function mac() {
     gpu: null as null | { busy: number; clients: Map<string, { pid: number; time: number }> },
     /** The processes doing guests' GPU work. */
     gpuTasks: new Set<number>(),
+    /** The internal disk's bytes read and written so far; null: ioreg could not read them. */
+    disk: null as null | { read: number; written: number },
+    /** How long reading the disk's counts takes, in milliseconds: the clock moves on meanwhile. */
+    diskMs: 0,
   };
   const deps: ResourcesDeps = {
     cores: 10,
@@ -174,6 +276,11 @@ function mac() {
           ),
           ...[...world.gpuTasks].map((pid) => `${pid} 0:00.50 9000 ${GPU_TASK}`),
         ].join('\n');
+      }
+      if (command === 'ioreg' && args.includes('IOBlockStorageDevice')) {
+        world.now += world.diskMs;
+        if (!world.disk) return null;
+        return disksIoreg([{ id: '0x100000a10', ...world.disk, kind: 'ssd' }]);
       }
       if (command === 'ioreg') {
         const gpu = world.gpu;
@@ -241,6 +348,9 @@ test('a point splits CPU and memory between minitart’s job VMs and everything 
     // This Mac's GPU could not be read: not measured, not idle.
     gpuVms: null,
     gpuOther: null,
+    // Nor its disk's counts.
+    diskRead: null,
+    diskWrite: null,
   });
   assert.equal(world.lsofCalls, 2, 'each process is asked about once');
 });
@@ -436,6 +546,61 @@ test('a GPU that cannot be read, or whose share cannot be told, is not measured'
     [resources.view().points.at(-1)?.gpuVms, resources.view().points.at(-1)?.gpuOther],
     [0, 0],
   );
+});
+
+test('the disk: bytes a second over the time between its counts, the whole Mac’s (D33)', async () => {
+  const { world, resources } = mac();
+  world.disk = { read: 4e12, written: 3e12 };
+  await resources.sample();
+  // Ten seconds on: 200 MB written and 50 MB read.
+  world.disk = { read: 4e12 + 50e6, written: 3e12 + 200e6 };
+  tick(world);
+  await resources.sample();
+  const point = resources.view().points.at(-1);
+  assert.deepEqual([point?.diskRead, point?.diskWrite], [5_000_000, 20_000_000]);
+  // Nothing written is measured as nothing.
+  tick(world);
+  await resources.sample();
+  assert.equal(resources.view().points.at(-1)?.diskWrite, 0);
+  // Counts read late (a slow ioreg) are a rate over the time between them, not between points:
+  // 300 MB in fifteen seconds.
+  world.disk = { read: 4e12 + 50e6, written: 3e12 + 500e6 };
+  world.diskMs = 5000;
+  tick(world);
+  await resources.sample();
+  assert.equal(resources.view().points.at(-1)?.diskWrite, 20_000_000);
+});
+
+test('a disk that cannot be read is not measured, never 0, and the next point counts from the last counts', async () => {
+  const { world, resources } = mac();
+  // The first point is not taken, and its counts failed: the next has nothing to count from.
+  await resources.sample();
+  world.disk = { read: 1e9, written: 1e9 };
+  tick(world);
+  await resources.sample();
+  assert.equal(resources.view().points.at(-1)?.diskWrite, null, 'the first counts');
+  // ioreg failing now: not measured, and the counts before kept.
+  world.disk = null;
+  tick(world);
+  await resources.sample();
+  assert.deepEqual(
+    [resources.view().points.at(-1)?.diskRead, resources.view().points.at(-1)?.diskWrite],
+    [null, null],
+  );
+  // Read again: 300 MB over the twenty seconds since the last counts.
+  world.disk = { read: 1e9, written: 1e9 + 300e6 };
+  tick(world);
+  await resources.sample();
+  assert.equal(resources.view().points.at(-1)?.diskWrite, 15_000_000);
+  // The counter started again (the Mac's disk counts, after a reset): not known for a point.
+  world.disk = { read: 10, written: 10 };
+  tick(world);
+  await resources.sample();
+  assert.equal(resources.view().points.at(-1)?.diskWrite, null);
+  world.disk = { read: 10, written: 10 + 10e6 };
+  tick(world);
+  await resources.sample();
+  assert.equal(resources.view().points.at(-1)?.diskWrite, 1_000_000);
 });
 
 test('readings of the GPU wait for the next point, a minute of them at most', async () => {
