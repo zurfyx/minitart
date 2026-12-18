@@ -21,6 +21,7 @@ import { GitHubClient } from './github/client.ts';
 import { ApiMeter, type ApiUsage } from './github/meter.ts';
 import type { GitHub } from './github/types.ts';
 import { Home } from './home.ts';
+import { SITE } from './site.ts';
 import {
   buildImage,
   latestRunner,
@@ -68,7 +69,7 @@ const USAGE = `minitart: GitHub Actions runners on your own Mac, every job in a 
   minitart service uninstall
   minitart --version
 
-https://minitart.rovira.sh`;
+${SITE}`;
 
 /** The output of this many VMs is kept on disk; older files are deleted. */
 const KEPT_VM_LOGS = 50;

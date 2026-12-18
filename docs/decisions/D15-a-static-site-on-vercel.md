@@ -1,4 +1,4 @@
-# D15: minitart.rovira.sh is one static page, on Vercel
+# D15: minitart.dev is one static page, on Vercel
 
 Status: `DECIDED`
 
@@ -18,5 +18,13 @@ decision.
 ## Consequences
 
 - No deploy secret is stored in GitHub: Vercel's Git integration deploys.
+- minitart.dev is the site's one address, and demo.minitart.dev the demo's. `homepage` in
+  `package.json` holds it, and `SITE` in `src/site.ts` for the code (the usage text, the
+  GitHub App's manifest, the demo's banner). `scripts/site-address.test.mjs` fails when a
+  link in the repository names another minitart address, and when the canonical link, the
+  formula or the cask does not name this one.
+- minitart.rovira.sh and demo.minitart.rovira.sh redirect to them, for good: posts that
+  cannot be edited link to them, and so does the homepage of a GitHub App whose manifest named
+  them.
 - The screenshots on the page are taken from `pnpm demo` and committed: the dashboard's in a
   browser, the menu bar's with the menu bar app watching the demo.

@@ -5,6 +5,7 @@
 import { createSign } from 'node:crypto';
 import { expectOk, githubHeaders, type Auth, type Fetch } from './client.ts';
 import { GitHubError, type Repo } from './types.ts';
+import { SITE } from '../site.ts';
 
 const API = 'https://api.github.com';
 
@@ -191,12 +192,12 @@ export async function appIdentity(
 export function appManifest(name: string, origin: string): Record<string, unknown> {
   return {
     name,
-    url: 'https://minitart.rovira.sh',
+    url: SITE,
     redirect_url: `${origin}/setup/callback`,
     public: false,
     // minitart polls (D02). GitHub requires a webhook URL in a manifest; this one is never
     // called, because the hook is inactive and the App subscribes to no events.
-    hook_attributes: { url: 'https://minitart.rovira.sh/no-webhooks', active: false },
+    hook_attributes: { url: `${SITE}/no-webhooks`, active: false },
     default_events: [],
     default_permissions: {
       // Registering and removing a repo's self-hosted runners.

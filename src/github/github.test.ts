@@ -9,6 +9,7 @@ import {
   convertManifestCode,
   parseAppCredentials,
 } from './app.ts';
+import { SITE } from '../site.ts';
 import { GitHubClient, type Fetch } from './client.ts';
 import { GitHubError } from './types.ts';
 
@@ -350,6 +351,12 @@ test('the manifest asks for runner administration, read access to Actions, and n
   assert.equal(manifest['public'], false);
   assert.equal(manifest['redirect_url'], 'http://127.0.0.1:4141/setup/callback');
   assert.equal((manifest['hook_attributes'] as { active: boolean }).active, false);
+});
+
+test("the manifest gives the site's address as the App's homepage and its unused hook", () => {
+  const manifest = appManifest('minitart-mini', 'http://127.0.0.1:4141');
+  assert.equal(manifest['url'], SITE);
+  assert.equal((manifest['hook_attributes'] as { url: string }).url, `${SITE}/no-webhooks`);
 });
 
 test('the manifest code is traded for the App credentials', async () => {

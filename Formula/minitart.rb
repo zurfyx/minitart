@@ -1,6 +1,6 @@
 class Minitart < Formula
   desc "GitHub Actions runners on your own Mac, every job in a fresh Tart VM"
-  homepage "https://minitart.rovira.sh"
+  homepage "https://minitart.dev"
   # Source template only: the release renders these three identity lines for the tap.
   url "https://github.com/zurfyx/minitart/releases/download/v0.0.0/minitart-0.0.0.tar.gz"
   version "0.0.0"
