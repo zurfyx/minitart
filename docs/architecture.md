@@ -113,6 +113,7 @@ is kept.
 | `src/service.ts`                                                             | Installs the LaunchAgent                                                                                                        |
 | `src/upgrade.ts`                                                             | `minitart upgrade`: drain, upgrade (the menu bar app too, when installed), put right, restart                                   |
 | `src/version.ts`                                                             | The version a release wrote, or `0.0.0-dev` for a checkout                                                                      |
+| `src/site.ts`                                                                | The website's address (D15), for the usage text, the App's manifest and the demo's banner                                       |
 | `src/testing/`                                                               | A GitHub and a Tart in memory, for the tests and `--demo`                                                                       |
 | `firewall/`                                                                  | The pf rule that lets a VM reach the Mac for DHCP and DNS only                                                                  |
 | `src/resources.ts`                                                           | CPU, memory, network, disk (its space, and what the Mac reads and writes, D33) and GPU over the last hour, for the charts       |
@@ -122,14 +123,14 @@ is kept.
 | `src/history.ts`                                                             | The jobs that ran, a year of them, in SQLite                                                                                    |
 | `src/home.ts`                                                                | `~/.minitart`: its files, kept to the owner, and old VM logs pruned                                                             |
 | `src/demo.ts`                                                                | The made-up jobs and VMs of `--demo`                                                                                            |
-| `src/demo-browser.ts`, `src/demo-page.ts`, `scripts/build-demo.mjs`, `demo/` | The demo at demo.minitart.rovira.sh: the dashboard and the made-up Mac, run in the browser (D28)                                |
+| `src/demo-browser.ts`, `src/demo-page.ts`, `scripts/build-demo.mjs`, `demo/` | The demo at demo.minitart.dev: the dashboard and the made-up Mac, run in the browser (D28)                                      |
 | `app/`                                                                       | The menu bar app: a Swift package, built by `scripts/app.sh` (D26)                                                              |
 | `dashboard/`                                                                 | The page: plain HTML, CSS and four scripts (`app.js`, `view.js`, `charts.js`, `cost.js`), no build                              |
 | `test/headline-cases.json`                                                   | The headline cases the dashboard and the menu bar app are both held to                                                          |
 | `Formula/`, `Casks/`, `scripts/release*.mjs`, `scripts/update-tap.sh`        | The formula's and the app cask's templates, and the release tooling                                                             |
 | `scripts/pr-checklist.mjs`                                                   | The pr-checklist job ([D13](decisions/D13-a-pull-request-shows-its-work.md))                                                    |
 | `.github/workflows/`                                                         | `ci.yml`, `pr.yml`, `release.yml`, `release-app.yml`                                                                            |
-| `site/`                                                                      | minitart.rovira.sh                                                                                                              |
+| `site/`                                                                      | minitart.dev                                                                                                                    |
 
 There is no build step and no runtime dependency: Node runs the TypeScript files as they are
 ([D07](decisions/D07-typescript-run-as-it-is.md)).

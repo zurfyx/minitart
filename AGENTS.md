@@ -33,7 +33,7 @@ images/      the scripts that turn an upstream image into a job image (D11)
 firewall/    the pf rule that keeps a VM off the Mac's own services, and its removal (D21)
 Formula/     the Homebrew formula's template; a release fills in its version (D16)
 Casks/       the menu bar app's cask template; its release fills in version and sha256 (D26)
-site/        minitart.rovira.sh, one static page (D15)
+site/        minitart.dev, one static page (D15)
 docs/        product, architecture, security, design, testing, and the decision register
 scripts/     repo tooling, with its tests
 test/        cases the dashboard and the app share (headline-cases.json)

@@ -9,7 +9,7 @@
     "type": "git",
     "url": "git+https://github.com/zurfyx/minitart.git"
   },
-  "homepage": "https://minitart.rovira.sh",
+  "homepage": "https://minitart.dev",
   "packageManager": "pnpm@10.14.0",
   "engines": {
     "node": ">=24"

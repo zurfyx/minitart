@@ -13,6 +13,7 @@ import { stripTypeScriptTypes } from 'node:module';
 import { dirname, join, posix, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { STATIC } from '../src/server.ts';
+import { SITE } from '../src/site.ts';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const ENTRY = 'src/demo-page.ts';
@@ -133,7 +134,7 @@ function page(html) {
     // At the top of the page, beside the rail and under a phone's bar.
     `      <p class="demo-banner">
         A demo with simulated jobs.
-        <a href="https://minitart.rovira.sh">What minitart is</a>
+        <a href="${SITE}">What minitart is</a>
         <a href="https://github.com/zurfyx/minitart">GitHub</a>
       </p>
       <div id="alerts"></div>

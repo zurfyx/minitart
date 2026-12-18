@@ -4,7 +4,7 @@ Status: `DECIDED`
 
 ## Decision
 
-demo.minitart.rovira.sh shows the dashboard on a made-up Mac, the same one `minitart start
+demo.minitart.dev shows the dashboard on a made-up Mac, the same one `minitart start
 --demo` makes up. Nothing serves it but static files on Vercel: the manager, its history and
 the dashboard's API run in the page, and the dashboard's requests to `/api/` are answered by
 them instead of a server. Each visitor has a Mac of their own. Draining it, serving a repo or

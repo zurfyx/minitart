@@ -6,7 +6,7 @@ cask "minitart-app" do
   url "https://github.com/zurfyx/minitart/releases/download/app-v#{version}/minitart-app-#{version}.zip"
   name "minitart"
   desc "Menu bar companion for minitart, GitHub Actions runners in Tart VMs"
-  homepage "https://minitart.rovira.sh/"
+  homepage "https://minitart.dev/"
 
   depends_on arch: :arm64
   # One install sets up both: the app watches the minitart on this Mac.
