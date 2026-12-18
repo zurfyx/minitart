@@ -289,14 +289,12 @@ export const GB = 1024 ** 3;
  * under a megabyte, a decimal under ten.
  */
 export function perSecond(bytes) {
-  if (!(bytes > 0)) return '0 MB/s';
-  const [value, unit] =
-    bytes >= 1e9
-      ? [bytes / 1e9, 'GB/s']
-      : bytes >= 1e6
-        ? [bytes / 1e6, 'MB/s']
-        : [bytes / 1e3, 'KB/s'];
-  return `${value >= 10 || unit === 'KB/s' ? Math.round(value) : value.toFixed(1)} ${unit}`;
+  // Under half a kilobyte reads as none; a unit is picked by the figure as it is rounded, so
+  // 999.6 KB/s is 1.0 MB/s, not 1000 KB/s.
+  if (!(bytes >= 500)) return '0 MB/s';
+  if (Math.round(bytes / 1e3) < 1000) return `${Math.round(bytes / 1e3)} KB/s`;
+  const [value, unit] = bytes >= 999.5e6 ? [bytes / 1e9, 'GB/s'] : [bytes / 1e6, 'MB/s'];
+  return `${value >= 9.95 ? Math.round(value) : value.toFixed(1)} ${unit}`;
 }
 
 /** What the Mac writes to its disk now, for the disk tile (D33): the whole Mac's, not split. */

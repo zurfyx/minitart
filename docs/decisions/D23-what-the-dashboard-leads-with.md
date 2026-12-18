@@ -61,7 +61,7 @@ whether the slots were full, and what starting a VM costs, which no GitHub page 
 - **Disk**: `/System/Volumes/Data`, not `/`, which is the sealed system volume. What Tart
   keeps is `du`, every ten minutes. A clone shares its blocks until either copy is written,
   so those sizes can add up to more than they take; the page says so. What the Mac writes to
-  it is D33's.
+  its internal disk is D33's.
 
 ## Consequences
 

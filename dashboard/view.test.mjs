@@ -340,6 +340,11 @@ test('the disk’s writes in decimal units, as Activity Monitor writes them, a d
   assert.equal(perSecond(4_250_000), '4.3 MB/s');
   assert.equal(perSecond(120_400_000), '120 MB/s');
   assert.equal(perSecond(2_480_000_000), '2.5 GB/s');
+  // The unit by the figure as rounded: never 1000 of one, nor 10.0.
+  assert.equal(perSecond(999_600), '1.0 MB/s');
+  assert.equal(perSecond(9_960_000), '10 MB/s');
+  assert.equal(perSecond(999_600_000), '1.0 GB/s');
+  assert.equal(perSecond(400), '0 MB/s', 'under half a kilobyte is none, said one way');
 });
 
 test('the disk tile says what the Mac writes now, or that it is not measured, never 0 (D33)', () => {

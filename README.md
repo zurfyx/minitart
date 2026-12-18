@@ -35,7 +35,7 @@ how it keeps your Mac and your network out of a job's reach.
   Mac's CPU, memory, network, disk and GPU, and every job of the past year, with its log while GitHub
   keeps it. On the Mac itself, or on your Tailscale tailnet if you want it there, and as an
   app in the Dock or on a phone. A History view goes back over the Mac's CPU, memory,
-  network, disk and GPU as far as they are kept, and a Usage view counts the minutes run, with
+  network, disk, what it writes to its disk, and GPU as far as they are kept, and a Usage view counts the minutes run, with
   other providers' list prices beside them for reference.
 - **In the menu bar, if you want it.** `brew install --cask zurfyx/tap/minitart-app` adds a
   menu bar app that shows whether minitart is busy or needs you, and installs minitart with

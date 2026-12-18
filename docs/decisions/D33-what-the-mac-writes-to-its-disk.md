@@ -13,14 +13,16 @@ The counts are the disk driver's own, its "Statistics" in the I/O registry, read
 `ioreg -r -d 2 -w 0 -l -c IOBlockStorageDevice`: each disk, then its driver with "Bytes
 (Read)" and "Bytes (Write)". No administrator is needed, and they are exact to the byte. Only a
 disk whose "Protocol Characteristics" say it is internal is counted: on a Mac mini, the one
-that is soldered in. A disk image macOS has attached is left out, as what is written to it is
-written to a file on a counted disk; an external disk is left out too.
+that is soldered in, every volume on it (the system, the data, swap). A disk image macOS has
+attached is left out, as what is written to it is written to a file on a counted disk; an
+external disk is left out too. A Mac with a card reader built in may call it internal, and a
+card in it would be counted; a Mac mini has none.
 
 It is shown in what was there, with no new tile and no new view:
 
 - **Now**: the disk tile's figure stays the space free, and its line the space in use. Under
   what the disk is out of, a line says what the Mac writes now: "writing 120 MB/s".
-- **History**: a chart of its own, "Disk writes", beside the disk's, of the step's average
+- **History**: a chart of its own, "Disk writes", after the disk's, of the step's average
   write rate, its peak in the tooltip. Bytes a second are not space, so they do not share the
   disk chart's scale.
 
@@ -56,9 +58,9 @@ without root:
 - A VM's disk is a file Virtualization.framework reads and writes itself, not a disk in the
   registry: it has no driver, and so no counts, of its own.
 - Calling `proc_pid_rusage` would take a program of our own (a native helper, which D07 rules
-  out) or JavaScript for Automation's bridge into C through `osascript`, which works but is a
-  native helper by another name. Which process a guest's writes are charged to could not be
-  checked either, without running a VM to measure.
+  out) or JavaScript for Automation's bridge into C through `osascript`, which can call it (tried
+  on one of the owner's own processes) but is a native helper by another name. Which process a
+  guest's writes are charged to could not be checked either, without running a VM to measure.
 
 So the writes are the whole Mac's, as the disk's space is (D23): the chart says "by the whole
 Mac", and the tile does not show minitart's share.
@@ -66,11 +68,10 @@ Mac", and the tile does not show minitart's share.
 ## Consequences
 
 - A job's own writes are not kept with it (D30): there is no figure for one VM. A job that
-  writes without end shows as a rise in the whole Mac's writes while it runs, beside the VMs
-  on the timeline and in History.
-- What is counted is what the Mac sent to the disk. The disk itself writes more than that to
-  its flash, which only its own SMART data says and macOS does not give without a tool of
-  its own.
+  writes without end shows in the disk tile's figure while it runs, and as a rise in History's
+  Disk writes chart, under the VMs up then.
+- What is counted is what the Mac sent to the disk. How worn the disk is (its SMART
+  "Percentage Used") is not read: macOS gives it only to a tool of its own.
 - A disk first seen (attached since), or whose count went back (counted again from zero),
   counts from its next point. A point whose counts could not be read, or that has none to
   count from, is not measured: a null, never 0. The next counts from the last that were read.

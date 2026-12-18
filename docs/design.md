@@ -64,7 +64,7 @@ inverted.
   right. What was not measured says so, and is a gap in a line, never a zero. The disk tile
   says under its figures what the whole Mac writes now, on a line of its own so that it never
   wraps mid-figure; its line stays the space's, its figure, and the writes have a chart of
-  their own in History, beside the disk's: one scale a chart, and bytes a second are not
+  their own in History, after the disk's: one scale a chart, and bytes a second are not
   space ([D33](decisions/D33-what-the-mac-writes-to-its-disk.md)). The memory
   tile says, quietly under its figures, how many more VMs of each kind could start now:
   as many as the memory to spare holds at the kind's size, no more than its free slots

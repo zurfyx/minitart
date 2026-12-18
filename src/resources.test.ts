@@ -106,6 +106,11 @@ test('the disk’s counts are the internal disk’s, to the byte; disk images an
     [...counts],
     [['0x100000a10', { read: 3_210_987_654_321, written: 9_007_199_254_740_000 }]],
   );
+  // A disk whose name has spaces, as a disk's often does.
+  const spaced = disksIoreg([{ id: '0x100000a10', read: 1, written: 2, kind: 'ssd' }])
+    .replace('NS_01@1', 'APPLE SSD AP0512Z Disk@1')
+    .replace('+-o IOBlockStorageDriver ', '+-o IOBlockStorageDriver of a Disk ');
+  assert.deepEqual([...diskBytes(spaced)], [['0x100000a10', { read: 1, written: 2 }]]);
   assert.deepEqual(diskBytes('+-o IOService <class IOService, id 0x1>\n'), new Map(), 'no disk');
 });
 
@@ -246,6 +251,8 @@ function mac() {
     gpuTasks: new Set<number>(),
     /** The internal disk's bytes read and written so far; null: ioreg could not read them. */
     disk: null as null | { read: number; written: number },
+    /** How long reading the disk's counts takes, in milliseconds: the clock moves on meanwhile. */
+    diskMs: 0,
   };
   const deps: ResourcesDeps = {
     cores: 10,
@@ -271,6 +278,7 @@ function mac() {
         ].join('\n');
       }
       if (command === 'ioreg' && args.includes('IOBlockStorageDevice')) {
+        world.now += world.diskMs;
         if (!world.disk) return null;
         return disksIoreg([{ id: '0x100000a10', ...world.disk, kind: 'ssd' }]);
       }
@@ -554,6 +562,13 @@ test('the disk: bytes a second over the time between its counts, the whole Mac�
   tick(world);
   await resources.sample();
   assert.equal(resources.view().points.at(-1)?.diskWrite, 0);
+  // Counts read late (a slow ioreg) are a rate over the time between them, not between points:
+  // 300 MB in fifteen seconds.
+  world.disk = { read: 4e12 + 50e6, written: 3e12 + 500e6 };
+  world.diskMs = 5000;
+  tick(world);
+  await resources.sample();
+  assert.equal(resources.view().points.at(-1)?.diskWrite, 20_000_000);
 });
 
 test('a disk that cannot be read is not measured, never 0, and the next point counts from the last counts', async () => {

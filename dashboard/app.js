@@ -1287,7 +1287,8 @@ function drawHistory() {
   if (!writeSamples.length) {
     emptyChart('history-writes', 'Not measured for this range.');
   } else {
-    const writeTop = niceMax(Math.max(0, ...writeSamples.map((one) => one.diskWrite)));
+    // At least a megabyte a second: an idle range has a scale that reads.
+    const writeTop = niceMax(Math.max(1e6, ...writeSamples.map((one) => one.diskWrite)));
     areaChart($('history-writes'), {
       ...span,
       times: writeSamples.map((one) => one.at),
