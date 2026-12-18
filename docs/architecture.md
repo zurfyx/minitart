@@ -115,7 +115,7 @@ is kept.
 | `src/version.ts`                                                             | The version a release wrote, or `0.0.0-dev` for a checkout                                                                      |
 | `src/testing/`                                                               | A GitHub and a Tart in memory, for the tests and `--demo`                                                                       |
 | `firewall/`                                                                  | The pf rule that lets a VM reach the Mac for DHCP and DNS only                                                                  |
-| `src/resources.ts`                                                           | CPU, memory, network, disk and GPU over the last hour, for the charts                                                           |
+| `src/resources.ts`                                                           | CPU, memory, network, disk (its space, and what the Mac reads and writes, D33) and GPU over the last hour, for the charts       |
 | `src/samples.ts`                                                             | Each minute of the charts, its average and peak, kept in `history.db` (D27)                                                     |
 | `src/history-view.ts`                                                        | The History view's range: steps that fit it, VMs up in each (D27)                                                               |
 | `src/pricing.ts`                                                             | Other providers' list prices, with their sources and the date read                                                              |
@@ -186,7 +186,8 @@ Everything else is rebuilt from GitHub and Tart on start.
   (`room`, null when macOS could not be asked), and which tools each kind's image has
   and what it was built from (`tools`: names from `TOOLS` in `src/image.ts` only, and a plain
   image reference; each null when `images.json` records none for that image).
-- `GET /api/resources`: the last hour of CPU, memory, network, disk and GPU, a point every ten seconds
+- `GET /api/resources`: the last hour of CPU, memory, network, disk (its space, and the bytes a
+  second the whole Mac reads and writes, D33) and GPU, a point every ten seconds
   (a point a minute from before a restart),
   and the disk (`src/resources.ts`, [D23](decisions/D23-what-the-dashboard-leads-with.md)).
   Each minute of points is kept too (`src/samples.ts`,

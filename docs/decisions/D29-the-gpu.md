@@ -53,7 +53,8 @@ seconds of one loop), so it only splits how busy the GPU was, and never says it.
   give them shows the GPU as not measured, never as idle; the minutes kept say so with a
   null, and History draws a gap.
 - Minutes kept before minitart 0.1.37 have no GPU: History shows its chart from then on.
-- The disk tile is not split by who, as its chart was not (D23).
+- The disk tile is not split by who, as its chart was not (D23), nor are the writes it
+  says (D33).
 - The hour's ten-second points, with a crosshair, are no longer on Now: a tile says the
   figure now in text, and History's finest range is a day in five-minute steps.
 - A client that closed between two points loses what it used since the last: a GPU used by

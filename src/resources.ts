@@ -7,6 +7,10 @@
 // A macOS guest's GPU work is done for it by other processes, `ParavirtualizedGraphicsGPUTask`
 // (D29): macOS starts them, not the VM, so they cannot be told apart by VM. They count as
 // minitart's while every VM on the Mac is a job VM of minitart's.
+//
+// What the Mac writes to its disk is the internal disk's own count of bytes (D33). Not split by
+// who: macOS counts a process's disk bytes only in proc_pid_rusage, which no command prints
+// without root (`ps -o oublk` prints '-'; `iotop`, `fs_usage` and `taskinfo` need root).
 
 import { execFile } from 'node:child_process';
 import { statfs } from 'node:fs/promises';
@@ -53,6 +57,12 @@ export interface ResourcePoint {
    */
   gpuVms: number | null;
   gpuOther: number | null;
+  /**
+   * Bytes a second read from and written to the Mac's internal disk, by everything on it: not
+   * split by who (D33). Null when they could not be read.
+   */
+  diskRead: number | null;
+  diskWrite: number | null;
 }
 
 export interface DiskView {
@@ -250,6 +260,61 @@ export function networkSince(
   return sum;
 }
 
+/**
+ * The bytes each internal disk has read and written since the Mac started, by its driver's
+ * registry id, from `ioreg -r -d 2 -w 0 -l -c IOBlockStorageDevice`: each disk, then its
+ * driver, whose "Statistics" are the counts `iostat` and Activity Monitor read, exact to the
+ * byte. A disk is internal when its "Protocol Characteristics" say so; a disk image
+ * (a "Virtual Interface") is left out, as what is written to it is written to a file on a
+ * disk that is counted, and so is an external disk (D33).
+ */
+export function diskBytes(ioreg: string): Map<string, { read: number; written: number }> {
+  const found = new Map<string, { read: number; written: number }>();
+  let internal = false;
+  let driver: string | null = null;
+  for (const line of ioreg.split('\n')) {
+    // A disk at the left edge, its driver under it.
+    if (line.startsWith('+-o ')) {
+      internal = false;
+      driver = null;
+      continue;
+    }
+    const entry = /^[\s|]*\+-o .*?<class [^,]+, id (0x[0-9a-f]+)/.exec(line);
+    if (entry) {
+      driver = entry[1] ?? null;
+      continue;
+    }
+    if (/"Physical Interconnect Location"\s*=\s*"Internal"/.test(line)) internal = true;
+    if (!internal || driver === null || !line.includes('"Statistics"')) continue;
+    const read = /"Bytes \(Read\)"=(\d+)/.exec(line)?.[1];
+    const written = /"Bytes \(Write\)"=(\d+)/.exec(line)?.[1];
+    if (read === undefined || written === undefined) continue;
+    found.set(driver, { read: Number(read), written: Number(written) });
+  }
+  return found;
+}
+
+/**
+ * Bytes read and written since the last counts, of the disks counted both times. A disk not
+ * counted before (attached since), or whose count went back (the counter started again),
+ * counts from its next point. Null when no disk was counted both times: not known, not 0.
+ */
+export function diskSince(
+  before: ReadonlyMap<string, { read: number; written: number }>,
+  now: ReadonlyMap<string, { read: number; written: number }>,
+): { read: number; written: number } | null {
+  let counted = false;
+  const sum = { read: 0, written: 0 };
+  for (const [id, count] of now) {
+    const last = before.get(id);
+    if (!last || count.read < last.read || count.written < last.written) continue;
+    counted = true;
+    sum.read += count.read - last.read;
+    sum.written += count.written - last.written;
+  }
+  return counted ? sum : null;
+}
+
 /** `du -sk` lines: kilobytes, a tab, the path. */
 export function duSizes(du: string): Map<string, number> {
   const sizes = new Map<string, number>();
@@ -286,6 +351,8 @@ export class Resources {
     cpu: { busy: number; total: number };
     vms: Map<number, number>;
     net: { at: number; bytes: Map<string, { in: number; out: number }> };
+    /** The internal disks' counts, or null until they are first read. */
+    disks: { at: number; bytes: Map<string, { read: number; written: number }> } | null;
   } | null = null;
   #disk: DiskView | null = null;
   #diskUsed = 0;
@@ -413,6 +480,19 @@ export class Resources {
     // The byte counts carry their own time: asking lsof about a new VM can take a while.
     const netstat = await this.#deps.run('netstat', ['-ibn']);
     const last = this.#last;
+    // The disks' own counts: one ioreg, as cheap as the GPU's (D33).
+    const disksRead = await this.#deps.run('ioreg', [
+      '-r',
+      '-d',
+      '2',
+      '-w',
+      '0',
+      '-l',
+      '-c',
+      'IOBlockStorageDevice',
+    ]);
+    const disksNow =
+      disksRead === null ? null : { at: this.#deps.now(), bytes: diskBytes(disksRead) };
     const net =
       netstat === null
         ? (last?.net ?? { at, bytes: new Map() })
@@ -422,6 +502,8 @@ export class Resources {
       cpu,
       vms: new Map(jobVms.map((vm) => [vm.pid, vm.cpuSeconds])),
       net,
+      // Counts not read now are no reason to forget the last: the next point counts from them.
+      disks: disksNow ?? last?.disks ?? null,
     };
     if (last === null || cpu.total <= last.cpu.total || at <= last.at) return;
 
@@ -441,6 +523,11 @@ export class Resources {
     const seconds = (net.at - last.net.at) / 1000;
     // Counts not read again (netstat failed) are no traffic to share out: the point says 0.
     const rate = (bytes: number) => (seconds > 0 ? Math.round(Math.max(0, bytes) / seconds) : 0);
+    // The disks' are not known when not read now: a null, never a 0.
+    const disks = disksNow && last.disks ? diskSince(last.disks.bytes, disksNow.bytes) : null;
+    const diskSeconds = disksNow && last.disks ? (disksNow.at - last.disks.at) / 1000 : 0;
+    const diskRate = (bytes: number | undefined) =>
+      bytes === undefined || diskSeconds <= 0 ? null : Math.round(bytes / diskSeconds);
     this.#points.push({
       at,
       cpuVms: round(cpuVms),
@@ -454,6 +541,8 @@ export class Resources {
       diskUsed: await this.#diskUsedMb(),
       gpuVms: gpu === null ? null : round(gpu.vms),
       gpuOther: gpu === null ? null : round(gpu.other),
+      diskRead: diskRate(disks?.read),
+      diskWrite: diskRate(disks?.written),
     });
     this.#trim();
   }

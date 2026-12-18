@@ -629,6 +629,11 @@ const SCHEMA = `
     gpu_vms_max INTEGER,
     gpu_other INTEGER,
     gpu_other_max INTEGER,
+    -- Null where not measured: before minitart read the disk's bytes, or when it could not (D33).
+    disk_read INTEGER,
+    disk_read_max INTEGER,
+    disk_write INTEGER,
+    disk_write_max INTEGER,
     -- Why jobs waited in the minute, as counts (D30). Null where not known.
     ${definitions(QUEUE_COLUMNS)}
   ) STRICT;
@@ -702,11 +707,21 @@ export class SqliteHistory implements History {
     if (!columns.some((column) => column.name === 'search')) {
       this.#db.exec('ALTER TABLE jobs ADD COLUMN search TEXT');
     }
-    // The GPU came in minitart 0.1.37: the minutes from before have none (D29).
+    // The GPU came in minitart 0.1.37 (D29), the disk's reads and writes later still (D33):
+    // the minutes from before have none, a null, never a 0.
     const sampleColumns = this.#db.prepare('PRAGMA table_info(samples)').all() as {
       name: string;
     }[];
-    for (const column of ['gpu_vms', 'gpu_vms_max', 'gpu_other', 'gpu_other_max']) {
+    for (const column of [
+      'gpu_vms',
+      'gpu_vms_max',
+      'gpu_other',
+      'gpu_other_max',
+      'disk_read',
+      'disk_read_max',
+      'disk_write',
+      'disk_write_max',
+    ]) {
       if (!sampleColumns.some((one) => one.name === column)) {
         this.#db.exec(`ALTER TABLE samples ADD COLUMN ${column} INTEGER`);
       }
