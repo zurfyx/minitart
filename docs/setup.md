@@ -197,41 +197,7 @@ unless the Mac logs in by itself, and macOS allows that only with FileVault off.
 ## 11. Optional: the dashboard on your tailnet
 
 To open the dashboard from your phone or laptop, let Tailscale forward a name on your
-tailnet to it. minitart keeps listening on `127.0.0.1` only; it notices what Tailscale
-forwards and answers to it, within half a minute. **Everyone your tailnet lets reach that
-name can do everything you can do at the Mac.**
-
-For a name of its own, `https://minitart.<tailnet>.ts.net`, use a Tailscale Service. Part of
-it is in Tailscale's admin console (**Owner**):
-
-1. Console, Services: create `minitart` with port `tcp:443`.
-2. A Service is hosted by a tagged machine. If this Mac is not tagged yet, define a tag in
-   the policy file (`"tagOwners": { "tag:server": ["autogroup:admin"] }`) and give it to the
-   Mac (Machines, Edit ACL tags).
-3. Policy file: a Service is not covered by wildcard rules. Add
-   `{"src": ["*"], "dst": ["svc:minitart"], "ip": ["*"]}`, or name the users who may reach
-   it instead of `*`.
-
-Then on the Mac:
-
-```bash
-tailscale serve --service=svc:minitart --https=443 http://127.0.0.1:4141
-```
-
-and approve the Mac as the Service's host in the console.
-
-Without a Service, a port on the Mac's own tailnet name works too, with nothing to do in the
-console: `tailscale serve --bg --https=8443 http://127.0.0.1:4141`.
-
-Check: `minitart doctor` shows `ok  Tailnet: The dashboard is at https://…`, and that
-address opens from another device on your tailnet. The first request can take a few seconds
-while Tailscale gets the certificate.
-
-Use `--https`, as above: minitart does not answer to a plain-HTTP name. And do not use
-`tailscale funnel` for it: that publishes to the internet, and minitart refuses whatever
-comes in that way. If `doctor` shows a `FIX  Tailnet` line, it comes with the command that
-puts that one name right; `tailscale funnel reset` is not it, since it removes every forward
-on the Mac.
+tailnet to it: [The dashboard from another device](tailnet.md).
 
 ## 12. Optional: the dashboard as an app
 

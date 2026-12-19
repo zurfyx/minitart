@@ -150,7 +150,8 @@ enters a VM.
   dashboard. minitart asks Tailscale which names it forwards and answers to those. Everyone
   your tailnet lets reach that name can do everything someone at the Mac can: see every job
   and log, change which repos are served, create the GitHub App. There are no accounts in
-  minitart; who gets in is your tailnet's access rules.
+  minitart; who gets in is your tailnet's access rules. Setting it up:
+  [The dashboard from another device](tailnet.md).
 - **Not the internet.** It has no accounts: whoever reaches it can do everything you can.
   Exposing it publicly, through Tailscale Funnel or any other tunnel, is the same mistake as
   for any service on the Mac. minitart refuses requests Tailscale marks as coming through
