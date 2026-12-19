@@ -39,7 +39,7 @@ cloudflare/  the Workers that serve the site and the demo, and their configs (D1
 docs/        product, architecture, security, design, testing, and the decision register
 scripts/     repo tooling, with its tests
 test/        cases the dashboard and the app share (headline-cases.json)
-.github/     CI, the pr-checklist job, the two release workflows
+.github/     CI, the pr-checklist job, the two release workflows, the live-site check
 ```
 
 ## Commands

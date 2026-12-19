@@ -45,8 +45,10 @@ beside the code.
   installed only by the site's commands. minitart itself still has no dependency (D07), and a
   change to the site's packages releases nothing (D16).
 - Workers Builds runs no build command of its own: `cloudflare/site.jsonc` names the build,
-  and wrangler runs it before every deploy and Preview. The build watch paths include
-  `README.md`, `docs/`, `src/cli.ts` and `src/site.ts`, so a docs change is published.
+  and wrangler runs it before every deploy and Preview. Every push builds the site
+  (its build watch path is `*`), so a docs change is published, and
+  `.github/workflows/live-site.yml` fails when the site or the demo does not serve main's
+  commit.
 - A page of `docs/` is written for GitHub and the site at once: relative links, headings
   GitHub can link to, images from `site/public/` so both can show them.
 - `pnpm docs:lint` runs Vale over `README.md` and `docs/`: an em dash or a run-on sentence

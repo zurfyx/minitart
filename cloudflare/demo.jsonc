@@ -8,10 +8,10 @@
 //   npx wrangler@4.176.0 deploy --config cloudflare/demo.jsonc
 // and every other branch
 //   npx wrangler@4.176.0 preview --config cloudflare/demo.jsonc
-// Its build watch paths are cloudflare/*, dashboard/*, demo/*, src/*,
-// scripts/build-demo.mjs, package.json (its build command) and .nvmrc (the Node that runs
-// it): what the demo is built from. Change those commands and paths
-// together with this file. The build needs the Node of `.nvmrc` (it strips TypeScript with
+// Its build watch path is `*`, in both tabs, as the site's is (cloudflare/site.jsonc): every
+// push builds it. The build writes the commit it was made from to /version.txt, which
+// .github/workflows/live-site.yml checks against main. Change those commands together with
+// this file. The build needs the Node of `.nvmrc` (it strips TypeScript with
 // Node's own `stripTypeScriptTypes`), which Workers Builds reads; no build variable repeats
 // it. It needs no package either, so the Worker's build variable
 // SKIP_DEPENDENCY_INSTALL is `true`, as the site's is.

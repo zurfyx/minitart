@@ -203,6 +203,17 @@ for (const file of [...built].filter((name) => /\.(md|txt)$/.test(name))) {
   }
 }
 
+// The commit the build is made from, which .github/workflows/live-site.yml reads (D35).
+let version = '';
+try {
+  version = readFileSync(join(out, 'version.txt'), 'utf8');
+} catch {
+  // No file: the check below reports it.
+}
+if (!/^([0-9a-f]{40}(-dirty)?|unknown)\n$/.test(version)) {
+  problems.push('version.txt: the build names no commit (scripts/write-version.mjs)');
+}
+
 if (problems.length > 0) {
   console.error(
     `The site has ${problems.length} broken link${problems.length > 1 ? 's' : ''} or page${problems.length > 1 ? 's' : ''}:`,

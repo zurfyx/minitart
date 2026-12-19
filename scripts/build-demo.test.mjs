@@ -138,3 +138,10 @@ test('the demo runs its made-up Mac for minutes on the stand-ins, and none is ca
   await stopping;
   assert.deepEqual(errors, [], 'nothing went wrong, and no stand-in was called');
 });
+
+test('the demo names the commit it is made from, for the live-site check', () => {
+  assert.match(
+    readFileSync(join(out, 'version.txt'), 'utf8'),
+    /^([0-9a-f]{40}(-dirty)?|unknown)\n$/,
+  );
+});

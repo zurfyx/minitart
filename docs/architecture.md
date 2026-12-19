@@ -129,7 +129,8 @@ is kept.
 | `test/headline-cases.json`                                                   | The headline cases the dashboard and the menu bar app are both held to                                                          |
 | `Formula/`, `Casks/`, `scripts/release*.mjs`, `scripts/update-tap.sh`        | The formula's and the app cask's templates, and the release tooling                                                             |
 | `scripts/pr-checklist.mjs`                                                   | The pr-checklist job ([D13](decisions/D13-a-pull-request-shows-its-work.md))                                                    |
-| `.github/workflows/`                                                         | `ci.yml`, `pr.yml`, `release.yml`, `release-app.yml`                                                                            |
+| `scripts/write-version.mjs`, `.github/workflows/live-site.yml`               | The commit each build is made from, at `/version.txt`; after a push to main, a check that both hosts serve it                   |
+| `.github/workflows/`                                                         | `ci.yml`, `pr.yml`, `release.yml`, `release-app.yml`, `live-site.yml`                                                           |
 | `site/`                                                                      | minitart.dev: the landing page, and README.md and the published docs as its docs, built by Astro (D35)                          |
 | `src/cli.ts`, `scripts/cli-reference.mjs`                                    | The commands and flags, made into `--help` and `docs/commands.md`; `scripts/cli.test.mjs` holds the docs to them                |
 | `.vale/`, `.agents/skills/`, `scripts/docs-*.mjs`                            | The docs' prose rules, the skills an agent reads before docs or CLI work, and `pnpm docs:check`                                 |

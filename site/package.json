@@ -6,7 +6,7 @@
   "type": "module",
   "scripts": {
     "dev": "astro dev",
-    "build": "astro build && node scripts/check-links.mjs",
+    "build": "astro build && node ../scripts/write-version.mjs dist && node scripts/check-links.mjs",
     "check": "astro check"
   },
   "engines": {
