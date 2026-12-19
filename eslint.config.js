@@ -4,11 +4,11 @@ import globals from 'globals';
 import tseslint from 'typescript-eslint';
 
 export default tseslint.config(
-  { ignores: ['node_modules/', '**/dist/', '**/.wrangler/'] },
+  { ignores: ['**/node_modules/', '**/dist/', '**/.wrangler/', 'site/.astro/'] },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {
-    files: ['src/**/*.ts', 'scripts/**/*.mjs', '*.config.js'],
+    files: ['src/**/*.ts', 'scripts/**/*.mjs', '*.config.js', 'site/**/*.{ts,mjs}'],
     languageOptions: { globals: globals.node },
   },
   {
@@ -29,7 +29,7 @@ export default tseslint.config(
     },
   },
   {
-    files: ['dashboard/**/*.js', 'site/**/*.js'],
+    files: ['dashboard/**/*.js'],
     languageOptions: { globals: globals.browser },
   },
   {

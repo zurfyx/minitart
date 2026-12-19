@@ -22,6 +22,7 @@ import { ApiMeter, type ApiUsage } from './github/meter.ts';
 import type { GitHub } from './github/types.ts';
 import { Home } from './home.ts';
 import { SITE } from './site.ts';
+import { parseOptions, usage } from './cli.ts';
 import {
   buildImage,
   latestRunner,
@@ -51,25 +52,8 @@ import { TartCli, type Network, type Tart } from './tart.ts';
 import { BREW_SERVICE_LABELS, installKind, Running, serviceArgs, upgradeSteps } from './upgrade.ts';
 import { VERSION } from './version.ts';
 
-const USAGE = `minitart: GitHub Actions runners on your own Mac, every job in a fresh VM
-
-  minitart start                  run the manager and its dashboard
-      --port <n>                  the dashboard's port (default 4141)
-      --unsafe-shared-network     let VMs reach your LAN (for trying minitart out only)
-      --demo                      made-up jobs and VMs, to look at the dashboard
-  minitart doctor                 check that this Mac is set up
-      --fix                       run the fixes that need the Mac's password, asking for it
-  minitart upgrade                a new minitart: jobs finish, the software changes, it restarts
-      --now                       do not wait for running jobs; they fail and can be re-run
-  minitart drain | resume         start no new jobs (the running ones finish) | start them again
-  minitart image build <kind>     build the image job VMs are cloned from: linux or macos
-      --from <image>              the image to start from
-  minitart selftest               boot a VM and check what it can reach
-  minitart service install        start minitart at login (takes the same flags as start)
-  minitart service uninstall
-  minitart --version
-
-${SITE}`;
+/** What `--help` prints: made from src/cli.ts, as docs/commands.md is. */
+const USAGE = usage(SITE);
 
 /** The output of this many VMs is kept on disk; older files are deleted. */
 const KEPT_VM_LOGS = 50;
@@ -671,16 +655,9 @@ async function start(flags: { port: number; network: Network; demo: boolean }): 
 async function main(): Promise<number> {
   const { values, positionals } = parseArgs({
     allowPositionals: true,
-    options: {
-      port: { type: 'string', default: process.env['MINITART_PORT'] ?? '4141' },
-      'unsafe-shared-network': { type: 'boolean', default: false },
-      demo: { type: 'boolean', default: false },
-      from: { type: 'string' },
-      fix: { type: 'boolean', default: false },
-      now: { type: 'boolean', default: false },
-      version: { type: 'boolean', default: false },
-      help: { type: 'boolean', short: 'h', default: false },
-    },
+    options: parseOptions(
+      process.env['MINITART_PORT'] ? { port: process.env['MINITART_PORT'] } : {},
+    ),
   });
   const [command, ...rest] = positionals;
   const network: Network = values['unsafe-shared-network'] ? 'shared' : 'softnet';
@@ -701,7 +678,7 @@ async function main(): Promise<number> {
     await start({
       port,
       network,
-      demo: values.demo,
+      demo: values.demo === true,
     });
     return new Promise(() => {});
   }
@@ -824,7 +801,7 @@ async function main(): Promise<number> {
         'minitart: the firewall rule is not installed, so the VM that builds the image can reach what this Mac serves to every network. `minitart doctor --fix` installs it.',
       );
     }
-    const from = values.from ?? UPSTREAM[pool];
+    const from = typeof values.from === 'string' ? values.from : UPSTREAM[pool];
     const runner = await latestRunner(pool);
     // Kept with minitart's events (D30), beside the history a running minitart writes to.
     const keep = (detail: Record<string, unknown>) => {

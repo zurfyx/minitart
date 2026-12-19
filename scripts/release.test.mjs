@@ -21,7 +21,7 @@ test('what ships is the code and what it runs, not its tests or the docs', () =>
     'scripts/release.test.mjs',
     'docs/setup.md',
     'README.md',
-    'site/index.html',
+    'site/src/pages/index.astro',
     '.github/workflows/ci.yml',
     'package.json.bak',
     'Formula/minitart.rb',

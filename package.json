@@ -27,6 +27,13 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "test": "node --test \"src/**/*.test.ts\" \"scripts/**/*.test.mjs\" \"dashboard/**/*.test.mjs\"",
+    "docs:setup": "node scripts/install-vale.mjs",
+    "docs:lint": "node scripts/docs-lint.mjs",
+    "docs:check": "node scripts/docs-check.mjs",
+    "docs:reference": "node scripts/cli-reference.mjs",
+    "site:dev": "pnpm --dir site install --frozen-lockfile && pnpm --dir site dev",
+    "site:build": "pnpm --dir site install --frozen-lockfile && pnpm --dir site build",
+    "site:check": "pnpm --dir site install --frozen-lockfile && pnpm --dir site check",
     "prepare": "husky"
   },
   "lint-staged": {

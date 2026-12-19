@@ -3,7 +3,7 @@
 A very small manager for GitHub Actions runners on the owner's own Mac mini: every job runs
 in a fresh Tart VM that reaches the internet and nothing private, and is deleted when the
 job ends. One Node process (the manager and its dashboard), a menu bar app that watches it
-(`app/`, D26), and one static website. It is public, and it holds a credential with
+(`app/`, D26), and one website with its docs (D35). It is public, and it holds a credential with
 administration rights on its owner's repos, so smallness and the security model come before
 features.
 
@@ -13,8 +13,9 @@ features.
 - `docs/architecture.md`: the system shape: the life of a job, the parts, the GitHub calls
 - `docs/security.md`: what a job can and cannot do, and what is not covered. **A change that
   touches a row of its table changes the table in the same pull request.**
-- `docs/setup.md`: setting a Mac up, step by step. A change to a command, a flag or what
-  `doctor` prints changes this file in the same pull request.
+- `docs/setup.md`: setting a Mac up, step by step. Its commands are checked against
+  `src/cli.ts` by `pnpm test`; a change to a step, or to what `doctor` prints, changes this
+  file in the same pull request.
 - `docs/release.md`: how a push to `main` becomes a release and reaches the Homebrew tap
 - `docs/design.md`: the look of the dashboard and the site, and the rules it follows
 - `docs/testing.md`: the test layers, and what can only be tested on the Mac
@@ -33,7 +34,7 @@ images/      the scripts that turn an upstream image into a job image (D11)
 firewall/    the pf rule that keeps a VM off the Mac's own services, and its removal (D21)
 Formula/     the Homebrew formula's template; a release fills in its version (D16)
 Casks/       the menu bar app's cask template; its release fills in version and sha256 (D26)
-site/        minitart.dev, one static page (D15)
+site/        minitart.dev: the landing page, and README.md and docs/ as its docs (D35)
 cloudflare/  the Workers that serve the site and the demo, and their configs (D15, D28)
 docs/        product, architecture, security, design, testing, and the decision register
 scripts/     repo tooling, with its tests
@@ -52,7 +53,10 @@ pnpm typecheck        # strict TS (tsc, no emit): must pass before every commit
 pnpm lint             # ESLint
 pnpm format:check     # Prettier
 pnpm test             # node --test over src/**/*.test.ts, scripts/**/*.test.mjs and dashboard/**/*.test.mjs
-node src/main.ts doctor [--fix] | upgrade | drain | resume | selftest | image build <kind> | service install | service uninstall
+node src/main.ts --help         # every command: docs/commands.md, made from src/cli.ts
+pnpm docs:check                 # the command reference is current, the docs' commands are real
+pnpm docs:lint                  # the prose rules (Vale; `pnpm docs:setup` fetches it once)
+pnpm site:build                 # the site into site/dist, and every link on it checked
 node scripts/release.mjs plan   # what a push to main would release (docs/release.md)
 (cd app && swift test)          # the menu bar app's tests
 scripts/app.sh                  # builds app/build/minitart.app, signed for this Mac only
@@ -86,7 +90,7 @@ node scripts/release-app.mjs plan   # what a push to main would release of the a
   Tart in memory, and the manager is tested whole against them (`docs/testing.md`).
 - **Every feature ships with tests**, and anything security-relevant gets a test that names
   the rule it holds.
-- **Design**: colours, fonts and radii come from `dashboard/tokens.css`; `site/tokens.css`
+- **Design**: colours, fonts and radii come from `dashboard/tokens.css`; `site/public/tokens.css`
   is a copy and a test keeps them identical. No raw colours elsewhere. A state is a glyph
   and a word in the state's colour, never the colour alone. Motion only on a change of state
   (`docs/design.md`).
@@ -113,13 +117,48 @@ node scripts/release-app.mjs plan   # what a push to main would release of the a
   `contents: read` permissions, checkouts with `persist-credentials: false`. The `zizmor` CI
   job must stay clean. CI runs on GitHub's hosted runners, never on minitart (D05).
 
+## What to run
+
+Run what the change calls for, then say in the PR what you ran. A check that did not run
+has not passed.
+
+| you changed                              | run                                                      |
+| ---------------------------------------- | -------------------------------------------------------- |
+| code in `src/`, `dashboard/`, `scripts/` | `pnpm typecheck`, `pnpm lint`, `pnpm test`               |
+| a command or a flag (`src/cli.ts`)       | the `changing-the-cli` skill, then `pnpm docs:reference` |
+| a page in `README.md` or `docs/`         | `pnpm docs:check`, `pnpm docs:lint`, `pnpm site:build`   |
+| the site, in `site/`                     | `pnpm site:check`, `pnpm site:build`, then look at it    |
+| `cloudflare/`                            | the `wrangler dev` command at the top of its config      |
+| a skill, or this file                    | `pnpm test`                                              |
+| anything, before pushing                 | the pre-push hook: typecheck, lint, format, test         |
+
+## Skills
+
+A procedure for one part of the repository lives in a skill, `.agents/skills/<name>/SKILL.md`,
+linked from `.claude/skills/`. Read it before that work.
+
+| before you                                                      | read               |
+| --------------------------------------------------------------- | ------------------ |
+| write or edit `README.md`, a page in `docs/` or the site's copy | `docs-voice`       |
+| add, remove or change a command or a flag                       | `changing-the-cli` |
+| call a docs change done                                         | `review-docs`      |
+
+## What goes in this file
+
+An agent loads this file whole at the start of every session, so it holds what every change
+needs and nothing else. A line is added when an agent got something wrong without it. A
+procedure, or a rule for one part of the repository, goes in a skill. What a tool can read
+from the code is left out. The file has a ceiling, held by `scripts/agent-files.test.mjs`:
+to go over it, cut something, move it to a skill, or raise the ceiling in the same pull
+request and say why.
+
 ## Before a PR
 
 CI has no AI in it. It checks that you did these and wrote them down (D13); it cannot check
 that you did them well.
 
 1. **Look at it.** Run what you changed and look at the result: `pnpm demo` for the
-   dashboard, `site/index.html` for the website, in light and dark, at 1440px and 390px
+   dashboard, `pnpm site:dev` for the website, in light and dark, at 1440px and 390px
    wide. For the menu bar app, `scripts/app.sh`, then open `app/build/minitart.app` against
    `pnpm demo`, or
    `app/build/minitart.app/Contents/MacOS/minitart-app --render-marks <folder>` for every

@@ -1,0 +1,54 @@
+# D35: The site publishes the docs, built by Astro from the repository's own Markdown
+
+Status: `DECIDED`
+
+## Decision
+
+minitart.dev has the docs beside its landing page: `README.md` at `/docs`, and each page the
+README's "Documentation" section lists at `/docs/<page>`. The pages are the files GitHub
+shows, rendered as they are: neither copy repeats the other. A link between pages becomes the
+site's own address, and a link to any other file goes to it on GitHub.
+
+The README's section is the one list of published pages, and the sidebar is read from it.
+The other pages of `docs/` are for whoever changes minitart and are named, each, in
+`INTERNAL` (`site/src/repo-docs.ts`); `docs/decisions/` is kept back whole. A page of `docs/`
+in neither list fails the build, so a new page is published or kept back on purpose.
+
+The command reference, `docs/commands.md`, is made from `src/cli.ts`, the one list of
+minitart's commands and flags; `minitart --help` is made from it too. A check fails when the
+reference is stale, when `main.ts` handles a command `src/cli.ts` does not list, and when a
+page shows a `minitart …` command or flag that minitart does not have.
+
+Astro builds the site from `site/` into `site/dist`: the landing page as it was written, the
+docs pages, a Markdown copy of each page at its address plus `.md`, `llms.txt`,
+`llms-full.txt`, a sitemap, `robots.txt` and a 404 page. The build fails when a link or an
+anchor on the site leads nowhere, when a heading loses the id GitHub gives it, or when a page
+does not load the analytics beacon once (D34) or names another canonical address.
+
+## Why
+
+The owner wanted the docs on the site, and wanted them never to fall behind the code. A
+second copy of the docs would; the repository's own files cannot, and the checks hold what a
+tool can read (commands, flags, links) to the code.
+
+Astro renders Markdown with GitHub's ids and builds static files with no server (D15). The
+landing page stays one hand-written page with its own stylesheet: Astro adds nothing to it.
+
+Not the docs on GitHub only: a reader deciding whether to run minitart reads the site, and
+the security model is what earns their trust. Not every page of `docs/`: architecture,
+design, testing, release and the decisions are for whoever changes minitart, and read best
+beside the code.
+
+## Consequences
+
+- The site has a build and packages of its own, in `site/package.json` with its own lockfile,
+  installed only by the site's commands. minitart itself still has no dependency (D07), and a
+  change to the site's packages releases nothing (D16).
+- Workers Builds runs no build command of its own: `cloudflare/site.jsonc` names the build,
+  and wrangler runs it before every deploy and Preview. The build watch paths include
+  `README.md`, `docs/`, `src/cli.ts` and `src/site.ts`, so a docs change is published.
+- A page of `docs/` is written for GitHub and the site at once: relative links, headings
+  GitHub can link to, images from `site/public/` so both can show them.
+- `pnpm docs:lint` runs Vale over `README.md` and `docs/`: an em dash or a run-on sentence
+  fails CI, and long sentences, long table cells, the words to avoid and the amendment words
+  of D14 are flagged. The rules are the `docs-voice` skill's, in `.vale/styles/Minitart`.

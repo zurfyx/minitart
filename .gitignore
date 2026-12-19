@@ -15,3 +15,6 @@ app/build/
 
 demo/dist/
 .wrangler/
+
+# The site's build and what Astro writes beside it.
+site/.astro/

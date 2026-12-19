@@ -9,13 +9,18 @@ import { test } from 'node:test';
 const root = fileURLToPath(new URL('..', import.meta.url));
 const BEACON = 'static.cloudflareinsights.com/beacon.min.js';
 
+// Every page of the site renders this component once: site/scripts/check-links.mjs checks the
+// build. Here, the component itself.
 test('the site loads the beacon once, with its token', () => {
-  const page = readFileSync(new URL('../site/index.html', import.meta.url), 'utf8');
+  const page = readFileSync(
+    new URL('../site/src/components/Analytics.astro', import.meta.url),
+    'utf8',
+  );
   const scripts = [...page.matchAll(/<script\b[^>]*>/g)].map(([tag]) => tag);
   assert.equal(scripts.filter((tag) => tag.includes(BEACON)).length, 1);
   assert.ok(page.includes(`src="https://${BEACON}"`));
   const config = /data-cf-beacon='([^']*)'/.exec(page)?.[1];
-  assert.ok(config, 'site/index.html: no data-cf-beacon');
+  assert.ok(config, 'site/src/components/Analytics.astro: no data-cf-beacon');
   assert.match(JSON.parse(config).token, /^[0-9a-f]{32}$/);
 });
 
@@ -32,6 +37,7 @@ test('no file but the site and the docs names the beacon', () => {
   }
   assert.deepEqual(found.split('\n').filter(Boolean).sort(), [
     'scripts/analytics.test.mjs',
-    'site/index.html',
+    'site/scripts/check-links.mjs',
+    'site/src/components/Analytics.astro',
   ]);
 });

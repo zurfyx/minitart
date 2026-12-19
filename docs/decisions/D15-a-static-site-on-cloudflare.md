@@ -1,14 +1,14 @@
-# D15: minitart.dev is one static page, on Cloudflare
+# D15: minitart.dev is a static site, on Cloudflare
 
 Status: `DECIDED`
 
 ## Decision
 
-The website is `site/`: one HTML page, one stylesheet, images. No framework and no build.
-It uses the dashboard's tokens (`site/tokens.css` is a copy of `dashboard/tokens.css`, kept
+The website is static files: the landing page and the docs, built from `site/` (D35). It uses
+the dashboard's tokens (`site/public/tokens.css` is a copy of `dashboard/tokens.css`, kept
 identical by a test).
 
-A Cloudflare Worker serves the folder as static assets (`cloudflare/site.jsonc`). Its script
+A Cloudflare Worker serves the build as static assets (`cloudflare/site.jsonc`). Its script
 (`cloudflare/worker.ts`, tested beside it) sees every request first: one to another of the
 site's addresses gets a 308 to minitart.dev with the same path and query, and every answer
 carries `Strict-Transport-Security`. Workers Builds, connected to this repo in the Cloudflare
@@ -17,9 +17,9 @@ dashboard, deploys every push to `main` and gives every other branch a Preview a
 
 ## Why
 
-The site says what minitart is, shows the dashboard and links to the repo. A page that does
-that needs no generator. If the docs outgrow the repo's Markdown, a docs site is a new
-decision.
+The site says what minitart is, shows the dashboard and publishes the docs. Static files need
+no server to run, pay for or watch, and a Worker in front of them is enough to give the site
+one address and its headers.
 
 ## Consequences
 
@@ -47,5 +47,5 @@ decision.
   posts that cannot be edited link to the rovira.sh ones, and so does the homepage of a GitHub
   App whose manifest named them. The Worker redirects any host but the site's own, so an
   address is added by adding a route, with no second list.
-- The screenshots on the page are taken from `pnpm demo` and committed: the dashboard's in a
-  browser, the menu bar's with the menu bar app watching the demo.
+- The screenshots on the landing page are taken from `pnpm demo` and committed: the
+  dashboard's in a browser, the menu bar's with the menu bar app watching the demo.

@@ -1,0 +1,255 @@
+/*
+ * The docs pages and the 404 (D35): the landing page's style.css and the dashboard's tokens,
+ * with a sidebar read from the README's Documentation section and the repository's Markdown as
+ * the article. No colour of its own: src/tokens.test.ts holds it to the tokens.
+ */
+
+.docs {
+  display: grid;
+  grid-template-columns: 13rem minmax(0, 1fr);
+  gap: 48px;
+  padding: 32px 0 0;
+  border-top: 1px solid var(--rule);
+}
+
+.sidebar {
+  position: sticky;
+  top: 24px;
+  align-self: start;
+  display: grid;
+  gap: 24px;
+  font-size: 15px;
+}
+
+.sidebar section {
+  padding: 0;
+}
+
+.sidebar h2 {
+  margin: 0 0 8px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 650;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.sidebar ul {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sidebar a {
+  display: block;
+  margin-left: -10px;
+  padding: 4px 10px;
+  border-radius: var(--radius);
+  color: var(--body);
+  text-decoration: none;
+}
+
+.sidebar a:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+
+.sidebar a[aria-current='page'] {
+  background: var(--hover);
+  box-shadow: inset 3px 0 0 var(--accent);
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.eyebrow {
+  margin: 0 0 12px;
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 650;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.prose {
+  max-width: 72ch;
+}
+
+.prose > :first-child {
+  margin-top: 0;
+}
+
+.prose h1 {
+  max-width: none;
+  margin: 0 0 24px;
+  font-size: clamp(32px, 4.4vw, 44px);
+}
+
+.prose h2 {
+  margin: 48px 0 16px;
+  padding-top: 24px;
+  border-top: 1px solid var(--rule);
+}
+
+.prose h3 {
+  margin: 32px 0 8px;
+  font-size: 19px;
+}
+
+.prose h4 {
+  margin: 24px 0 8px;
+  color: var(--ink);
+}
+
+.prose :is(h2, h3, h4)[id] {
+  scroll-margin-top: 24px;
+}
+
+.prose p,
+.prose ul,
+.prose ol,
+.prose table,
+.prose pre,
+.prose blockquote,
+.prose picture {
+  margin: 0 0 16px;
+}
+
+.prose ul,
+.prose ol {
+  padding-left: 24px;
+}
+
+.prose li + li {
+  margin-top: 6px;
+}
+
+/* A long command or path in a sentence wraps; in a table's first column it reads as one word. */
+.prose code {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.prose td:first-child code {
+  white-space: nowrap;
+}
+
+.prose pre {
+  padding: 14px 18px;
+  background: var(--code-bg);
+  color: var(--ink);
+  overflow-x: auto;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  font-size: 15px;
+  line-height: 1.55;
+}
+
+.prose pre code {
+  padding: 0;
+  background: none;
+  white-space: pre;
+  overflow-wrap: normal;
+}
+
+.prose table {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+  border-collapse: collapse;
+  font-size: 15px;
+}
+
+.prose th,
+.prose td {
+  padding: 8px 12px 8px 0;
+  border-bottom: 1px solid var(--rule);
+  text-align: left;
+  vertical-align: top;
+}
+
+.prose th {
+  border-bottom-color: var(--rule-strong);
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.prose blockquote {
+  padding-left: 16px;
+  border-left: 3px solid var(--accent);
+  color: var(--body);
+}
+
+.prose img {
+  max-width: 100%;
+  height: auto;
+  border: 1px solid var(--rule-strong);
+  border-radius: 10px;
+}
+
+.pager {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+  max-width: 72ch;
+  margin-top: 56px;
+}
+
+.pager a {
+  display: grid;
+  gap: 2px;
+  padding: 14px 16px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  text-decoration: none;
+}
+
+.pager a:hover {
+  border-color: var(--accent);
+}
+
+.pager .next {
+  grid-column: 2;
+  text-align: right;
+}
+
+.pager small {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.pager span {
+  font-weight: 600;
+}
+
+.source {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 24px;
+  margin: 24px 0 0;
+  font-size: 14px;
+}
+
+.source a {
+  color: var(--muted);
+}
+
+.missing {
+  padding: 72px 0 24px;
+}
+
+@media (max-width: 760px) {
+  .docs {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 24px;
+  }
+
+  .sidebar {
+    position: static;
+    grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+    padding-bottom: 24px;
+    border-bottom: 1px solid var(--rule);
+  }
+}

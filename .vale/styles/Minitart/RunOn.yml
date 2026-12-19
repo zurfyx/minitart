@@ -1,0 +1,7 @@
+# docs-voice: a sentence over 80 words is never the right form. Split it, or make it a list.
+extends: occurrence
+message: 'This sentence is over 80 words. Split it, or make it a list.'
+scope: sentence
+level: error
+max: 80
+token: '[^\s]+'

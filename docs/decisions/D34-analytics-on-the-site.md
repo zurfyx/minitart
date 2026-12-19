@@ -4,8 +4,8 @@ Status: `DECIDED`
 
 ## Decision
 
-minitart.dev carries Cloudflare Web Analytics: one script tag at the end of
-`site/index.html`, the snippet the dashboard gives, as it is: a module script that loads
+minitart.dev carries Cloudflare Web Analytics: one script tag at the end of every page, in
+`site/src/components/Analytics.astro`, the snippet the dashboard gives, as it is: a module script that loads
 `static.cloudflareinsights.com/beacon.min.js` with the site's token, public by design. It
 counts page views and visits, where they came from (referrer, country, device), and how fast
 the page was for the visitor who loaded it: the Core Web Vitals (LCP, INP, CLS) of real

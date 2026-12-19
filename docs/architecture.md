@@ -130,11 +130,13 @@ is kept.
 | `Formula/`, `Casks/`, `scripts/release*.mjs`, `scripts/update-tap.sh`        | The formula's and the app cask's templates, and the release tooling                                                             |
 | `scripts/pr-checklist.mjs`                                                   | The pr-checklist job ([D13](decisions/D13-a-pull-request-shows-its-work.md))                                                    |
 | `.github/workflows/`                                                         | `ci.yml`, `pr.yml`, `release.yml`, `release-app.yml`                                                                            |
-| `site/`                                                                      | minitart.dev                                                                                                                    |
+| `site/`                                                                      | minitart.dev: the landing page, and README.md and the published docs as its docs, built by Astro (D35)                          |
+| `src/cli.ts`, `scripts/cli-reference.mjs`                                    | The commands and flags, made into `--help` and `docs/commands.md`; `scripts/cli.test.mjs` holds the docs to them                |
+| `.vale/`, `.agents/skills/`, `scripts/docs-*.mjs`                            | The docs' prose rules, the skills an agent reads before docs or CLI work, and `pnpm docs:check`                                 |
 | `cloudflare/`                                                                | The Workers that serve minitart.dev and demo.minitart.dev, their configs and Workers Builds commands (D15, D28)                 |
 | `scripts/cloudflare.test.mjs`, `scripts/analytics.test.mjs`                  | The Workers' redirects and headers; the analytics tag on the site and nowhere else (D34)                                        |
 
-There is no build step and no runtime dependency: Node runs the TypeScript files as they are
+minitart has no build step and no runtime dependency: Node runs the TypeScript files as they are
 ([D07](decisions/D07-typescript-run-as-it-is.md)).
 
 ## GitHub

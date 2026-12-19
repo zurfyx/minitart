@@ -1,0 +1,23 @@
+{
+  "name": "minitart-site",
+  "version": "0.0.0",
+  "private": true,
+  "description": "minitart.dev: the landing page and the docs, built from the repository's Markdown",
+  "type": "module",
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build && node scripts/check-links.mjs",
+    "check": "astro check"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "devDependencies": {
+    "@astrojs/check": "0.9.12",
+    "@astrojs/markdown-remark": "7.3.4",
+    "astro": "7.4.2",
+    "github-slugger": "2.0.0",
+    "typescript": "6.0.3"
+  },
+  "packageManager": "pnpm@10.14.0"
+}
