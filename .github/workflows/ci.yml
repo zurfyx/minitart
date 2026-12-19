@@ -63,6 +63,35 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm test
 
+  docs:
+    # The docs and the site (D35): the prose rules (Vale, pinned with its checksum in
+    # scripts/vale.json), the site's types, and its build, which fails on a broken link or
+    # anchor, a page GitHub would give another heading id, or a page without the analytics tag
+    # once. `pnpm test` already holds the command reference and the docs' commands to src/cli.ts.
+    name: docs
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+          cache-dependency-path: |
+            pnpm-lock.yaml
+            site/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm docs:setup
+      - run: pnpm docs:lint
+      - run: pnpm site:check
+        if: ${{ !cancelled() }}
+      - run: pnpm site:build
+        if: ${{ !cancelled() }}
+
   app:
     # The menu bar app (D26): its tests, and a build of minitart.app signed for the machine
     # only. Signing for distribution and notarizing happen in release-app.yml alone.

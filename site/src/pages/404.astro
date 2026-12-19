@@ -1,0 +1,16 @@
+---
+// The answer to an address the site does not have, with a 404 (cloudflare/site.jsonc's
+// not_found_handling).
+import Page from '../layouts/Page.astro';
+---
+
+<Page title="Not found · minitart" description="This page is not on minitart.dev.">
+  <main class="missing">
+    <h1>Nothing here.</h1>
+    <p class="lead">This address is not a page of minitart.dev.</p>
+    <p class="actions">
+      <a class="button" href="/">The front page</a>
+      <a href="/docs">The docs</a>
+    </p>
+  </main>
+</Page>

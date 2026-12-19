@@ -1,3 +1,10 @@
+---
+// minitart.dev's landing page (D35): one page, its own stylesheets (public/style.css and
+// public/tokens.css, the dashboard's tokens), as it was before the site had a build.
+import Analytics from '../components/Analytics.astro';
+import { SITE } from '../repo-docs.ts';
+---
+
 <!doctype html>
 <html lang="en">
   <head>
@@ -14,10 +21,10 @@
       content="GitHub Actions runners on your own Mac mini. Every job in a fresh VM, deleted when it ends."
     />
     <meta property="og:type" content="website" />
-    <meta property="og:url" content="https://minitart.dev" />
-    <meta property="og:image" content="https://minitart.dev/dashboard-light.png" />
+    <meta property="og:url" content={SITE} />
+    <meta property="og:image" content={`${SITE}/dashboard-light.png`} />
     <meta name="twitter:card" content="summary_large_image" />
-    <link rel="canonical" href="https://minitart.dev" />
+    <link rel="canonical" href={SITE} />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="icon" href="/icons/favicon-32.png" sizes="32x32" type="image/png" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
@@ -28,7 +35,7 @@
     <header class="top">
       <a class="name" href="/"><img src="/favicon.svg" alt="" width="22" height="22" /> minitart</a>
       <nav>
-        <a href="https://github.com/zurfyx/minitart/blob/main/docs/security.md">Security</a>
+        <a href="/docs/security">Security</a>
         <a href="https://github.com/zurfyx/minitart">GitHub</a>
       </nav>
     </header>
@@ -42,7 +49,7 @@
           home network.
         </p>
         <p class="actions">
-          <a class="button" href="https://github.com/zurfyx/minitart#set-it-up">Set it up</a>
+          <a class="button" href="/docs#set-it-up">Set it up</a>
           <a href="https://demo.minitart.dev">Try the demo</a>
           <a href="https://github.com/zurfyx/minitart">Read the code</a>
         </p>
@@ -120,7 +127,7 @@
           <div>
             <dt>The same isolation hosted runners have</dt>
             <dd>
-              One VM per job, on Apple's hypervisor, driven by
+              One VM per job, on Apple's hypervisor, driven by{' '}
               <a href="https://tart.run">Tart</a>. No folder is shared with a VM.
             </dd>
           </div>
@@ -162,10 +169,8 @@
           </div>
         </dl>
         <p>
-          What it does not cover is written down too:
-          <a href="https://github.com/zurfyx/minitart/blob/main/docs/security.md"
-            >the security model</a
-          >.
+          What it does not cover is written down too:{' '}
+          <a href="/docs/security">the security model</a>.
         </p>
       </section>
 
@@ -181,16 +186,11 @@
 
     <footer>
       <p>
-        MIT. By <a href="https://github.com/zurfyx">Gerard Rovira</a>. Built on
-        <a href="https://tart.run">Tart</a> and GitHub's
+        MIT. By <a href="https://github.com/zurfyx">Gerard Rovira</a>. Built on{' '}
+        <a href="https://tart.run">Tart</a> and GitHub's{' '}
         <a href="https://github.com/actions/runner">runner</a>.
       </p>
     </footer>
-    <!-- Cloudflare Web Analytics (D34): page views and Core Web Vitals, no cookies. -->
-    <script
-      type="module"
-      src="https://static.cloudflareinsights.com/beacon.min.js"
-      data-cf-beacon='{"token": "0fbd32f657644384a742a38ad08ed824"}'
-    ></script>
+    <Analytics />
   </body>
 </html>

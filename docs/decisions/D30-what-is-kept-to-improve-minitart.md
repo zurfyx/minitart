@@ -8,6 +8,9 @@ Besides the jobs (D24) and the charts' minutes (D27), `~/.minitart/history.db` k
 look back over how minitart is used needs, to find what to improve. Nothing of it leaves the
 Mac: minitart sends it nowhere, and it is read with `sqlite3` or `GET /api/records`.
 
+<!-- vale Minitart.RunOn = NO -->
+<!-- An inventory of columns, each item one long list of what is kept: a list in a sentence. -->
+
 - **Each job's start-up and end.** Its VM's steps: cloned, booted, its runner registered and
   listening, the job taken (as before), the runner's command ending and its exit code (the
   runner's own, or Tart's when the VM was stopped under it), the VM deleted. The CPUs and
@@ -36,6 +39,8 @@ Mac: minitart sends it nowhere, and it is read with `sqlite3` or `GET /api/recor
   and ended (and who asked: the dashboard, the command line, an upgrade), settings changed
   (which, by path such as `linux.memoryMb`, before and after), images built (kind, runner version, what from, and whether it
   worked). The `events` table, its detail as JSON, kept a year.
+
+<!-- vale Minitart.RunOn = YES -->
 
 Each is a whole number or a short word; one not known is null, never 0. A database from
 before gains the columns and tables where it is, and its rows read as not known.

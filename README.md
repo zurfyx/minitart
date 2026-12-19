@@ -12,8 +12,8 @@ how it keeps your Mac and your network out of a job's reach.
 **[Try the demo](https://demo.minitart.dev)**
 
 <picture>
-  <source srcset="site/dashboard-dark.png" media="(prefers-color-scheme: dark)" />
-  <img src="site/dashboard-light.png" alt="The minitart dashboard: what needs you, a timeline of the last hour's VMs, and the Mac's CPU, memory, network, disk and GPU" />
+  <source srcset="site/public/dashboard-dark.png" media="(prefers-color-scheme: dark)" />
+  <img src="site/public/dashboard-light.png" alt="The minitart dashboard: what needs you, a timeline of the last hour's VMs, and the Mac's CPU, memory, network, disk and GPU" />
 </picture>
 
 ## What you get
@@ -176,11 +176,26 @@ Rebuild an image now and then for the OS's patches and new tools.
 - **No secrets from the Mac.** A job gets its secrets from GitHub, as on a hosted runner.
 - **No fleets.** One Mac.
 
+## Documentation
+
+The same pages are at [minitart.dev/docs](https://minitart.dev/docs), which reads this section
+for its sidebar.
+
+### Using minitart
+
+| Page                                                              | What it covers                                                         |
+| ----------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| [Setup](docs/setup.md)                                            | Setting a Mac up, step by step                                         |
+| [Moving a repo from GitHub's runners](docs/moving-from-github.md) | Naming the runner, the tools a step calls, caches, public repos        |
+| [Security](docs/security.md)                                      | What a job can and cannot do, and what is not covered                  |
+| [Command reference](docs/commands.md)                             | Every command and flag, made from the same source as `minitart --help` |
+
 ## Read more
+
+How minitart is built, for whoever changes it:
 
 - [Product](docs/product.md): what it is and what it promises
 - [Architecture](docs/architecture.md): how it works, in one page
-- [Security](docs/security.md): what a job can and cannot do, and what is not covered
 - [Decisions](docs/decisions/README.md): every consequential choice, with its reasons
 
 ## Licence

@@ -51,7 +51,7 @@ How expensive is this to get wrong?
 | [D10](D10-the-dashboard.md)                    | The dashboard listens on the Mac itself only, and GitHub keeps the logs                                     | MED    | `DECIDED` |
 | [D11](D11-images-are-built-on-the-mac.md)      | Images are built on the Mac from an upstream image and readable scripts, with what no setup action provides | MED    | `DECIDED` |
 | [D22](D22-a-vm-needs-its-memory-first.md)      | A VM is started only when the Mac has the memory for it, each kind at its own size                          | LOW    | `DECIDED` |
-| [D15](D15-a-static-site-on-cloudflare.md)      | minitart.dev is one static page, on Cloudflare                                                              | LOW    | `DECIDED` |
+| [D15](D15-a-static-site-on-cloudflare.md)      | minitart.dev is a static site, on Cloudflare                                                                | LOW    | `DECIDED` |
 | [D20](D20-the-dashboard-on-a-tailnet.md)       | The dashboard on the tailnet, through Tailscale Serve, with the same access as at the Mac                   | MED    | `DECIDED` |
 | [D23](D23-what-the-dashboard-leads-with.md)    | The dashboard leads with what needs the owner, then shows the Mac's last hour                               | LOW    | `DECIDED` |
 | [D24](D24-a-year-of-history-in-sqlite.md)      | The jobs that ran are kept a year, in SQLite that Node has built in                                         | LOW    | `DECIDED` |
@@ -65,6 +65,7 @@ How expensive is this to get wrong?
 | [D32](D32-the-newest-runner-is-sent-in.md)     | The newest runner is kept on the Mac and sent into VMs whose image is older                                 | MED    | `DECIDED` |
 | [D33](D33-what-the-mac-writes-to-its-disk.md)  | What the Mac writes to its disk is measured, for the whole Mac, in the disk tile and a chart in History     | LOW    | `DECIDED` |
 | [D34](D34-analytics-on-the-site.md)            | The site counts its visits with Cloudflare Web Analytics; the demo counts nothing                           | LOW    | `DECIDED` |
+| [D35](D35-the-site-publishes-the-docs.md)      | The site publishes the docs, built by Astro from the repository's own Markdown                              | LOW    | `DECIDED` |
 | [D16](D16-how-minitart-is-installed.md)        | minitart is installed with Homebrew, released from every green main, and upgraded by `minitart upgrade`     | MED    | `DECIDED` |
 
 ## Tier 3: how the repo is worked on

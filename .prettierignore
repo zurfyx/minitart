@@ -1,2 +1,4 @@
 pnpm-lock.yaml
 dist/
+# Made by `pnpm docs:reference`, as src/cli.ts says: formatting it would make it stale.
+docs/commands.md

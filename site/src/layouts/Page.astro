@@ -1,0 +1,58 @@
+---
+// Every page but the landing page: the docs and the 404. The landing page's header, footer and
+// stylesheets, with docs.css for what only the docs have.
+import Analytics from '../components/Analytics.astro';
+import { SITE } from '../repo-docs.ts';
+import '../styles/docs.css';
+
+interface Props {
+  title: string;
+  description: string;
+  /** The page's address, for its canonical link; none for a page that has none (404). */
+  path?: string;
+}
+
+const { title, description, path } = Astro.props;
+const canonical = path === undefined ? undefined : new URL(path, SITE).href;
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:type" content="website" />
+    {canonical && <meta property="og:url" content={canonical} />}
+    <meta property="og:image" content={`${SITE}/dashboard-light.png`} />
+    <meta name="twitter:card" content="summary_large_image" />
+    {canonical && <link rel="canonical" href={canonical} />}
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="icon" href="/icons/favicon-32.png" sizes="32x32" type="image/png" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="stylesheet" href="/tokens.css" />
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body class="page">
+    <header class="top">
+      <a class="name" href="/"><img src="/favicon.svg" alt="" width="22" height="22" /> minitart</a>
+      <nav>
+        <a href="/docs">Docs</a>
+        <a href="/docs/security">Security</a>
+        <a href="https://github.com/zurfyx/minitart">GitHub</a>
+      </nav>
+    </header>
+    <slot />
+    <footer>
+      <p>
+        MIT. By <a href="https://github.com/zurfyx">Gerard Rovira</a>. Built on{' '}
+        <a href="https://tart.run">Tart</a> and GitHub's{' '}
+        <a href="https://github.com/actions/runner">runner</a>.
+      </p>
+    </footer>
+    <Analytics />
+  </body>
+</html>

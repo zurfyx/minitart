@@ -5,11 +5,15 @@ import { test } from 'node:test';
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8');
 
 test('the website uses the dashboard’s tokens, unchanged', () => {
-  assert.equal(read('../site/tokens.css'), read('../dashboard/tokens.css'));
+  assert.equal(read('../site/public/tokens.css'), read('../dashboard/tokens.css'));
 });
 
 test('no colour is named outside the tokens', () => {
-  for (const file of ['../dashboard/style.css', '../site/style.css']) {
+  for (const file of [
+    '../dashboard/style.css',
+    '../site/public/style.css',
+    '../site/src/styles/docs.css',
+  ]) {
     const colours = read(file).match(/#[0-9a-fA-F]{3,8}\b|\brgba?\(|\bhsla?\(/g) ?? [];
     assert.deepEqual(colours, [], file);
   }

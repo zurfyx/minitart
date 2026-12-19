@@ -3,7 +3,7 @@
 // here, so a change of address that misses a copy fails, whichever address it moves from.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { closeSync, existsSync, openSync, readFileSync, readSync } from 'node:fs';
+import { closeSync, existsSync, openSync, readFileSync, readSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
@@ -32,7 +32,8 @@ function files() {
     encoding: 'utf8',
   })
     .split('\0')
-    .filter((file) => file && existsSync(join(root, file)) && isText(file));
+    .filter((file) => file && existsSync(join(root, file)) && statSync(join(root, file)).isFile())
+    .filter(isText);
 }
 
 /** Whether a file is text: no NUL byte in its first 8 KB, as git judges it. */
@@ -75,16 +76,19 @@ test('the canonical link, the preview, the formula and the cask name the site', 
     ['Formula/minitart.rb', `homepage "${homepage}"`],
     // Homebrew's casks spell a homepage with its slash.
     ['Casks/minitart-app.rb', `homepage "${homepage}/"`],
-    ['site/index.html', `<link rel="canonical" href="${homepage}" />`],
-    ['site/index.html', `<meta property="og:url" content="${homepage}" />`],
+    // The site's pages take the address from src/site.ts, through site/src/repo-docs.ts.
+    ['site/src/repo-docs.ts', "import { SITE } from '../../src/site.ts';"],
+    ['site/src/pages/index.astro', '<link rel="canonical" href={SITE} />'],
+    ['site/src/pages/index.astro', '<meta property="og:url" content={SITE} />'],
+    ['site/astro.config.mjs', 'site: SITE,'],
   ];
   for (const [file, copy] of copies) assert.ok(read(file).includes(copy), `${file}: ${copy}`);
 });
 
-test("the link preview's image is on the site, and in site/", () => {
-  const image = /<meta property="og:image" content="([^"]+)"/.exec(read('site/index.html'))?.[1];
-  assert.ok(image, 'site/index.html: no og:image');
-  const url = new URL(image);
-  assert.equal(url.origin, homepage);
-  assert.ok(existsSync(join(root, 'site', url.pathname)), `site${url.pathname}`);
+test("the link preview's image is on the site, and in site/public/", () => {
+  const image = /<meta property="og:image" content=\{`\$\{SITE\}(\/[^`]+)`\} \/>/.exec(
+    read('site/src/pages/index.astro'),
+  )?.[1];
+  assert.ok(image, 'site/src/pages/index.astro: no og:image on the site');
+  assert.ok(existsSync(join(root, 'site/public', image)), `site/public${image}`);
 });

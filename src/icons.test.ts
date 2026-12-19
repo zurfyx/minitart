@@ -38,10 +38,10 @@ test('the manifest makes an installable app: a name, a start, and icons of the s
 
 test('the website has the dashboard’s icons, unchanged', () => {
   for (const [site, dashboard] of [
-    ['../site/favicon.svg', '../dashboard/favicon.svg'],
-    ['../site/favicon.ico', '../dashboard/favicon.ico'],
-    ['../site/apple-touch-icon.png', '../dashboard/icons/apple-touch-icon.png'],
-    ['../site/icons/favicon-32.png', '../dashboard/icons/favicon-32.png'],
+    ['../site/public/favicon.svg', '../dashboard/favicon.svg'],
+    ['../site/public/favicon.ico', '../dashboard/favicon.ico'],
+    ['../site/public/apple-touch-icon.png', '../dashboard/icons/apple-touch-icon.png'],
+    ['../site/public/icons/favicon-32.png', '../dashboard/icons/favicon-32.png'],
   ] as const) {
     assert.deepEqual(read(site), read(dashboard), site);
   }

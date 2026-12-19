@@ -1,0 +1,8 @@
+# docs-voice: one idea per sentence. Aim for under 25 words; over 40 is flagged for a second look.
+# A warning: a list of commands or names written as one sentence can be right.
+extends: occurrence
+message: 'This sentence is over 40 words. Can each idea have its own sentence?'
+scope: sentence
+level: warning
+max: 40
+token: '[^\s]+'
