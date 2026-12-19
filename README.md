@@ -90,8 +90,8 @@ and offers to start minitart, finish the setup or upgrade it when one is due. It
 login; its Settings menu turns that off.
 
 <picture>
-  <source srcset="site/menu-bar-dark.png" media="(prefers-color-scheme: dark)" />
-  <img src="site/menu-bar.png" width="447" alt="minitart's menu bar app open: the mark with 6 on its screen, the headline, the jobs running with how long each has run, what waits, Open Dashboard, Drain, Settings and Quit" />
+  <source srcset="site/public/menu-bar-dark.png" media="(prefers-color-scheme: dark)" />
+  <img src="site/public/menu-bar.png" width="447" alt="minitart's menu bar app open: the mark with 6 on its screen, the headline, the jobs running with how long each has run, what waits, Open Dashboard, Drain, Settings and Quit" />
 </picture>
 
 ### 2. Get the Mac ready

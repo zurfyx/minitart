@@ -2,6 +2,8 @@
 // minitart.dev's landing page (D35): one page, its own stylesheets (public/style.css and
 // public/tokens.css, the dashboard's tokens), as it was before the site had a build.
 import Analytics from '../components/Analytics.astro';
+import Footer from '../components/Footer.astro';
+import Header from '../components/Header.astro';
 import { SITE } from '../repo-docs.ts';
 ---
 
@@ -32,13 +34,7 @@ import { SITE } from '../repo-docs.ts';
     <link rel="stylesheet" href="/style.css" />
   </head>
   <body>
-    <header class="top">
-      <a class="name" href="/"><img src="/favicon.svg" alt="" width="22" height="22" /> minitart</a>
-      <nav>
-        <a href="/docs/security">Security</a>
-        <a href="https://github.com/zurfyx/minitart">GitHub</a>
-      </nav>
-    </header>
+    <Header />
 
     <main>
       <section class="hero">
@@ -184,13 +180,7 @@ import { SITE } from '../repo-docs.ts';
       </section>
     </main>
 
-    <footer>
-      <p>
-        MIT. By <a href="https://github.com/zurfyx">Gerard Rovira</a>. Built on{' '}
-        <a href="https://tart.run">Tart</a> and GitHub's{' '}
-        <a href="https://github.com/actions/runner">runner</a>.
-      </p>
-    </footer>
+    <Footer />
     <Analytics />
   </body>
 </html>

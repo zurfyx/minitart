@@ -5,6 +5,7 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { markdownLines } from '../site/src/repo-docs.ts';
 import { COMMANDS, GLOBAL_FLAGS, flag } from '../src/cli.ts';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
@@ -20,27 +21,23 @@ export function sources() {
 }
 
 /**
- * The code in a file: in Markdown, its fenced blocks' lines and its inline code spans; in a
- * page of the site, its <code> elements (its backticks are JavaScript's).
+ * The code in a file: in Markdown, its fenced blocks' lines and its inline code spans, with
+ * fences read as the site reads them (markdownLines); in a page of the site, its <code>
+ * elements (its backticks are JavaScript's).
  */
 export function codeIn(text, { markdown = true } = {}) {
-  if (!markdown) return [...text.matchAll(/<code[^>]*>([^<]+)<\/code>/g)].map((match) => match[1]);
+  const elements = (line) => [...line.matchAll(/<code[^>]*>([^<]+)<\/code>/g)].map((m) => m[1]);
+  if (!markdown) return elements(text);
   const code = [];
-  let fence = null;
-  for (const line of text.split('\n')) {
-    const marker = /^\s*(`{3,}|~{3,})/.exec(line);
-    if (fence) {
-      if (marker && marker[1][0] === fence[0] && marker[1].length >= fence.length) fence = null;
-      else code.push(line);
-      continue;
-    }
-    if (marker) {
-      fence = marker[1];
+  for (const { line, code: fenced } of markdownLines(text)) {
+    if (fenced) {
+      // The fence itself is not code.
+      if (!/^\s*(`{3,}|~{3,})/.test(line)) code.push(line);
       continue;
     }
     for (const span of line.matchAll(/(`+)(.+?)\1/g)) code.push(span[2]);
     // HTML in the Markdown shows a command in a <code> element.
-    for (const span of line.matchAll(/<code[^>]*>([^<]+)<\/code>/g)) code.push(span[1]);
+    code.push(...elements(line));
   }
   return code;
 }

@@ -2,7 +2,7 @@
  * minitart's command line: every command, its argument and its flags, in one place. `minitart
  * --help` (`usage`), the options `main.ts` parses (`parseOptions`) and the command reference,
  * docs/commands.md (`scripts/cli-reference.mjs`), are made from it, and
- * `scripts/docs-commands.test.mjs` holds every command the docs show to it. A new command or
+ * `scripts/cli.test.mjs` holds `main.ts` and every command the docs show to it. A new command or
  * flag is added here, then handled in `main.ts`.
  */
 

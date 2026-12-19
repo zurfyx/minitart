@@ -85,12 +85,14 @@ function check(where, url) {
 
 // 1. Every docs page and its Markdown copy is built, and the sidebar lists every page.
 let nav = [];
+let files = [];
 try {
   nav = docsNav();
+  files = publishedFiles();
 } catch (error) {
   problems.push(error.message);
 }
-for (const file of publishedFiles()) {
+for (const file of files) {
   const path = sitePath(file);
   if (!pageAt(path)) problems.push(`${file}: no page at ${path}`);
   if (!fileAt(`${path}.md`)) problems.push(`${file}: no Markdown copy at ${path}.md`);
@@ -98,7 +100,7 @@ for (const file of publishedFiles()) {
 
 // 2. GitHub's ids: each heading's text through github-slugger, as GitHub computes them.
 let headings = 0;
-for (const file of publishedFiles()) {
+for (const file of files) {
   const page = pageAt(sitePath(file));
   if (!page) continue;
   const slugger = new GithubSlugger();
@@ -141,6 +143,29 @@ for (const [file, { text }] of html) {
   }
 }
 
+// 3b. Every image a page shows is a file the site serves: a picture from the repository is
+// under site/public/, never a page of GitHub.
+let images = 0;
+for (const [file, { text }] of html) {
+  const base = new URL(`/${file.replace(/(^|\/)index\.html$/, '')}`, SITE);
+  const sources = [
+    ...[...text.matchAll(/<img\s[^>]*\bsrc="([^"]+)"/g)].map((match) => match[1]),
+    ...[...text.matchAll(/\bsrcset="([^"]+)"/g)].flatMap((match) =>
+      match[1].split(',').map((candidate) => candidate.trim().split(/\s+/)[0]),
+    ),
+  ];
+  for (const raw of sources) {
+    const url = parse(file, raw.replaceAll('&amp;', '&'), base);
+    if (!url) continue;
+    images += 1;
+    if (url.origin !== new URL(SITE).origin) {
+      problems.push(`${file}: shows ${raw}, which is not on the site: put it under site/public/`);
+    } else if (!fileAt(url.pathname)) {
+      problems.push(`${file}: shows ${url.pathname}, which is not on the site`);
+    }
+  }
+}
+
 // 4. Site links in what assistants read: every address of the site outside code, in any form.
 const sitePattern = new RegExp(`${SITE.replace(/[.]/g, '\\.')}[^\\s)>"'\\]]*`, 'g');
 for (const file of [...built].filter((name) => /\.(md|txt)$/.test(name))) {
@@ -165,5 +190,5 @@ if (problems.length > 0) {
 }
 const pages = nav.flatMap((group) => group.pages).length;
 console.log(
-  `Links: ${links} checked, ${headings} headings keep GitHub's ids, ${pages} docs pages in the sidebar.`,
+  `Links: ${links} checked, ${images} images shown, ${headings} headings keep GitHub's ids, ${pages} docs pages in the sidebar.`,
 );

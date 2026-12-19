@@ -16,8 +16,8 @@ export default defineConfig({
   // The landing page links its own stylesheets, as it always has: nothing to inline.
   devToolbar: { enabled: false },
   markdown: {
-    // Code in GitHub's colours, light or dark with the page (docs.css switches them).
-    shikiConfig: { themes: { light: 'github-light', dark: 'github-dark' }, defaultColor: 'light' },
+    // Code in the tokens' colours, as the dashboard shows it: no highlighter's palette.
+    syntaxHighlight: false,
     // The repository's Markdown, rendered as GitHub renders it: tables, no curled quotes, and
     // links between pages made into site addresses (src/rewrite-links.ts).
     processor: unified({ gfm: true, smartypants: false, rehypePlugins: [rewriteRepoLinks] }),

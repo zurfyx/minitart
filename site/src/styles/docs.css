@@ -137,6 +137,8 @@
 
 .prose pre {
   padding: 14px 18px;
+  background: var(--code-bg);
+  color: var(--ink);
   overflow-x: auto;
   border: 1px solid var(--rule);
   border-radius: var(--radius);
@@ -149,15 +151,6 @@
   background: none;
   white-space: pre;
   overflow-wrap: normal;
-}
-
-/* Shiki writes both themes; the page's scheme picks one. */
-@media (prefers-color-scheme: dark) {
-  .prose .astro-code,
-  .prose .astro-code span {
-    color: var(--shiki-dark) !important;
-    background-color: var(--shiki-dark-bg) !important;
-  }
 }
 
 .prose table {

@@ -80,9 +80,26 @@ export function sitePath(file: string): string | undefined {
   return publishedFiles().includes(file) ? pageAddress(file) : undefined;
 }
 
-/** The published pages: README.md and the pages the Documentation section lists. */
+let published: string[] | undefined;
+
+/**
+ * The published pages: README.md and the pages the Documentation section lists. Read once a
+ * process: a build, or a run of the link check, sees one README.
+ */
 export function publishedFiles(): string[] {
-  return docsNav().flatMap((group) => group.pages.map((page) => page.file));
+  published ??= docsNav().flatMap((group) => group.pages.map((page) => page.file));
+  return published;
+}
+
+/**
+ * A `srcset` with each candidate's address resolved: a list of `address [descriptor]`, comma
+ * separated.
+ */
+export function resolveSrcset(srcset: string, resolve: (target: string) => string): string {
+  return srcset
+    .split(',')
+    .map((candidate) => candidate.trim().replace(/^\S+/, (target) => resolve(target)))
+    .join(', ');
 }
 
 /**
@@ -290,10 +307,8 @@ export function publishedMarkdown(file: string, text = read(file)): string {
             /(!?\[[^\]]*\]\(\s*<?)([^\s)>]+)(>?(?:\s+(?:"[^"]*"|'[^']*'))?\s*\))/g,
             (_, open, target, close) => `${open}${link(target)}${close}`,
           )
-          .replace(
-            /\b(src|srcset|href)="([^"]+)"/g,
-            (_, name, target) => `${name}="${link(target)}"`,
-          ),
+          .replace(/\b(src|href)="([^"]+)"/g, (_, name, target) => `${name}="${link(target)}"`)
+          .replace(/\bsrcset="([^"]+)"/g, (_, set) => `srcset="${resolveSrcset(set, link)}"`),
       );
     })
     .join('\n');
