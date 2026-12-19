@@ -24,5 +24,5 @@ holds a credential with administration rights on the owner's repos, so nothing r
 
 ## Consequences
 
-- Pushes to `main` deploy the website ([D15](D15-a-static-site-on-vercel.md)).
+- Pushes to `main` deploy the website and the demo ([D15](D15-a-static-site-on-cloudflare.md)).
 - CI runs on GitHub's hosted runners: the repo is public ([D05](D05-private-repos-only.md)).

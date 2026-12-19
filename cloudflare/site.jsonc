@@ -1,0 +1,54 @@
+// minitart.dev on Cloudflare Workers (D15): site/, served as assets, behind cloudflare/site.ts,
+// which sends the site's other addresses to minitart.dev.
+//
+// Workers Builds (the Cloudflare dashboard, Worker "minitart", connected to zurfyx/minitart,
+// root directory the repository's) builds every push with no build command: site/ is served as
+// it is. main runs
+//   npx wrangler@4.176.0 deploy --config cloudflare/site.jsonc
+// and every other branch
+//   npx wrangler@4.176.0 preview --config cloudflare/site.jsonc
+// Its build watch paths are cloudflare/*, site/* and src/site.ts (the site's address): a
+// push that changes none of them builds nothing. Change those commands and paths together
+// with this file. Nothing else deploys, and no deploy secret is stored in GitHub. Serving
+// site/ needs no package, so the Worker's build variable SKIP_DEPENDENCY_INSTALL is `true`:
+// a push installs nothing.
+//
+// Before a pull request, run it with
+//   npx wrangler@4.176.0 dev --config cloudflare/site.jsonc
+{
+  "name": "minitart",
+  "main": "./site.ts",
+  "compatibility_date": "2026-12-01",
+  // The addresses production answers on, as Workers routes in their zones (minitart.dev,
+  // rovira.sh), both in this account. A route answers only for a proxied DNS record of its
+  // name, made by hand in the dashboard once; the route answers before anything the record
+  // points at is reached, and it points at nothing that answers (100::, or minitart.dev for
+  // a CNAME). All but minitart.dev redirect (cloudflare/worker.ts).
+  //
+  // Not custom domains: Cloudflare will not put one on a name that already has a record, so
+  // taking a name over from another host would mean deleting its record first, and every
+  // resolver that asked in between would be told it does not exist, for up to half an hour.
+  // A record turned proxied in place switches at once.
+  "routes": [
+    { "pattern": "minitart.dev/*", "zone_name": "minitart.dev" },
+    { "pattern": "www.minitart.dev/*", "zone_name": "minitart.dev" },
+    // The address minitart was first shared at, linked from posts that cannot be edited.
+    { "pattern": "minitart.rovira.sh/*", "zone_name": "rovira.sh" },
+  ],
+  // Production answers only on its own addresses; each branch's Preview answers on
+  // https://<branch>-minitart.rovira.workers.dev, which Cloudflare marks noindex.
+  "workers_dev": false,
+  "preview_urls": true,
+  // What each Preview has of its own (`wrangler preview` needs the block). Assets and
+  // compatibility come from above; the Worker has no bindings or variables to repeat here.
+  "previews": {},
+  "assets": {
+    "directory": "../site",
+    "binding": "ASSETS",
+    // The script sees every request first, so a page asked for at another address redirects.
+    "run_worker_first": true,
+    // / is index.html, and /index.html and /index redirect to it; an unknown path is a 404.
+    "html_handling": "auto-trailing-slash",
+    "not_found_handling": "none",
+  },
+}
