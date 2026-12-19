@@ -131,6 +131,8 @@ is kept.
 | `scripts/pr-checklist.mjs`                                                   | The pr-checklist job ([D13](decisions/D13-a-pull-request-shows-its-work.md))                                                    |
 | `.github/workflows/`                                                         | `ci.yml`, `pr.yml`, `release.yml`, `release-app.yml`                                                                            |
 | `site/`                                                                      | minitart.dev                                                                                                                    |
+| `cloudflare/`                                                                | The Workers that serve minitart.dev and demo.minitart.dev, their configs and Workers Builds commands (D15, D28)                 |
+| `scripts/cloudflare.test.mjs`, `scripts/analytics.test.mjs`                  | The Workers' redirects and headers; the analytics tag on the site and nowhere else (D34)                                        |
 
 There is no build step and no runtime dependency: Node runs the TypeScript files as they are
 ([D07](decisions/D07-typescript-run-as-it-is.md)).

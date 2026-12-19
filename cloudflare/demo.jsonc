@@ -1,0 +1,41 @@
+// demo.minitart.dev on Cloudflare Workers (D28): demo/dist, which scripts/build-demo.mjs writes
+// from the dashboard and src/, served as assets, behind cloudflare/demo.ts, which sets its
+// Content-Security-Policy.
+//
+// Workers Builds (the Cloudflare dashboard, Worker "minitart-demo", connected to
+// zurfyx/minitart, root directory the repository's) builds every push with
+// `pnpm demo:build`. main runs
+//   npx wrangler@4.176.0 deploy --config cloudflare/demo.jsonc
+// and every other branch
+//   npx wrangler@4.176.0 preview --config cloudflare/demo.jsonc
+// Its build watch paths are cloudflare/*, dashboard/*, demo/*, src/*,
+// scripts/build-demo.mjs, package.json (its build command) and .nvmrc (the Node that runs
+// it): what the demo is built from. Change those commands and paths
+// together with this file. The build needs the Node of `.nvmrc` (it strips TypeScript with
+// Node's own `stripTypeScriptTypes`), which Workers Builds reads; no build variable repeats
+// it. It needs no package either, so the Worker's build variable
+// SKIP_DEPENDENCY_INSTALL is `true`, as the site's is.
+//
+// Before a pull request, run it with `pnpm demo:build`, then
+//   npx wrangler@4.176.0 dev --config cloudflare/demo.jsonc
+{
+  "name": "minitart-demo",
+  "main": "./demo.ts",
+  "compatibility_date": "2026-12-01",
+  // A Workers route on a proxied record, as the site's are (cloudflare/site.jsonc). Not
+  // demo.minitart.rovira.sh: it is two names under rovira.sh, which the zone's certificate
+  // (rovira.sh, *.rovira.sh) does not cover, so a proxied record of it would fail every
+  // HTTPS request. Its own redirect to demo.minitart.dev answers it (D28).
+  "routes": [{ "pattern": "demo.minitart.dev/*", "zone_name": "minitart.dev" }],
+  "workers_dev": false,
+  "preview_urls": true,
+  // As the site's (cloudflare/site.jsonc).
+  "previews": {},
+  "assets": {
+    "directory": "../demo/dist",
+    "binding": "ASSETS",
+    "run_worker_first": true,
+    "html_handling": "auto-trailing-slash",
+    "not_found_handling": "none",
+  },
+}

@@ -34,6 +34,7 @@ firewall/    the pf rule that keeps a VM off the Mac's own services, and its rem
 Formula/     the Homebrew formula's template; a release fills in its version (D16)
 Casks/       the menu bar app's cask template; its release fills in version and sha256 (D26)
 site/        minitart.dev, one static page (D15)
+cloudflare/  the Workers that serve the site and the demo, and their configs (D15, D28)
 docs/        product, architecture, security, design, testing, and the decision register
 scripts/     repo tooling, with its tests
 test/        cases the dashboard and the app share (headline-cases.json)
@@ -103,8 +104,11 @@ node scripts/release-app.mjs plan   # what a push to main would release of the a
   `dashboard/`, `images/`, `firewall/` and `package.json` as minitart, and `app/` (but its
   tests) or `scripts/app.sh` as the menu bar app, its own `app-vX.Y.Z`, signed and
   notarized. Either must be fit to run on the owner's Mac the moment it merges.
-- Never deploy by hand (D15). Vercel deploys the website on pushes to `main`. No deploy
-  secret is stored in GitHub.
+- Never deploy by hand (D15). Cloudflare's Workers Builds deploys the website and the demo
+  on pushes to `main`, and a Preview of each from every other branch; the commands are in
+  `cloudflare/*.jsonc`. No deploy secret is stored in GitHub. A change under `cloudflare/` is
+  run before a PR with the `wrangler dev` command at the top of its config (the demo's after
+  `pnpm demo:build`).
 - Workflows: every action pinned to a full commit sha with a version comment,
   `contents: read` permissions, checkouts with `persist-credentials: false`. The `zizmor` CI
   job must stay clean. CI runs on GitHub's hosted runners, never on minitart (D05).

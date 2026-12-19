@@ -6,7 +6,6 @@ dist/
 *.log
 *.tsbuildinfo
 coverage/
-.vercel/
 
 AGENTS.local.md
 CLAUDE.local.md
@@ -15,3 +14,4 @@ app/.build/
 app/build/
 
 demo/dist/
+.wrangler/

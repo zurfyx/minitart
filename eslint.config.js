@@ -4,12 +4,29 @@ import globals from 'globals';
 import tseslint from 'typescript-eslint';
 
 export default tseslint.config(
-  { ignores: ['node_modules/', '**/dist/'] },
+  { ignores: ['node_modules/', '**/dist/', '**/.wrangler/'] },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {
     files: ['src/**/*.ts', 'scripts/**/*.mjs', '*.config.js'],
     languageOptions: { globals: globals.node },
+  },
+  {
+    // The Workers run in workerd, which has the Web's globals and none of Node's (D15).
+    files: ['cloudflare/**/*.ts'],
+    languageOptions: { globals: globals.serviceworker },
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        { patterns: [{ group: ['node:*'], message: 'A Worker runs in workerd, without Node.' }] },
+      ],
+      'no-restricted-globals': [
+        'error',
+        ...['process', 'Buffer', 'require', 'module', '__dirname', '__filename', 'global'].map(
+          (name) => ({ name, message: 'A Worker runs in workerd, without Node.' }),
+        ),
+      ],
+    },
   },
   {
     files: ['dashboard/**/*.js', 'site/**/*.js'],

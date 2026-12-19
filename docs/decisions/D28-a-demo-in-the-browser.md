@@ -4,21 +4,31 @@ Status: `DECIDED`
 
 ## Decision
 
-demo.minitart.dev shows the dashboard on a made-up Mac, the same one `minitart start
---demo` makes up. Nothing serves it but static files on Vercel: the manager, its history and
-the dashboard's API run in the page, and the dashboard's requests to `/api/` are answered by
-them instead of a server. Each visitor has a Mac of their own. Draining it, serving a repo or
-changing a setting changes only theirs, and it is gone when they close the page.
+demo.minitart.dev shows the dashboard on a made-up Mac, the same one `minitart start --demo`
+makes up. Nothing serves it but static files on Cloudflare: the manager, its history and the
+dashboard's API run in the page, and the dashboard's requests to `/api/` are answered by
+them instead of a server. Each visitor has a Mac of their own. Draining it, serving a repo
+or changing a setting changes only theirs, and it is gone when they close the page.
 
 The API's answers live in `src/api.ts`, apart from HTTP. The server (`server.ts`) still says
 who may ask, and asks `api.ts` for the answer; the demo page (`src/demo-page.ts`) asks it in
 the browser (`src/demo-browser.ts`, which `demo-page.ts` puts in the page). So the demo
 cannot drift from what minitart serves.
 
-`scripts/build-demo.mjs` builds it, on Vercel, into a folder of static files: the dashboard
+`scripts/build-demo.mjs` builds it into a folder of static files, `demo/dist`: the dashboard
 as it is, and the demo's TypeScript with its types stripped by Node's own
-`stripTypeScriptTypes`, a module a file. No bundler and no new dependency (D07). It is a
-second Vercel project from the same repo, rooted at `demo/`, next to the site's (D15).
+`stripTypeScriptTypes`, a module a file. No bundler and no new dependency (D07). A second
+Worker serves it, `minitart-demo` (`cloudflare/demo.jsonc`), deployed by Workers Builds next
+to the site's (D15), which runs `pnpm demo:build` first. Its script gives every
+answer a Content-Security-Policy that lets the page load only its own files, be framed by no
+one and send no referrer.
+
+demo.minitart.rovira.sh, the demo's first address, is answered by Vercel, which redirects it
+to demo.minitart.dev; its DNS record points there. It is two names under rovira.sh, which the
+zone's free certificate does not cover, so Cloudflare cannot answer it over HTTPS without a
+certificate of its own: an Advanced certificate, or a Workers custom domain, which Cloudflare
+puts only on a name with no DNS record, so its record would be deleted first and the name
+would not resolve for a while. That move is open, and the owner's call.
 
 ## Why
 
@@ -48,6 +58,5 @@ from it widens what the security model keeps closed.
   dashboard itself is not changed for the demo.
 - Creating the GitHub App is not in the demo: its made-up GitHub already has repos, so the
   page never offers it. A job's log comes from the made-up GitHub, as everything else does.
-- The Vercel project builds with `../scripts/build-demo.mjs`, outside its root: Vercel's
-  setting that includes files outside the root directory must stay on (it is by default).
-- The demo's subdomain needs a DNS record at the domain's DNS host, pointing to Vercel.
+- The demo has no analytics (D34): it is built from the dashboard, which runs on the owner's
+  Mac and must not call out to anyone.
