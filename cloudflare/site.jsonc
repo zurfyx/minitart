@@ -30,7 +30,8 @@
   // Not custom domains: Cloudflare will not put one on a name that already has a record, so
   // taking a name over from another host would mean deleting its record first, and every
   // resolver that asked in between would be told it does not exist, for up to half an hour.
-  // A record turned proxied in place switches at once.
+  // A record turned proxied in place switches at once. A name two below its zone is past the
+  // zone's certificate and needs a custom domain's own (cloudflare/demo.jsonc); none of these is.
   "routes": [
     { "pattern": "minitart.dev/*", "zone_name": "minitart.dev" },
     { "pattern": "www.minitart.dev/*", "zone_name": "minitart.dev" },

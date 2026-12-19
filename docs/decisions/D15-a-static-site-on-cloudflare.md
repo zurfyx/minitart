@@ -30,13 +30,17 @@ one address and its headers.
 - The script runs for every request, the site's files included, so it can send another host
   home whatever the path. It costs a Worker request a file; the free plan's daily allowance is
   far above what the site is visited.
-- The Worker's routes are the site's addresses, in the `minitart.dev` and `rovira.sh` zones,
-  both in the same Cloudflare account. Each address has a proxied DNS record, made by hand
-  once; the route answers before anything the record points at is reached, and it points at
-  nothing that answers (`100::`, or minitart.dev for a CNAME), so nothing else can. Not custom
-  domains: Cloudflare puts one only on a name with no record, so moving a name to it would
-  mean deleting the record first, and a resolver that asked in between would be told, for
-  up to half an hour, that the name does not exist. A record turned proxied switches at once.
+- The Workers' routes are the site's addresses, in the `minitart.dev` and `rovira.sh` zones,
+  both in the same Cloudflare account. A zone, or a name one below it, has a proxied DNS
+  record, made by hand once. The route answers before anything the record points at is
+  reached, and the record points at nothing that answers (`100::`, or minitart.dev for a
+  CNAME). Such a name is not a custom domain: Cloudflare puts one only on a name with no
+  record. Moving a name to one means deleting its record first, and a resolver that asks in
+  between is told, for up to half an hour, that the name does not exist. A record turned
+  proxied switches at once.
+- A name two below its zone, demo.minitart.rovira.sh, is past the zone's certificate. It is a
+  custom domain, with a certificate of its own (D28). `scripts/cloudflare.test.mjs` holds
+  every route to these two rules.
 - minitart.dev is the site's one address, and demo.minitart.dev the demo's. `homepage` in
   `package.json` holds it, and `SITE` in `src/site.ts` for the code (the usage text, the
   GitHub App's manifest, the demo's banner). `scripts/site-address.test.mjs` fails when a

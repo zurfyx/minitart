@@ -22,11 +22,16 @@
   "name": "minitart-demo",
   "main": "./demo.ts",
   "compatibility_date": "2026-12-01",
-  // A Workers route on a proxied record, as the site's are (cloudflare/site.jsonc). Not
-  // demo.minitart.rovira.sh: it is two names under rovira.sh, which the zone's certificate
-  // (rovira.sh, *.rovira.sh) does not cover, so a proxied record of it would fail every
-  // HTTPS request. Its own redirect to demo.minitart.dev answers it (D28).
-  "routes": [{ "pattern": "demo.minitart.dev/*", "zone_name": "minitart.dev" }],
+  // demo.minitart.dev is a Workers route on a proxied record, as the site's are
+  // (cloudflare/site.jsonc). demo.minitart.rovira.sh is a custom domain instead: it is two
+  // names under rovira.sh, which the zone's certificate (rovira.sh, *.rovira.sh) does not
+  // cover, and a custom domain gets a certificate of its own. Cloudflare creates its DNS record
+  // and refuses a custom domain on a name that already has one, so it is attached in the
+  // dashboard before a deploy names it here. The script redirects it to demo.minitart.dev (D28).
+  "routes": [
+    { "pattern": "demo.minitart.dev/*", "zone_name": "minitart.dev" },
+    { "pattern": "demo.minitart.rovira.sh", "custom_domain": true },
+  ],
   "workers_dev": false,
   "preview_urls": true,
   // As the site's (cloudflare/site.jsonc).
