@@ -152,9 +152,9 @@ let images = 0;
 for (const [file, { text }] of html) {
   const base = new URL(`/${file.replace(/(^|\/)index\.html$/, '')}`, SITE);
   const sources = [
-    ...[...text.matchAll(/<img\s[^>]*\bsrc="([^"]+)"/g)].map((match) => match[1]),
-    ...[...text.matchAll(/\bsrcset="([^"]+)"/g)].flatMap((match) =>
-      match[1].split(',').map((candidate) => candidate.trim().split(/\s+/)[0]),
+    ...[...text.matchAll(/<img\s[^>]*?(?<![\w-])src=(["'])(.+?)\1/g)].map((match) => match[2]),
+    ...[...text.matchAll(/(?<![\w-])srcset=(["'])(.+?)\1/g)].flatMap((match) =>
+      match[2].split(',').map((candidate) => candidate.trim().split(/\s+/)[0]),
     ),
   ];
   for (const raw of sources) {
@@ -177,7 +177,7 @@ for (const file of [...built].filter((name) => /\.(md|txt)$/.test(name))) {
     .map(({ line }) => line.replace(/(`+)[^]*?[^`]\1(?!`)/g, ''))
     .join('\n');
   for (const [raw] of text.matchAll(sitePattern)) {
-    const url = parse(file, raw.replace(/[.,;:]+$/, ''));
+    const url = parse(file, raw.replace(/[.,;:!?*_]+$/, ''));
     if (!url) continue;
     links += 1;
     check(file, url);
@@ -194,7 +194,7 @@ for (const file of [...built].filter((name) => /\.(md|txt)$/.test(name))) {
   const targets = [
     ...[...text.matchAll(/\]\(\s*<?([^\s)>]+)/g)].map((match) => match[1]),
     ...[...text.matchAll(/^\s{0,3}\[[^\]]+\]:\s*<?(\S+?)>?(?:\s|$)/gm)].map((match) => match[1]),
-    ...[...text.matchAll(/\b(?:src|href)="([^"]+)"/g)].map((match) => match[1]),
+    ...[...text.matchAll(/(?<![\w-])(?:src|href)=(["'])(.+?)\1/g)].map((match) => match[2]),
   ];
   for (const target of targets) {
     if (/^[a-z][a-z0-9+.-]*:/i.test(target) || target.startsWith('//')) continue;

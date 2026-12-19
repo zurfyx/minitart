@@ -80,15 +80,12 @@ export function sitePath(file: string): string | undefined {
   return publishedFiles().includes(file) ? pageAddress(file) : undefined;
 }
 
-let published: string[] | undefined;
-
 /**
- * The published pages: README.md and the pages the Documentation section lists. Read once a
- * process: a build, or a run of the link check, sees one README.
+ * The published pages: README.md and the pages the Documentation section lists, as the README
+ * says now (docsNav parses it again only when it changes, so `astro dev` follows an edit).
  */
 export function publishedFiles(): string[] {
-  published ??= docsNav().flatMap((group) => group.pages.map((page) => page.file));
-  return published;
+  return docsNav().flatMap((group) => group.pages.map((page) => page.file));
 }
 
 /**
@@ -96,12 +93,17 @@ export function publishedFiles(): string[] {
  * the one reading of them, for the pages (rewrite-links.ts) and their Markdown copies.
  */
 export function rewriteHtmlAttributes(html: string, resolve: (target: string) => string): string {
+  // An attribute of its own (not `data-src`), its value in either quote.
   return html
     .replace(
-      /\b(src|href)="([^"]+)"/g,
-      (_, name: string, target: string) => `${name}="${resolve(target)}"`,
+      /(?<![\w-])(src|href)=(["'])(.+?)\2/g,
+      (_, name: string, quote: string, target: string) =>
+        `${name}=${quote}${resolve(target)}${quote}`,
     )
-    .replace(/\bsrcset="([^"]+)"/g, (_, set: string) => `srcset="${resolveSrcset(set, resolve)}"`);
+    .replace(
+      /(?<![\w-])srcset=(["'])(.+?)\1/g,
+      (_, quote: string, set: string) => `srcset=${quote}${resolveSrcset(set, resolve)}${quote}`,
+    );
 }
 
 /**
@@ -153,7 +155,8 @@ export function markdownLines(markdown: string): { line: string; code: boolean }
   return markdown.split('\n').map((line) => {
     // Up to three spaces before a fence: four make an indented code block, as GitHub reads it.
     const marker = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line);
-    if (marker && fence === null) {
+    // A backtick in a backtick fence's info string makes the line inline code, not a fence.
+    if (marker && fence === null && !(marker[1]![0] === '`' && marker[2]!.includes('`'))) {
       fence = marker[1]!;
       return { line, code: true };
     }
@@ -293,7 +296,7 @@ export function resolveLink(target: string, file: string, { markdown = false } =
   }
   const anchor = hash ? `#${hash}` : '';
   const served = /^site\/public\/(.+)$/.exec(decoded);
-  if (served) return markdown ? `${SITE}/${encodeURI(served[1]!)}` : `/${served[1]}`;
+  if (served) return `${markdown ? SITE : ''}/${encodeURI(served[1]!)}`;
   const page = sitePath(decoded);
   if (page) return markdown ? `${SITE}${page}.md${anchor}` : `${page}${anchor}`;
   return `${REPOSITORY_URL}/blob/main/${resolved}${url.search}${anchor}`;

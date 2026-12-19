@@ -176,3 +176,18 @@ test('HTML in the Markdown has its src, href and each srcset candidate resolved'
     '<img src="/a.png" srcset="/a.png 1x, /b.png 2x"><a href="/c">',
   );
 });
+
+test('only an address attribute is resolved, in either quote', () => {
+  assert.equal(
+    rewriteHtmlAttributes(`<img src='a.png' data-src="b.png"><div data-href="c">`, (t) => `/${t}`),
+    `<img src='/a.png' data-src="b.png"><div data-href="c">`,
+  );
+  assert.equal(resolveLink('site/public/a%20b.png', 'README.md'), '/a%20b.png');
+});
+
+test('a line of three backticks and more backticks is inline code, not a fence', () => {
+  assert.deepEqual(
+    markdownLines(['```npx foo```', 'prose'].join('\n')).map(({ code }) => code),
+    [false, false],
+  );
+});

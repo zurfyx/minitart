@@ -6,14 +6,11 @@
 //                                            (`pnpm docs:check` and `pnpm test` run this check)
 import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { COMMANDS, GLOBAL_FLAGS, flag } from '../src/cli.ts';
+import { COMMANDS, GLOBAL_FLAGS, described, flag, spelled } from '../src/cli.ts';
 
 export const FILE = 'docs/commands.md';
 export const STALE_FIX = 'run `pnpm docs:reference` and commit what it writes';
 const root = fileURLToPath(new URL('..', import.meta.url));
-
-/** A flag as typed: `--port <n>`. */
-const spelled = (one) => `\`--${[one.name, one.value].filter(Boolean).join(' ')}\``;
 
 /** docs/commands.md, as src/cli.ts makes it. */
 export function reference() {
@@ -43,16 +40,15 @@ export function reference() {
     if (command.flags.length > 0) {
       lines.push('| Flag | What it does |', '| ---- | ------------ |');
       for (const name of command.flags) {
-        const one = flag(name);
-        const about = one.default ? `${one.about} (default ${one.default})` : one.about;
-        lines.push(`| ${spelled(one)} | ${about[0].toUpperCase()}${about.slice(1)} |`);
+        const about = described(flag(name));
+        lines.push(`| \`${spelled(flag(name))}\` | ${about[0].toUpperCase()}${about.slice(1)} |`);
       }
       lines.push('');
     }
   }
   lines.push('## Without a command', '', '| Flag | What it does |', '| ---- | ------------ |');
   for (const one of GLOBAL_FLAGS) {
-    lines.push(`| ${spelled(one)} | ${one.about[0].toUpperCase()}${one.about.slice(1)} |`);
+    lines.push(`| \`${spelled(one)}\` | ${one.about[0].toUpperCase()}${one.about.slice(1)} |`);
   }
   return `${lines.join('\n')}\n`;
 }

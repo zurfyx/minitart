@@ -80,6 +80,16 @@ export const GLOBAL_FLAGS: Flag[] = [
   { name: 'help', about: 'print this' },
 ];
 
+/** A flag as it is typed: `--port <n>`. */
+export function spelled(one: Flag): string {
+  return `--${[one.name, one.value].filter(Boolean).join(' ')}`;
+}
+
+/** What a flag does, with its default: the words `--help` and docs/commands.md both show. */
+export function described(one: Flag): string {
+  return one.default ? `${one.about} (default ${one.default})` : one.about;
+}
+
 /** A flag by name; a name that is not one is a mistake in COMMANDS. */
 export function flag(name: string): Flag {
   const found = [...FLAGS, ...GLOBAL_FLAGS].find((one) => one.name === name);
@@ -97,9 +107,7 @@ export function usage(site: string): string {
     const name = ['minitart', ...command.words, command.argument].filter(Boolean).join(' ');
     lines.push(line(`  ${name}`, command.about));
     for (const name of command.flags) {
-      const one = flag(name);
-      const about = one.default ? `${one.about} (default ${one.default})` : one.about;
-      lines.push(line(`      --${[one.name, one.value].filter(Boolean).join(' ')}`, about));
+      lines.push(line(`      ${spelled(flag(name))}`, described(flag(name))));
     }
   }
   for (const one of GLOBAL_FLAGS) lines.push(line(`  minitart --${one.name}`, one.about));

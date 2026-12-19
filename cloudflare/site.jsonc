@@ -50,7 +50,14 @@
     // as the commands above are written.
     "command": "pnpm --dir site install --frozen-lockfile && pnpm --dir site build",
     // What `wrangler dev` watches to build again, from this file's folder.
-    "watch_dir": ["../site/src", "../site/public", "../README.md", "../docs"],
+    "watch_dir": [
+      "../site/src",
+      "../site/public",
+      "../README.md",
+      "../docs",
+      "../src/site.ts",
+      "../src/cli.ts",
+    ],
   },
   "assets": {
     "directory": "../site/dist",
