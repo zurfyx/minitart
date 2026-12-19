@@ -92,6 +92,19 @@ export function publishedFiles(): string[] {
 }
 
 /**
+ * HTML written in the Markdown, with the addresses of its `src`, `href` and `srcset` resolved:
+ * the one reading of them, for the pages (rewrite-links.ts) and their Markdown copies.
+ */
+export function rewriteHtmlAttributes(html: string, resolve: (target: string) => string): string {
+  return html
+    .replace(
+      /\b(src|href)="([^"]+)"/g,
+      (_, name: string, target: string) => `${name}="${resolve(target)}"`,
+    )
+    .replace(/\bsrcset="([^"]+)"/g, (_, set: string) => `srcset="${resolveSrcset(set, resolve)}"`);
+}
+
+/**
  * A `srcset` with each candidate's address resolved: a list of `address [descriptor]`, comma
  * separated.
  */
@@ -138,7 +151,8 @@ export function outsideCode(text: string, change: (text: string) => string): str
 export function markdownLines(markdown: string): { line: string; code: boolean }[] {
   let fence: string | null = null;
   return markdown.split('\n').map((line) => {
-    const marker = /^\s*(`{3,}|~{3,})(.*)$/.exec(line);
+    // Up to three spaces before a fence: four make an indented code block, as GitHub reads it.
+    const marker = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line);
     if (marker && fence === null) {
       fence = marker[1]!;
       return { line, code: true };
@@ -258,8 +272,12 @@ export function descriptionOf(markdown: string): string {
  * GitHub. A link with a scheme, or a same-page anchor, is left as it is.
  */
 export function resolveLink(target: string, file: string, { markdown = false } = {}): string {
-  if (/^[a-z][a-z0-9+.-]*:/i.test(target) || target.startsWith('#') || target.startsWith('//')) {
-    return target;
+  if (/^[a-z][a-z0-9+.-]*:/i.test(target) || target.startsWith('//')) return target;
+  // A heading of the same page: in a Markdown copy, read away from the page (llms-full.txt
+  // joins them all), it names its page.
+  if (target.startsWith('#')) {
+    const page = markdown ? sitePath(file) : undefined;
+    return page ? `${SITE}${page}.md${target}` : target;
   }
   const at = target.indexOf('#');
   const path = at === -1 ? target : target.slice(0, at);
@@ -275,7 +293,7 @@ export function resolveLink(target: string, file: string, { markdown = false } =
   }
   const anchor = hash ? `#${hash}` : '';
   const served = /^site\/public\/(.+)$/.exec(decoded);
-  if (served) return markdown ? `${SITE}/${served[1]}` : `/${served[1]}`;
+  if (served) return markdown ? `${SITE}/${encodeURI(served[1]!)}` : `/${served[1]}`;
   const page = sitePath(decoded);
   if (page) return markdown ? `${SITE}${page}.md${anchor}` : `${page}${anchor}`;
   return `${REPOSITORY_URL}/blob/main/${resolved}${url.search}${anchor}`;
@@ -303,12 +321,17 @@ export function publishedMarkdown(file: string, text = read(file)): string {
       }
       return outsideCode(line, (part) =>
         part
+          // Each link and image, then a link whose text is an image (`[![alt](a.png)](b.md)`):
+          // an address already made is left as it is.
           .replace(
             /(!?\[[^\]]*\]\(\s*<?)([^\s)>]+)(>?(?:\s+(?:"[^"]*"|'[^']*'))?\s*\))/g,
             (_, open, target, close) => `${open}${link(target)}${close}`,
           )
-          .replace(/\b(src|href)="([^"]+)"/g, (_, name, target) => `${name}="${link(target)}"`)
-          .replace(/\bsrcset="([^"]+)"/g, (_, set) => `srcset="${resolveSrcset(set, link)}"`),
+          .replace(
+            /(!?\[(?:[^[\]]|\[[^\]]*\](?:\([^)]*\))?)*\]\(\s*<?)([^\s)>]+)(>?(?:\s+(?:"[^"]*"|'[^']*'))?\s*\))/g,
+            (_, open, target, close) => `${open}${link(target)}${close}`,
+          )
+          .replace(/<[a-z][^>]*>/gi, (tag) => rewriteHtmlAttributes(tag, link)),
       );
     })
     .join('\n');

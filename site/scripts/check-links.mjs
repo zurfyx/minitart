@@ -9,7 +9,7 @@
 //   when it has a #;
 // - every site link in llms.txt, llms-full.txt and the Markdown copies does the same.
 import { readFileSync, readdirSync } from 'node:fs';
-import { join, sep } from 'node:path';
+import { join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import GithubSlugger from 'github-slugger';
 import {
@@ -25,8 +25,11 @@ import {
 const out = fileURLToPath(new URL('../dist/', import.meta.url));
 const problems = [];
 
+// The files built, not their folders: a folder with no index.html is answered with the 404 page.
 const built = new Set(
-  readdirSync(out, { recursive: true }).map((file) => String(file).split(sep).join('/')),
+  readdirSync(out, { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile())
+    .map((entry) => relative(out, join(entry.parentPath, entry.name)).split(sep).join('/')),
 );
 // A malformed %-escape is a broken link to report, not a reason to stop.
 const decode = (text) => {
@@ -178,6 +181,25 @@ for (const file of [...built].filter((name) => /\.(md|txt)$/.test(name))) {
     if (!url) continue;
     links += 1;
     check(file, url);
+  }
+}
+
+// 5. No link in what assistants read is left relative to the repository: read away from it, a
+// Markdown copy's links are addresses (publishedMarkdown).
+for (const file of [...built].filter((name) => /\.(md|txt)$/.test(name))) {
+  const text = markdownLines(readFileSync(join(out, file), 'utf8'))
+    .filter(({ code }) => !code)
+    .map(({ line }) => line.replace(/(`+)[^]*?[^`]\1(?!`)/g, ''))
+    .join('\n');
+  const targets = [
+    ...[...text.matchAll(/\]\(\s*<?([^\s)>]+)/g)].map((match) => match[1]),
+    ...[...text.matchAll(/^\s{0,3}\[[^\]]+\]:\s*<?(\S+?)>?(?:\s|$)/gm)].map((match) => match[1]),
+    ...[...text.matchAll(/\b(?:src|href)="([^"]+)"/g)].map((match) => match[1]),
+  ];
+  for (const target of targets) {
+    if (/^[a-z][a-z0-9+.-]*:/i.test(target) || target.startsWith('//')) continue;
+    links += 1;
+    problems.push(`${file}: ${target} is relative to the repository, and leads nowhere from here`);
   }
 }
 

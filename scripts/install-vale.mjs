@@ -1,4 +1,4 @@
-// `pnpm docs:setup`: fetches Vale, the program that runs the prose rules of `npm run docs:lint`.
+// `pnpm docs:setup`: fetches Vale, the program that runs the prose rules of `pnpm docs:lint`.
 // Vale is a Go binary, not an npm package, so `pnpm install` cannot bring it. This downloads the
 // release pinned in scripts/vale.json for this machine, checks its SHA-256 before anything is
 // unpacked, and keeps the binary under node_modules/.cache, which git ignores. CI runs this same

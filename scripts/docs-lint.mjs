@@ -17,7 +17,7 @@ if (!existsSync(fetched)) {
   if (found.error || found.status !== 0) {
     console.error(
       'Vale is not installed, so the docs were not linted.\n' +
-        `Run \`npm run docs:setup\`: it fetches Vale ${version} and checks it.`,
+        `Run \`pnpm docs:setup\`: it fetches Vale ${version} and checks it.`,
     );
     process.exit(1);
   }
@@ -39,7 +39,7 @@ if (lint.error || lint.status === null) {
   console.error(
     `Vale could not be run, so the docs were not linted: ${lint.error?.message ?? `stopped by ${String(lint.signal)}`}.\n` +
       (vale === fetched
-        ? `Delete ${fetched} and run \`npm run docs:setup\` again.`
+        ? `Delete ${fetched} and run \`pnpm docs:setup\` again.`
         : 'Run `pnpm docs:setup`: it fetches a Vale that runs on this machine.'),
   );
   process.exit(1);

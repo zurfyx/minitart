@@ -3,7 +3,7 @@
 // (resolveLink), so one source reads right on GitHub and on the site.
 import { relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { resolveLink, resolveSrcset, root } from './repo-docs.ts';
+import { resolveLink, resolveSrcset, rewriteHtmlAttributes, root } from './repo-docs.ts';
 
 interface Node {
   type: string;
@@ -29,15 +29,7 @@ function visit(node: Node, file: string): void {
   }
   // HTML written in the Markdown (<picture>, <img>) reaches here as text.
   if (node.type === 'raw' && typeof node.value === 'string') {
-    node.value = node.value
-      .replace(
-        /\b(src|href)="([^"]+)"/g,
-        (_, name: string, target: string) => `${name}="${resolveLink(target, file)}"`,
-      )
-      .replace(
-        /\bsrcset="([^"]+)"/g,
-        (_, set: string) => `srcset="${resolveSrcset(set, (target) => resolveLink(target, file))}"`,
-      );
+    node.value = rewriteHtmlAttributes(node.value, (target) => resolveLink(target, file));
   }
   for (const child of node.children ?? []) visit(child, file);
 }

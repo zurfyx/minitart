@@ -15,6 +15,7 @@ import {
   publishedMarkdown,
   resolveLink,
   resolveSrcset,
+  rewriteHtmlAttributes,
   titleOf,
 } from '../site/src/repo-docs.ts';
 
@@ -144,5 +145,34 @@ test('a fence closes on its own character, as long, with nothing after it', () =
   assert.deepEqual(
     lines.map(({ code }) => code),
     [true, true, true, false],
+  );
+});
+
+test('a Markdown copy names its page in its own anchors, and makes a linked image whole', () => {
+  assert.equal(
+    publishedMarkdown(
+      'docs/setup.md',
+      'See [below](#later) and [![i](../site/public/a%20b.png)](security.md).',
+    ),
+    `See [below](${SITE}/docs/setup.md#later) and [![i](${SITE}/a%20b.png)](${SITE}/docs/security.md).`,
+  );
+  // On the page itself, an anchor stays the page's.
+  assert.equal(resolveLink('#later', 'docs/setup.md'), '#later');
+});
+
+test('four spaces before a fence make indented code, not a fence', () => {
+  assert.deepEqual(
+    markdownLines(['    ```', 'prose'].join('\n')).map(({ code }) => code),
+    [false, false],
+  );
+});
+
+test('HTML in the Markdown has its src, href and each srcset candidate resolved', () => {
+  assert.equal(
+    rewriteHtmlAttributes(
+      '<img src="a.png" srcset="a.png 1x, b.png 2x"><a href="c">',
+      (t) => `/${t}`,
+    ),
+    '<img src="/a.png" srcset="/a.png 1x, /b.png 2x"><a href="/c">',
   );
 });
