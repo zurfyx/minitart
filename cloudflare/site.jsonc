@@ -10,10 +10,13 @@
 // and wrangler runs `build.command` below first, so the site is built wherever it is deployed
 // from, with nothing to set in the dashboard. The build installs the site's own packages
 // (site/package.json, D35), and nothing else: the Worker's build variable
-// SKIP_DEPENDENCY_INSTALL is `true`. Its build watch paths are cloudflare/*, site/*,
-// src/site.ts and src/cli.ts, README.md and docs/*: the site is made from them, and a push
-// that changes none of them builds nothing. Change those commands and paths together with
-// this file. Nothing else deploys, and no deploy secret is stored in GitHub.
+// SKIP_DEPENDENCY_INSTALL is `true`. Its build watch path is `*`: every push builds it, in
+// both the Production and the Previews Base tab. The site is made from files all over the
+// repository (README.md, docs/, src/), and a list of them in the dashboard is a second copy
+// nothing here can check. The build writes the commit it was made from to /version.txt, and
+// .github/workflows/live-site.yml fails when minitart.dev does not serve main's commit soon
+// after a push. Change those commands together with this file. Nothing else deploys, and no
+// deploy secret is stored in GitHub.
 //
 // Before a pull request, run it with
 //   npx wrangler@4.176.0 dev --config cloudflare/site.jsonc
@@ -58,6 +61,7 @@
       "../docs",
       "../src/site.ts",
       "../src/cli.ts",
+      "../scripts/write-version.mjs",
     ],
   },
   "assets": {

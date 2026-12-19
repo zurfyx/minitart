@@ -19,7 +19,9 @@ cannot drift from what minitart serves.
 as it is, and the demo's TypeScript with its types stripped by Node's own
 `stripTypeScriptTypes`, a module a file. No bundler and no new dependency (D07). A second
 Worker serves it, `minitart-demo` (`cloudflare/demo.jsonc`), deployed by Workers Builds next
-to the site's (D15), which runs `pnpm demo:build` first. Its script gives every
+to the site's (D15) on every push, which runs `pnpm demo:build` first. The build writes the
+commit it is made from to `/version.txt`, and `.github/workflows/live-site.yml` fails when the
+demo does not serve main's commit after a push. Its script gives every
 answer a Content-Security-Policy that lets the page load only its own files, be framed by no
 one and send no referrer.
 

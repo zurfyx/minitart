@@ -14,6 +14,7 @@ import { dirname, join, posix, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { STATIC } from '../src/server.ts';
 import { SITE } from '../src/site.ts';
+import { writeVersion } from './write-version.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const ENTRY = 'src/demo-page.ts';
@@ -85,6 +86,8 @@ export function build(out) {
       .join('');
     writeFileSync(join(out, NODE, `${module.slice(5).replaceAll('/', '-')}.js`), stub);
   }
+  // The commit it is made from, for .github/workflows/live-site.yml.
+  writeVersion(out);
   return { modules: [...done], node: [...node.keys()] };
 }
 
