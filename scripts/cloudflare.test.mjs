@@ -1,7 +1,10 @@
 // The Workers that serve the site and the demo (D15, D28), run in Node against Workers assets
 // in memory. Host names here are made up but for the site's own, which the Workers derive from
-// SITE: any host but the site's is another address of it, and is sent home.
+// SITE: any host but the site's is another address of it, and is sent home. The routes' test
+// reads the configs' own addresses, and names none.
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import ts from 'typescript';
 import { test } from 'node:test';
 import demo from '../cloudflare/demo.ts';
 import site from '../cloudflare/site.ts';
@@ -91,5 +94,45 @@ test('the demo lives at demo. on the same domain, with its policy on every answe
     assert.equal(answer.headers.get('X-Content-Type-Options'), 'nosniff');
     assert.equal(answer.headers.get('Referrer-Policy'), 'no-referrer');
     assert.equal(answer.headers.get('Strict-Transport-Security'), 'max-age=63072000');
+  }
+});
+
+/** A wrangler config: JSON with comments and trailing commas, read as TypeScript reads its own. */
+function config(file) {
+  const text = readFileSync(new URL(`../cloudflare/${file}`, import.meta.url), 'utf8');
+  const { config, error } = ts.parseConfigFileTextToJson(file, text);
+  assert.equal(error, undefined, file);
+  return config;
+}
+
+test("each Worker answers on its home, and only a name past its zone's certificate is a custom domain", () => {
+  const workers = { 'site.jsonc': home, 'demo.jsonc': `demo.${home}` };
+  const configs = Object.fromEntries(Object.keys(workers).map((file) => [file, config(file)]));
+  // The zones, as the routes name them; a zone's certificate covers it and one name below it.
+  const zones = [
+    ...new Set(Object.values(configs).flatMap((c) => c.routes.map((r) => r.zone_name))),
+  ].filter(Boolean);
+  for (const [file, { routes }] of Object.entries(configs)) {
+    const hosts = routes.map((route) => route.pattern.replace(/\/\*$/, ''));
+    // First: `wrangler dev` hands the script its first route's name, which must be home.
+    assert.equal(hosts[0], workers[file], `${file}: the first route is not ${workers[file]}`);
+    routes.forEach((route, i) => {
+      const host = hosts[i];
+      const where = `${file}: ${route.pattern}`;
+      assert.doesNotMatch(host, /[*/]/, `${where}: one host name, no wildcard`);
+      // The longest zone the name is in, should one zone sit inside another.
+      const zone = zones
+        .filter((z) => host === z || host.endsWith(`.${z}`))
+        .sort((a, b) => b.length - a.length)[0];
+      assert.ok(zone, `${where}: in none of the zones ${zones.join(', ')}`);
+      const below = host === zone ? 0 : host.slice(0, -zone.length - 1).split('.').length;
+      if (below > 1) {
+        // Past the certificate: only a custom domain, with a certificate of its own, answers it.
+        assert.deepEqual(route, { pattern: host, custom_domain: true }, where);
+      } else {
+        // Within it: a route on a proxied record, which takes a name over at once (D15).
+        assert.deepEqual(route, { pattern: `${host}/*`, zone_name: zone }, where);
+      }
+    });
   }
 });
