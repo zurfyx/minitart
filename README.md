@@ -186,6 +186,7 @@ for its sidebar.
 | Page                                                              | What it covers                                                         |
 | ----------------------------------------------------------------- | ---------------------------------------------------------------------- |
 | [Setup](docs/setup.md)                                            | Setting a Mac up, step by step                                         |
+| [The dashboard from another device](docs/tailnet.md)              | Opening the dashboard from your phone or laptop, over Tailscale        |
 | [Moving a repo from GitHub's runners](docs/moving-from-github.md) | Naming the runner, the tools a step calls, caches, public repos        |
 | [Security](docs/security.md)                                      | What a job can and cannot do, and what is not covered                  |
 | [Command reference](docs/commands.md)                             | Every command and flag, made from the same source as `minitart --help` |

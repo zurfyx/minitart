@@ -20,9 +20,9 @@ saying why.
 
 - `README.md` is for someone deciding whether to run minitart: what it is, what it promises,
   how to set it up. It is also the site's `/docs`.
-- `docs/setup.md`, `docs/moving-from-github.md` and `docs/security.md` are for someone running
-  it. `docs/commands.md` is made from `src/cli.ts` and never edited by hand
-  (`changing-the-cli`).
+- `docs/setup.md`, `docs/tailnet.md`, `docs/moving-from-github.md` and `docs/security.md`
+  are for someone running it. `docs/commands.md` is made from `src/cli.ts` and never edited
+  by hand (`changing-the-cli`).
 - The other pages of `docs/` and `docs/decisions/` are for whoever changes minitart. GitHub
   shows them; the site does not.
 - The README's "Documentation" section is the site's sidebar and the one list of published
