@@ -84,13 +84,13 @@ const SELFTEST = [
               {/* A phone gets the part it can read, from a narrower window of the same moment. */}
               <source
                 srcset="/dashboard-part-dark.png"
-                media="(max-width: 600px) and (prefers-color-scheme: dark)"
+                media="(max-width: 760px) and (prefers-color-scheme: dark)"
                 width="1266"
                 height="2148"
               />
               <source
                 srcset="/dashboard-part-light.png"
-                media="(max-width: 600px)"
+                media="(max-width: 760px)"
                 width="1266"
                 height="2148"
               />
@@ -218,7 +218,7 @@ const SELFTEST = [
           </p>
         </div>
         <div class="switch">
-          <pre>{"runs-on: ${{ vars.RUNNER_LINUX || 'ubuntu-latest' }}"}</pre>
+          <pre>{'runs-on: ${{ vars.RUNNER_LINUX || '}<span class="word">'ubuntu-latest'</span>{' }}'}</pre>
           <dl>
             <div>
               <dt>Set <code>RUNNER_LINUX</code> to <code>minitart-linux</code></dt>

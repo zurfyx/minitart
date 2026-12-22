@@ -93,6 +93,11 @@ footer {
   white-space: nowrap;
 }
 
+/* A word of a command, which a hyphen or a slash in it does not break. */
+.word {
+  white-space: nowrap;
+}
+
 .dot {
   flex: none;
   width: 9px;
@@ -131,10 +136,6 @@ footer {
 
 .command .line {
   display: block;
-}
-
-.command .word {
-  white-space: nowrap;
 }
 
 /* Two lines are a session, each at its prompt, which is neither read out nor copied. */
@@ -376,7 +377,7 @@ footer {
 .tag {
   position: absolute;
   top: 49.4%;
-  right: 12.7%;
+  right: 10.6%;
   display: none;
   transform: translateY(-50%);
   padding: 0 5px;
@@ -1087,7 +1088,9 @@ dd {
 
   .demo-link {
     order: -1;
-    padding: 10px 16px;
+    padding: 9px 15px;
+    /* Seen in forced colours, which take the fill. */
+    border: 1px solid transparent;
     border-radius: var(--radius);
     background: var(--accent);
     color: var(--accent-ink);
@@ -1156,8 +1159,38 @@ dd {
     outline-offset: 3px;
   }
 
+  /* The part of a desktop's window that can be read here, down to its timeline, and a phone in
+     front of its corner. The job's row is below it: its name is beside its bar instead. */
   .devices {
-    --w: 22vw;
+    --w: 27vw;
+
+    grid-template-columns: minmax(0, 1fr) calc(var(--w) - 8px);
+  }
+
+  .desktop {
+    align-self: end;
+    aspect-ratio: 422 / 610;
+  }
+
+  /* The window's bar, with its three buttons. */
+  .desktop::before {
+    content: '';
+    display: block;
+    height: 24px;
+    border-bottom: 1px solid var(--rule);
+    background:
+      radial-gradient(circle at 16px, var(--rule-strong) 4px, transparent 4.5px),
+      radial-gradient(circle at 30px, var(--rule-strong) 4px, transparent 4.5px),
+      radial-gradient(circle at 44px, var(--rule-strong) 4px, transparent 4.5px), var(--code-bg);
+  }
+
+  .ring {
+    display: none;
+  }
+
+  .tag {
+    display: block;
+    font-size: min(11px, 2vw);
   }
 
   .caption {
@@ -1256,7 +1289,9 @@ dd {
 
   .reach li {
     flex-direction: row-reverse;
-    height: 36px;
+    height: auto;
+    min-height: 36px;
+    padding: 4px 0;
   }
 
   .near .place {
@@ -1367,9 +1402,9 @@ dd {
   }
 }
 
-/* A phone: the part of a desktop's window it can read, going on past the edge of the page, and a
-   phone in front of what comes after the timeline. */
-@media (max-width: 600px) {
+/* No room for the two side by side: the window goes on past the edge of the page, and the phone
+   stands in front of what comes after the timeline. */
+@media (max-width: 480px) {
   .devices {
     --w: min(29vw, 113px);
 
@@ -1377,35 +1412,19 @@ dd {
     margin-right: -24px;
   }
 
+  .desktop,
+  .phone {
+    grid-area: 1 / 1;
+  }
+
   .desktop {
+    aspect-ratio: auto;
     border-right: 0;
     border-radius: 12px 0 0;
   }
 
-  /* The window's bar, with its three buttons. */
-  .desktop::before {
-    content: '';
-    display: block;
-    height: 24px;
-    border-bottom: 1px solid var(--rule);
-    background:
-      radial-gradient(circle at 16px, var(--rule-strong) 4px, transparent 4.5px),
-      radial-gradient(circle at 30px, var(--rule-strong) 4px, transparent 4.5px),
-      radial-gradient(circle at 44px, var(--rule-strong) 4px, transparent 4.5px), var(--code-bg);
-  }
-
-  .ring {
-    display: none;
-  }
-
   .tag {
-    display: block;
     font-size: min(11px, 2.8vw);
-  }
-
-  .desktop,
-  .phone {
-    grid-area: 1 / 1;
   }
 
   /* As much of it as fits under the timeline. */

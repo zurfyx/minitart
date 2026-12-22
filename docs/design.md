@@ -157,10 +157,11 @@ follow `prefers-color-scheme`; the dark values are chosen, not inverted.
   photographed together from the demo, and `site/src/moment.ts` says what they show, for the
   menu, the alt texts and the job's name. The menu bar's menu is HTML, so that it is sharp and
   follows the theme; to a screen reader it is one image, and nothing in it takes the focus.
-- **A phone gets a part of the desktop's window it can read**, up to 600px: the headline and the
-  timeline, photographed in a narrower window, never the whole picture made small. The window
-  goes on past the edge of the page, and a phone stands in front of what comes after the
-  timeline. The job's name is beside its bar there, since its row is below the picture.
+- **Up to 760px the desktop's picture is the part of it that can be read there**: the headline
+  and the timeline, photographed in a narrower window, never the whole picture made small. A
+  phone stands in front of its corner. Up to 480px the window goes on past the edge of the page,
+  and the phone is in front of what comes after the timeline. The job's name is beside its bar,
+  since its row is below the picture.
 - **Up to 760px everything starts at the left edge**, and the line is one thread down it: from the
   job's name, past each step, down the VM's wall, to where the machine ends. "Try the demo" is
   the filled button there, and "Set it up" the button on a wider page: a phone installs nothing.
