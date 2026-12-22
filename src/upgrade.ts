@@ -97,10 +97,16 @@ export function upgradeSteps(
   // The new doctor, not this one: it knows what the new version needs. It comes before the
   // restart, since a minitart restarted before Softnet has its permission back starts no VM;
   // and it never stops the upgrade, since it also fails for things that have nothing to do
-  // with one (a full disk), and those must not leave minitart stopped.
+  // with one (a full disk), and those must not leave minitart stopped. It is told of the shared
+  // network, where a newer firewall rule is not to be put in (D21).
   const doctor = (minitart: string[]): Step => ({
     what: 'Putting right what needs the password',
-    command: [...minitart, 'doctor', '--fix'],
+    command: [
+      ...minitart,
+      'doctor',
+      '--fix',
+      ...options.serviceArgs.filter((flag) => flag === '--unsafe-shared-network'),
+    ],
     optional: true,
   });
 

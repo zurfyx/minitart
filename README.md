@@ -130,9 +130,9 @@ running.
 ### Keeping it up
 
 To upgrade, `minitart upgrade`: it waits for running jobs, upgrades minitart, Tart and
-Softnet together (and the menu bar app, if you have it), and asks for your password once to
-put Softnet's permission back. After a plain `brew upgrade`, minitart finishes its running
-jobs and restarts itself.
+Softnet together (and the menu bar app, if you have it), and asks for your password once
+to put Softnet's permission back and install a newer firewall rule when there is one.
+After a plain `brew upgrade`, minitart finishes its running jobs and restarts itself.
 
 The Mac has to stay logged in. After a restart nothing runs until someone logs in, unless
 automatic login is on, and that needs FileVault off. Which you prefer is yours to choose;

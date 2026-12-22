@@ -16,11 +16,12 @@ import {
   demoWorld,
 } from './demo.ts';
 import {
+  allPass,
   applyFixes,
   blockedBy,
   firewallInstalled,
+  fixable,
   runChecks,
-  withoutAsking,
   type Check,
 } from './doctor.ts';
 import { AppAuth, appIdentity, parseAppCredentials, type AppCredentials } from './github/app.ts';
@@ -210,7 +211,7 @@ function printChecks(checks: readonly Check[]): boolean {
     console.log(`${mark} ${check.title}: ${check.detail}`);
     if (check.fix) console.log(`        ${check.fix}`);
   }
-  return checks.every((check) => check.ok || check.optional);
+  return allPass(checks);
 }
 
 /** The charts' points, of this Mac or of the demo's. */
@@ -779,7 +780,7 @@ async function main(): Promise<number> {
     const brew = install.kind === 'brew' ? `${install.prefix}/bin/brew` : 'brew';
     const checks = values.fix
       ? await applyFixes(
-          async () => (process.stdin.isTTY ? await check() : withoutAsking(await check())),
+          async () => fixable(await check(), process.stdin.isTTY),
           (argv) => runAttached(argv[0] === 'brew' ? [brew, ...argv.slice(1)] : argv),
           (line) => console.log(line),
         )

@@ -67,8 +67,8 @@ export const FIREWALL_VERSION = `minitart firewall v${FIREWALL_RULES}`;
 /**
  * The oldest rules that still close this Mac to its VMs. All that v1 lets in beyond v2 is DHCP,
  * and nothing asks the Mac for that from behind a Softnet of MIN_SOFTNET or later, which
- * answers it itself (D21). So v1 counts only beside such a Softnet: in `runChecks`, and in
- * `blockedBy`, which also wants the network's own check to pass.
+ * answers it itself (D21). So `runChecks` does not count v1 beside a Softnet known to be older,
+ * and the network's own check stops every VM there too.
  */
 const OLDEST_FIREWALL_RULES = 1;
 
@@ -481,18 +481,24 @@ export function blockedBy(checks: readonly Check[], network: Network): string | 
 }
 
 /** Whether the firewall rule's files are in place, for commands that boot a VM by themselves. */
-export function firewallInstalled(): boolean {
-  return firewallCloses(readFirewall());
+export function firewallInstalled(firewall = readFirewall()): boolean {
+  return firewallCloses(firewall);
+}
+
+/** Whether the Mac is set up: what is only advice does not count against it. */
+export function allPass(checks: readonly Check[]): boolean {
+  return checks.every((check) => check.ok || check.optional);
 }
 
 /**
- * The checks for `doctor --fix` where nobody can type the password (a script, an upgrade run by
- * one): a fix that is only advice stays a note, and `sudo` is not asked to wait for it.
+ * The checks as `doctor --fix` acts on them. Without a terminal nobody can type the password (a
+ * script, an upgrade run by one): there, a fix that is only advice stays a note, and `sudo` is
+ * not asked for it.
  */
-export function withoutAsking(checks: readonly Check[]): Check[] {
+export function fixable(checks: readonly Check[], terminal: boolean): Check[] {
   return checks.map((check) => {
     const asked = { ...check };
-    if (check.optional) delete asked.sudo;
+    if (check.optional && !terminal) delete asked.sudo;
     return asked;
   });
 }

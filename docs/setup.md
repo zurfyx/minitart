@@ -73,8 +73,10 @@ sharing). The rule lets DNS through and drops the rest. `doctor` prints the line
 
 minitart's first rule also let DHCP through, which nothing uses with today's Softnet. Jobs
 run behind it as before. `doctor` and Health show a note that a newer rule is out, and
-`minitart doctor --fix` installs it. A VM of your own on Tart's default network does get its
-address from the Mac by DHCP, so keep the first rule if you run one.
+`minitart doctor --fix` installs it, as does `minitart upgrade`. A VM of your own on Tart's
+default network asks the Mac for its address by DHCP, and behind the newer rule should be
+expected to get none. Restart a minitart from before the newer rule once it is installed, as
+`minitart upgrade` does: it does not know that rule, and starts no VM behind it.
 
 It writes two files (`/etc/pf.anchors/minitart` and a LaunchDaemon that loads it at boot)
 and touches nothing else. Read it first if you like: it is short. Its neighbour,
@@ -124,7 +126,8 @@ firewall rule must drop them all).
 Check: it ends with `A job reaches the internet and nothing of yours.` **Do not go on until
 it does.** A `FAIL` line names what a job could reach. A port open at the VM's gateway is a
 service of this Mac that a job can talk to, with the program's name beside it. An open or
-refused port there means the firewall rule of step 2 is not installed or not loaded.
+refused port there means the firewall rule of step 2 is not installed or not loaded, or that
+more VMs are running than it covers.
 
 ## 6. Start it
 

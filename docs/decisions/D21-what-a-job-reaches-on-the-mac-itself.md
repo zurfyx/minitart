@@ -73,9 +73,13 @@ replace.
   answers it, and v2 does not let the question in: a VM started there, by hand or with
   `--unsafe-shared-network`, should be expected to get no address on `bridge100` to
   `bridge131`. This follows from the rules and has not been tried. v1 let it through, so
-  minitart on the shared network does not offer v2 in its place.
+  minitart on the shared network does not offer v2 in its place, nor does its upgrade.
 - `minitart upgrade` runs `doctor --fix`, so it asks for the password for the newer rule too.
-  Declined, or run where no one can type it, the rule stays a note and the upgrade goes on.
+  Declined, or run without a terminal, the rule stays a note and the upgrade goes on. In a
+  terminal nobody is at, `sudo` waits until it gives up, and only then does minitart restart.
+- A minitart from before v2 knows v1 alone, and starts no VM behind v2. `minitart upgrade`
+  restarts it. One that goes on running after a plain `brew upgrade`, or an older one put
+  back, stops new jobs once v2 is installed, until the newer one runs.
 - The rules cover a VM's own gateway address and nothing else of the Mac's. Keeping a VM
   from the Mac's other addresses, on the LAN and the tailnet, is Softnet's part
   ([D04](D04-the-internet-and-nothing-private.md)); a VM started by hand on Tart's default
@@ -88,7 +92,8 @@ replace.
 - `selftest` passes the gateway only on silence: with the rules loaded, every port but DNS
   times out, and a refusal means they are not.
 - `doctor` can see that the two files are in place, not that pf has the rules loaded:
-  reading pf's state takes root. `selftest` is what shows they work.
+  reading pf's state takes root. `selftest` is what shows they work. It tries TCP, so it does
+  not tell v1 from v2.
 - A job still reaches the Mac's DNS resolver, and so can look up names the Mac can.
 - pf must be enabled; the LaunchDaemon enables it. On a Mac with no other pf rules that
   changes nothing else.

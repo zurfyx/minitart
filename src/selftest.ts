@@ -163,8 +163,8 @@ export function listening(): Promise<Listener[]> {
 }
 
 /** This Mac's IPv4 addresses outside its VM networks. */
-export function hostAddresses(): string[] {
-  return ipv4((name) => !VM_INTERFACE.test(name));
+export function hostAddresses(interfaces = networkInterfaces()): string[] {
+  return ipv4(interfaces, (name) => !VM_INTERFACE.test(name));
 }
 
 /**
@@ -172,13 +172,16 @@ export function hostAddresses(): string[] {
  * the selftest VM boots, they are other VMs' (a selftest VM given a network one of them just
  * left finds its own gateway there, where pf drops these ports as well).
  */
-export function otherVmNetworks(): string[] {
-  return ipv4((name) => VM_INTERFACE.test(name));
+export function otherVmNetworks(interfaces = networkInterfaces()): string[] {
+  return ipv4(interfaces, (name) => VM_INTERFACE.test(name));
 }
 
-function ipv4(include: (name: string) => boolean): string[] {
+function ipv4(
+  interfaces: ReturnType<typeof networkInterfaces>,
+  include: (name: string) => boolean,
+): string[] {
   const addresses: string[] = [];
-  for (const [name, list] of Object.entries(networkInterfaces())) {
+  for (const [name, list] of Object.entries(interfaces)) {
     if (!include(name)) continue;
     for (const entry of list ?? []) {
       if (entry.family === 'IPv4' && !entry.internal) addresses.push(entry.address);

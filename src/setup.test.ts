@@ -4,16 +4,18 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import {
+  allPass,
   applyFixes,
   atLeast,
   blockedBy,
   FIREWALL_VERSION,
+  firewallInstalled,
+  fixable,
   softnetPin,
   neverSleeps,
   runChecks,
   runnerCheck,
   softnetIsSetuidRoot,
-  withoutAsking,
   type DoctorInput,
 } from './doctor.ts';
 import {
@@ -26,7 +28,15 @@ import {
   type BuiltImage,
 } from './image.ts';
 import { plist, stableNode } from './service.ts';
-import { passed, probes, probeScript, reached, wildcardListeners } from './selftest.ts';
+import {
+  hostAddresses,
+  otherVmNetworks,
+  passed,
+  probes,
+  probeScript,
+  reached,
+  wildcardListeners,
+} from './selftest.ts';
 import { defaultSettings } from './settings.ts';
 import { availableMb } from './memory.ts';
 import { networkArgs, lineSplitter } from './tart.ts';
@@ -239,6 +249,21 @@ test("selftest: this Mac on other VMs' networks must not answer either", () => {
     other.some((probe) => probe.what === "this Mac on another VM's network, 192.168.71.1:22"),
   );
   assert.match(probeScript(list), /\/dev\/tcp\/192\.168\.71\.1\/5000/);
+});
+
+test("selftest: every address of this Mac is tried, a VM's network told apart from the rest", () => {
+  const address = (address: string, internal = false) => [
+    { address, internal, family: 'IPv4', netmask: '', mac: '', cidr: null } as const,
+  ];
+  const interfaces = {
+    lo0: address('127.0.0.1', true),
+    en0: address('192.168.1.20'),
+    bridge0: address('169.254.1.2'),
+    bridge100: address('192.168.71.1'),
+    bridge131: address('192.168.72.1'),
+  };
+  assert.deepEqual(hostAddresses(interfaces), ['192.168.1.20', '169.254.1.2']);
+  assert.deepEqual(otherVmNetworks(interfaces), ['192.168.71.1', '192.168.72.1']);
 });
 
 test('selftest: the internet must answer; the router and this Mac must not', () => {
@@ -601,7 +626,10 @@ const rulesOf = (version: number) =>
 test('doctor: the first rules (v1) close the Mac too, so a newer rule is a note and stops nothing', async () => {
   const about = async (rules: string) => {
     const checks = await firewallChecks(rules);
-    const [closed, ...notes] = checks.filter((c) => c.id.startsWith('firewall'));
+    const firewall = checks.filter((c) => c.id.startsWith('firewall'));
+    // A note does not make `doctor` fail.
+    assert.ok(allPass(firewall));
+    const [closed, ...notes] = firewall;
     return { closed, notes, blocked: blockedBy(checks, 'softnet') };
   };
   const v1 = await about(rulesOf(1));
@@ -650,9 +678,13 @@ test('doctor: rules that are missing, garbled, below v1 or not loaded at boot st
     const checks = await firewallChecks(rules);
     const [closed, ...notes] = checks.filter((c) => c.id.startsWith('firewall'));
     assert.deepEqual([closed?.ok, closed?.optional, notes], [false, undefined, []], `${rules}`);
+    assert.ok(!allPass(checks));
+    assert.ok(!firewallInstalled({ rules, daemon: true }));
     assert.match(blockedBy(checks, 'softnet') ?? '', /^Firewall: .*Run: minitart doctor --fix$/);
   }
   for (const version of [1, 2, 3]) {
+    assert.ok(firewallInstalled({ rules: rulesOf(version), daemon: true }));
+    assert.ok(!firewallInstalled({ rules: rulesOf(version), daemon: false }));
     const checks = await firewallChecks(rulesOf(version), '0.26.0', false);
     assert.match(blockedBy(checks, 'softnet') ?? '', /^Firewall: /);
   }
@@ -666,6 +698,8 @@ test('doctor: v1 counts only beside a Softnet that answers DHCP itself', async (
     [['firewall', false]],
   );
   assert.match(blockedBy(checks, 'softnet') ?? '', /^Network: Softnet is older/);
+  // One that did not say its version is taken as current, by this check as by the network's.
+  assert.equal(blockedBy(await firewallChecks(rulesOf(1), null), 'softnet'), null);
   // On the shared network the Mac answers a VM's DHCP: the rule without it is not offered.
   const shared = await runChecks({
     network: 'shared',
@@ -683,10 +717,7 @@ test('doctor --fix installs the newer rule over v1, but never waits for a passwo
     let version = 1;
     const ran: string[][] = [];
     const checks = await applyFixes(
-      async () => {
-        const found = await firewallChecks(rulesOf(version));
-        return typed ? found : withoutAsking(found);
-      },
+      async () => fixable(await firewallChecks(rulesOf(version)), typed),
       (argv) => {
         ran.push(argv);
         if (status === 0) version = 2;
@@ -713,7 +744,7 @@ test('doctor --fix installs the newer rule over v1, but never waits for a passwo
   assert.deepEqual(alone.ran, []);
   assert.match(alone.firewall[1]?.fix ?? '', /^sudo sh /);
   // What does stop VMs is still tried there, as before.
-  const missing = withoutAsking(await firewallChecks(null)).find((c) => c.id === 'firewall');
+  const missing = fixable(await firewallChecks(null), false).find((c) => c.id === 'firewall');
   assert.equal(missing?.sudo?.length, 1);
 });
 
