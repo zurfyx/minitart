@@ -1183,8 +1183,13 @@ dd {
     padding: 0 24px;
     overflow: auto hidden;
     overscroll-behavior-x: contain;
-    scrollbar-width: thin;
-    scrollbar-color: var(--rule-strong) transparent;
+    scrollbar-width: none;
+  }
+
+  /* Safari before 18.2 knows no scrollbar-width. */
+  .slide::-webkit-scrollbar,
+  .command code::-webkit-scrollbar {
+    display: none;
   }
 
   .desktop {
