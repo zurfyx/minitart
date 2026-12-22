@@ -1,0 +1,65 @@
+---
+// A command to copy, a line each. The button works by script: without one the page hides it
+// (index.astro's <noscript>), and until then its place is kept, so nothing moves.
+interface Props {
+  lines: string[];
+  /** What the button copies, for a screen reader: "Copy" is followed by it. */
+  what: string;
+  small?: boolean;
+}
+const { lines, what, small = false } = Astro.props;
+// A narrow page breaks a line between words. One too long for a phone may break inside.
+const LONG = 26;
+---
+
+<div class:list={['command', { small, prompt: lines.length > 1 }]}>
+  <code>
+    {
+      lines.map((line) => (
+        <span class="line">
+          {line.split(' ').map((word, index) => (
+            <>
+              {index > 0 && ' '}
+              <span class={word.length > LONG ? undefined : 'word'}>{word}</span>
+            </>
+          ))}
+        </span>
+      ))
+    }
+  </code>
+  <button type="button" data-copy={lines.join('\n')}>
+    <span class="label">Copy</span><span class="visually-hidden">{` ${what}`}</span>
+  </button>
+</div>
+
+<script>
+  // Says what happened to who cannot see the button's label change.
+  const status = document.createElement('p');
+  status.className = 'visually-hidden';
+  status.setAttribute('role', 'status');
+  document.body.append(status);
+
+  for (const button of document.querySelectorAll<HTMLButtonElement>('.command button')) {
+    const label = button.querySelector('.label')!;
+    let timer: number | undefined;
+    const say = (word: string, sentence: string) => {
+      label.textContent = word;
+      // Emptied first, so that copying twice is said twice.
+      status.textContent = '';
+      window.setTimeout(() => (status.textContent = sentence), 50);
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => (label.textContent = 'Copy'), 2500);
+    };
+    button.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(button.dataset.copy!);
+        say('Copied', 'Copied');
+      } catch {
+        // The browser refused: the command is selected instead, one key away from copied.
+        window.getSelection()?.selectAllChildren(button.previousElementSibling!);
+        say('Selected', 'Selected, ready to copy');
+      }
+    });
+    button.dataset.ready = '';
+  }
+</script>

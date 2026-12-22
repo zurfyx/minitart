@@ -1,10 +1,32 @@
 ---
-// minitart.dev's landing page (D35): one page, its own stylesheets (public/style.css and
-// public/tokens.css, the dashboard's tokens), as it was before the site had a build.
+// minitart.dev's landing page (D35). It follows one job, the one ringed on the dashboard at the
+// top, from its workflow to its VM's end. The words are here, but for what the pictures show
+// (src/moment.ts) and what installing does (src/first-start.ts). Its look: src/styles/landing.css,
+// on the site's style.css and the dashboard's tokens.
 import Analytics from '../components/Analytics.astro';
+import Command from '../components/Command.astro';
 import Footer from '../components/Footer.astro';
 import Header from '../components/Header.astro';
+import MenuBar from '../components/MenuBar.astro';
+import Phone from '../components/Phone.astro';
+import Reach from '../components/Reach.astro';
+import { FIRST_START, INSTALL, INSTALL_APP } from '../first-start.ts';
+import { FOLLOWED, HEADLINE_ALT } from '../moment.ts';
 import { SITE } from '../repo-docs.ts';
+import '../styles/landing.css';
+
+const XCODE_IMAGE = [
+  'minitart image build macos --from ghcr.io/cirruslabs/macos-tahoe-xcode:latest',
+];
+const LINUX_TOOLS = ['Docker', 'gcc, g++, make', 'git', 'curl', 'jq', 'Python with pip', 'gh'];
+const MACOS_TOOLS = ['xcodebuild', 'Swift', 'fastlane', 'Homebrew', 'Node', 'Ruby', 'git', 'gh'];
+// `minitart selftest` in its own words (src/main.ts), a line of each kind it prints.
+const SELFTEST = [
+  ['the internet: github.com', 'open', 'reachable'],
+  ['your router 192.168.1.1:443', 'timeout', 'blocked'],
+  ['this Mac at 192.168.1.20:22', 'timeout', 'blocked'],
+  ["this Mac at the VM's gateway, port 5000", 'timeout', 'not open'],
+];
 ---
 
 <!doctype html>
@@ -32,6 +54,7 @@ import { SITE } from '../repo-docs.ts';
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="stylesheet" href="/tokens.css" />
     <link rel="stylesheet" href="/style.css" />
+    <noscript><style>.command button { display: none; }</style></noscript>
   </head>
   <body>
     <Header />
@@ -40,143 +63,188 @@ import { SITE } from '../repo-docs.ts';
       <section class="hero">
         <h1>GitHub Actions runners on your own Mac mini.</h1>
         <p class="lead">
-          minitart runs every job in a fresh virtual machine and deletes it when the job ends. A job
-          reaches the internet and nothing of yours: not your files, not your keychain, not your
-          home network.
+          Every job runs in a fresh virtual machine that reaches the internet and nothing of yours.
+          When the job ends, the VM is deleted.
         </p>
+        <div class="install">
+          <Command lines={INSTALL} what="the two install commands" />
+          <p>For Apple silicon Macs on macOS 26 or newer.</p>
+        </div>
         <p class="actions">
-          <a class="button" href="/docs#set-it-up">Set it up</a>
+          <a class="button quiet" href="#set-it-up">Set it up</a>
           <a href="https://demo.minitart.dev">Try the demo</a>
           <a href="https://github.com/zurfyx/minitart">Read the code</a>
         </p>
-        <p class="status">Works best on one Mac with a handful of active private repos.</p>
       </section>
 
-      <figure class="shot">
-        <picture>
-          <source srcset="/dashboard-dark.png" media="(prefers-color-scheme: dark)" />
-          <img
-            src="/dashboard-light.png"
-            width="1280"
-            height="800"
-            alt="The minitart dashboard: a line that says jobs are waiting for a macOS slot, a timeline of the last hour of VMs lane by lane, and the Mac's CPU, memory, network, disk and GPU."
-          />
-        </picture>
-        <figcaption>
-          The dashboard, served from the Mac: what needs you, the last hour of VMs, and the Mac’s
-          CPU, memory, network and disk.
-        </figcaption>
-      </figure>
-
-      <section>
-        <h2>In your menu bar</h2>
-        <p>One command installs minitart and a menu bar app for it, together:</p>
-        <p><code class="command">brew install --cask zurfyx/tap/minitart-app</code></p>
-        <p>
-          Its mark says how things are: a prompt when idle, the number of jobs running, an
-          exclamation mark when minitart needs you, and a pause sign while it drains. Its menu lists
-          the jobs and opens the dashboard.
-        </p>
-        <figure class="shot menu">
+      <section class="devices">
+        <div class="desktop">
           <picture>
-            <source srcset="/menu-bar-dark.png" media="(prefers-color-scheme: dark)" />
+            <source srcset="/dashboard-dark.png" media="(prefers-color-scheme: dark)" />
+            {/* Lazy for a phone's sake: it hides this picture, and so never downloads it. */}
             <img
-              src="/menu-bar.png"
-              width="447"
-              height="392"
-              alt="minitart's menu bar app open: the mark with 6 on its screen, the headline, the jobs running with how long each has run, what waits, Open Dashboard, Drain, Settings and Quit."
+              src="/dashboard-light.png"
+              width="1280"
+              height="800"
+              loading="lazy"
+              alt={`The minitart dashboard: ${HEADLINE_ALT}, a timeline of the last hour of VMs, and the Mac’s CPU, memory, network, disk and GPU.`}
             />
           </picture>
-        </figure>
+          <span class="ring" aria-hidden="true"></span>
+        </div>
+        <Phone />
+        <div class="caption">
+          <h2>On your desktop, and on your phone</h2>
+          <p>
+            The same live dashboard on both. Open it from anywhere{' '}
+            <a href="/docs/tailnet">over your tailnet</a>, and add it to your Home Screen.
+          </p>
+        </div>
       </section>
 
-      <section>
-        <h2>How it works</h2>
-        <ol class="steps">
-          <li>
-            <h3>A workflow asks for it</h3>
-            <p>
-              <code>runs-on: minitart-linux</code> or <code>minitart-macos</code>. Every other job
-              stays where it was.
-            </p>
+      <section class="story">
+        <h2>Follow one of those jobs</h2>
+        <p class="followed"><i class="dot"></i>{FOLLOWED.name}<span>{FOLLOWED.repo}</span></p>
+        <ol role="list">
+          <li class="asks">
+            <pre>jobs:
+  test:
+    <b>runs-on: minitart-macos</b></pre>
+            <div>
+              <h3>It asks for your Mac</h3>
+              <p>
+                With one line in its workflow. Every other job stays where it was. Only repos you
+                have chosen can ask: install the GitHub App on one, then turn it on in the
+                dashboard.
+              </p>
+            </div>
           </li>
-          <li>
-            <h3>The job gets a new VM</h3>
+          <li class="runs">
+            <h3>It gets a machine of its own</h3>
             <p>
-              minitart clones an image in under a second, boots it and registers a runner that
-              exists for that one job.
+              Cloned from an image in under a second, then booted for this one job. What it can
+              reach from there:
             </p>
+            <Reach />
           </li>
-          <li>
-            <h3>The VM is deleted</h3>
+          <li class="ends">
+            <h3>Then the machine is gone</h3>
             <p>
-              When the job ends, so does everything it wrote, installed or left running. The next
-              job starts from the image again.
+              And with it everything the job wrote, installed or left running. The next job starts
+              from the image again.
             </p>
           </li>
         </ol>
       </section>
 
-      <section>
-        <h2>What keeps it safe</h2>
-        <dl class="facts">
-          <div>
-            <dt>The same isolation hosted runners have</dt>
-            <dd>
-              One VM per job, on Apple's hypervisor, driven by{' '}
-              <a href="https://tart.run">Tart</a>. No folder is shared with a VM.
-            </dd>
-          </div>
-          <div>
-            <dt>The network is an allowlist</dt>
-            <dd>
-              A VM can send to public internet addresses and nowhere else. Your router, your NAS and
-              your tailnet are out of reach without being listed, and so is the next thing you add.
-            </dd>
-          </div>
-          <div>
-            <dt>You choose the repos twice</dt>
-            <dd>
-              minitart is a GitHub App you install on repos, and it cannot register a runner
-              anywhere else. A repo is served once you also turn it on in the dashboard, so
-              installing the App on your whole account by mistake serves nothing.
-            </dd>
-          </div>
-          <div>
-            <dt>A job never sees a key</dt>
-            <dd>
-              The App's key stays on the Mac. A VM holds the single-use config of its own runner,
-              already spent.
-            </dd>
-          </div>
-          <div>
-            <dt>You can check</dt>
-            <dd>
-              <code>minitart selftest</code> boots a VM and tries to reach your router and your Mac
-              from inside it.
-            </dd>
-          </div>
-          <div>
-            <dt>Small enough to read</dt>
-            <dd>
-              A manager and a page. TypeScript that Node runs as it is, with no runtime
-              dependencies.
-            </dd>
-          </div>
-        </dl>
-        <p>
-          What it does not cover is written down too:{' '}
-          <a href="/docs/security">the security model</a>.
-        </p>
+      <section class="split">
+        <div>
+          <h2>Check it yourself</h2>
+          <p>
+            This boots a VM and tries your router and your Mac from inside it.{' '}
+            <a href="/docs/security">See the complete security model</a>.
+          </p>
+          <p>The code is TypeScript that Node runs as it is, with no runtime dependencies.</p>
+        </div>
+        <div class="terminal">
+          <p><i>$</i> minitart selftest</p>
+          <ul role="list">
+            {
+              SELFTEST.map(([what, saw, want]) => (
+                <li>
+                  <b>ok</b>{' '}
+                  <span>
+                    {what}: {saw} <i>(should be {want})</i>
+                  </span>
+                </li>
+              ))
+            }
+          </ul>
+          <p>A job reaches the internet and nothing of yours.</p>
+        </div>
       </section>
 
       <section>
-        <h2>What it is not</h2>
+        <h2>Linux and iOS builds, on the same Mac</h2>
         <p>
-          It is not for a team with a fleet of Macs. It does not fall back to hosted runners when
-          the Mac is off, it runs arm64 only, and it keeps no caches between jobs. Switching a job
-          back to GitHub's runners is a one-word change.
+          Up to two macOS VMs at once, which is Apple’s limit, and up to 26 Linux VMs, as many as
+          the memory holds.
         </p>
+        <div class="kinds">
+          <div>
+            <code>runs-on: minitart-linux</code>
+            <h3>Ubuntu, arm64</h3>
+            <ul class="tools" role="list">
+              {LINUX_TOOLS.map((tool) => <li>{tool}</li>)}
+            </ul>
+            <p>The rest comes from setup actions, <code>actions/setup-node</code> and the like.</p>
+          </div>
+          <div>
+            <code>runs-on: minitart-macos</code>
+            <h3>macOS, with Xcode</h3>
+            <ul class="tools" role="list">
+              {MACOS_TOOLS.map((tool) => <li>{tool}</li>)}
+            </ul>
+            <p>Once you build its image from one that has Xcode:</p>
+            <Command
+              lines={XCODE_IMAGE}
+              what="the command that builds a macOS image with Xcode"
+              small
+            />
+          </div>
+        </div>
+      </section>
+
+      <section class="split">
+        <div>
+          <h2>Start with one repo</h2>
+          <p>
+            Change one line, once. From then on a repository variable says where the job runs,
+            without another commit.
+          </p>
+        </div>
+        <div class="switch">
+          <pre>{"runs-on: ${{ vars.RUNNER_LINUX || 'ubuntu-latest' }}"}</pre>
+          <dl>
+            <div>
+              <dt>Set <code>RUNNER_LINUX</code> to <code>minitart-linux</code></dt>
+              <dd>It runs on your Mac.</dd>
+            </div>
+            <div>
+              <dt>Delete <code>RUNNER_LINUX</code></dt>
+              <dd>It runs on GitHub’s runners again.</dd>
+            </div>
+          </dl>
+        </div>
+      </section>
+
+      <section class="split menu-bar">
+        <div>
+          <h2>In your menu bar</h2>
+          <p>A companion to the dashboard: the jobs running and what’s waiting, one click away.</p>
+          <p>Install it, and minitart with it if you don’t have it yet:</p>
+          <Command lines={INSTALL_APP} what="the command that installs the menu bar app" small />
+        </div>
+        <MenuBar />
+      </section>
+
+      <section class="split setup" id="set-it-up">
+        <div>
+          <h2>Set it up</h2>
+          <p>{FIRST_START.lead}</p>
+          <Command lines={INSTALL} what="the two install commands" small />
+        </div>
+        <ol role="list">
+          {
+            FIRST_START.steps.map((step) => (
+              <li>
+                <h3>{step.title}</h3>
+                <p>{step.text}</p>
+              </li>
+            ))
+          }
+        </ol>
+        <p class="actions"><a class="button" href="/docs/setup">Read the full setup</a></p>
       </section>
     </main>
 

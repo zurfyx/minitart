@@ -6,7 +6,8 @@
 
 .docs {
   display: grid;
-  grid-template-columns: 13rem minmax(0, 1fr);
+  /* A line stays as long as it reads well, however wide the page and its header are. */
+  grid-template-columns: 13rem minmax(0, 723px);
   gap: 48px;
   padding: 32px 0 0;
   border-top: 1px solid var(--rule);
@@ -241,6 +242,10 @@
 }
 
 @media (max-width: 760px) {
+  html {
+    font-size: 16px;
+  }
+
   .docs {
     grid-template-columns: minmax(0, 1fr);
     gap: 24px;

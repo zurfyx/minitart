@@ -1,0 +1,58 @@
+---
+// What a job reaches, from the table in docs/security.md: a line leaves the VM, or stops at its
+// wall. A change to a row of that table changes this drawing.
+import { FOLLOWED, VM } from '../moment.ts';
+
+const SIDES = [
+  {
+    side: 'far',
+    title: 'Beyond it',
+    places: [
+      { name: 'The internet', reached: true },
+      { name: 'Your router', reached: false },
+      { name: 'Your NAS and printers', reached: false },
+      { name: 'Your other computers', reached: false },
+      { name: 'Your tailnet', reached: false },
+    ],
+  },
+  {
+    side: 'near',
+    title: 'On this Mac',
+    places: [
+      { name: 'Your files', reached: false },
+      { name: 'Your keychain', reached: false },
+      { name: 'The GitHub App’s key', reached: false },
+      { name: 'Other VMs', reached: false },
+      { name: 'DNS and DHCP, at its gateway', reached: true },
+    ],
+  },
+];
+---
+
+<div class="reach">
+  <div class="vm">
+    <small>{VM}</small>
+    <b>{FOLLOWED.name}</b>
+    <p>
+      In here: the job, the secrets its workflow gives it, and the config of its own runner, good
+      for this job only.
+    </p>
+  </div>
+  {
+    SIDES.map(({ side, title, places }) => (
+      <div class={side}>
+        <h4>{title}</h4>
+        <ul role="list">
+          {places.map(({ name, reached }) => (
+            <li class={reached ? 'reached' : undefined}>
+              <span class="place">
+                {name}<span class="visually-hidden">{reached ? ' (reached)' : ' (not reached)'}</span>
+              </span>
+              <i aria-hidden="true" />
+            </li>
+          ))}
+        </ul>
+      </div>
+    ))
+  }
+</div>

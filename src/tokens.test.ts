@@ -13,6 +13,7 @@ test('no colour is named outside the tokens', () => {
     '../dashboard/style.css',
     '../site/public/style.css',
     '../site/src/styles/docs.css',
+    '../site/src/styles/landing.css',
   ]) {
     const colours = read(file).match(/#[0-9a-fA-F]{3,8}\b|\brgba?\(|\bhsla?\(/g) ?? [];
     assert.deepEqual(colours, [], file);

@@ -19,8 +19,13 @@ minitart's commands and flags; `minitart --help` is made from it too. A check fa
 reference is stale, when `main.ts` handles a command `src/cli.ts` does not list, and when a
 page shows a `minitart …` command or flag that minitart does not have.
 
-Astro builds the site from `site/` into `site/dist`: the landing page as it was written, the
-docs pages, a Markdown copy of each page at its address plus `.md`, `llms.txt`,
+The landing page says what minitart does by following one job: the dashboard it is seen on,
+the line in its workflow, its VM and what that reaches, and the VM's end. Then come how to
+check it, what a job finds in a VM, how to move one repo, the menu bar app and the setup. What
+minitart does not do is not on it: `README.md` ("What it does not do"), so `/docs`, and
+`docs/product.md` say that.
+
+Astro builds the site from `site/` into `site/dist`: the landing page, the docs pages, a Markdown copy of each page at its address plus `.md`, `llms.txt`,
 `llms-full.txt`, a sitemap, `robots.txt` and a 404 page. The build fails when a link or an
 anchor on the site leads nowhere, when a heading loses the id GitHub gives it, or when a page
 does not load the analytics beacon once (D34) or names another canonical address.
@@ -32,7 +37,16 @@ second copy of the docs would; the repository's own files cannot, and the checks
 tool can read (commands, flags, links) to the code.
 
 Astro renders Markdown with GitHub's ids and builds static files with no server (D15). The
-landing page stays one hand-written page with its own stylesheet: Astro adds nothing to it.
+landing page is written by hand, from components of its own and one stylesheet, with a script
+only for the copy buttons: it reads and works without one.
+
+The landing page follows a job because what sets minitart apart is what happens to a job, and a
+list of features leaves the reader to put that together.
+
+It has no "What it is not" section. The owner wants the page to say what minitart does. The
+limits (one Mac, arm64, no fallback, no caches between jobs) matter to someone deciding to run
+it, who reads the docs' first page, and a second copy of them would be one more to keep true.
+The page links the security model, which says what is not covered.
 
 Not the docs on GitHub only: a reader deciding whether to run minitart reads the site, and
 the security model is what earns their trust. Not every page of `docs/`: architecture,
@@ -41,6 +55,10 @@ beside the code.
 
 ## Consequences
 
+- What the landing page says of `minitart start` is in `site/src/first-start.ts`, and what its
+  pictures show in `site/src/moment.ts`: a change to either behaviour or pictures is made there.
+  The drawing of what a job reaches repeats `docs/security.md`'s table
+  (`site/src/components/Reach.astro`), and changes with it.
 - The site has a build and packages of its own, in `site/package.json` with its own lockfile,
   installed only by the site's commands. minitart itself still has no dependency (D07), and a
   change to the site's packages releases nothing (D16).
