@@ -286,8 +286,11 @@ footer {
   padding: 0;
 }
 
-.desktop {
+.slide {
   align-self: start;
+}
+
+.desktop {
   overflow: hidden;
   border: 1px solid var(--rule-strong);
   border-radius: 12px;
@@ -1136,22 +1139,30 @@ dd {
   }
 
   /* What scrolls shows the focus on its box: inside it, the outline would be cut off. */
-  .command:has(code:focus-visible),
-  .desktop:has(.slide:focus-visible) {
+  .command:has(code:focus-visible) {
     outline: 2px solid var(--accent);
     outline-offset: 3px;
   }
 
   @supports selector(:has(a)) {
-    .command code:focus-visible,
-    .slide:focus-visible {
+    .command code:focus-visible {
       outline: none;
     }
   }
 
-  /* A desktop's window at a size that can be read here. It goes on past the edge of the page, and
-     what is in it slides under its bar, from the rail's right to the picture's. The phone stands
-     whole beside the caption, over no more than the line the window's edge cuts. */
+  /* The window that slides shows it on itself, within its edge: the page's would be cut off. */
+  .slide:focus-visible {
+    outline: none;
+  }
+
+  .slide:focus-visible .desktop {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+  }
+
+  /* A desktop's window at a size that can be read here, without its rail. It goes on past the edge
+     of the page, and slides whole, bar and all, until its other side is in view. The phone stands
+     beside the caption, over no more than the line the window's edge cuts. */
   .devices {
     --w: 113px;
     /* The picture at 0.8 of its size, less its rail and the space above its headline. */
@@ -1164,29 +1175,35 @@ dd {
     margin-right: -24px;
   }
 
-  .desktop {
+  /* From one edge of the page to the other, with the page's margin at both ends of the window. */
+  .slide {
+    display: flex;
     grid-column: 1 / -1;
-    border-right: 0;
-    border-radius: 12px 0 0 12px;
+    margin-left: -24px;
+    padding: 0 24px;
+    overflow: auto hidden;
+    overscroll-behavior-x: contain;
+    scrollbar-width: thin;
+    scrollbar-color: var(--rule-strong) transparent;
   }
 
-  /* The window's bar, with its three buttons. */
+  .desktop {
+    flex: none;
+    width: calc(var(--picture) - var(--rail));
+  }
+
+  /* The window's bar, with its three buttons, over the space the picture has above its headline. */
   .desktop::before {
     content: '';
     display: block;
+    position: relative;
+    z-index: 1;
     height: 24px;
     border-bottom: 1px solid var(--rule);
     background:
       radial-gradient(circle at 16px, var(--rule-strong) 4px, transparent 4.5px),
       radial-gradient(circle at 30px, var(--rule-strong) 4px, transparent 4.5px),
       radial-gradient(circle at 44px, var(--rule-strong) 4px, transparent 4.5px), var(--code-bg);
-  }
-
-  .slide {
-    overflow: auto hidden;
-    overscroll-behavior-x: contain;
-    scrollbar-width: thin;
-    scrollbar-color: var(--rule-strong) transparent;
   }
 
   .view {
