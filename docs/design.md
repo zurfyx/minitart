@@ -8,9 +8,9 @@ motion only when state changes, and text lines near 70 characters.
 
 Every colour, font and radius is a custom property in `dashboard/tokens.css`. Nothing else
 in CSS or scripts names a colour; a tint is mixed from the tokens with `color-mix`. The
-manifest, the theme-color tags and the icons repeat token values, since they cannot read them. `site/public/tokens.css` is a copy, and a test keeps the
-two identical. Light and dark follow `prefers-color-scheme`; the dark values are chosen, not
-inverted.
+manifest, the theme-color tags and the icons repeat token values, since they cannot read
+them. `site/public/tokens.css` is a copy, and a test keeps the two identical. Light and dark
+follow `prefers-color-scheme`; the dark values are chosen, not inverted.
 
 | Token                                   | Use                                                                             |
 | --------------------------------------- | ------------------------------------------------------------------------------- |

@@ -1,5 +1,5 @@
 /*
- * The docs pages and the 404 (D35): the landing page's style.css and the dashboard's tokens,
+ * The docs pages and the 404 (D35): the site's style.css and the dashboard's tokens,
  * with a sidebar read from the README's Documentation section and the repository's Markdown as
  * the article. No colour of its own: src/tokens.test.ts holds it to the tokens.
  */

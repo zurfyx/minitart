@@ -1261,3 +1261,39 @@ dd {
     margin: 5px 6px;
   }
 }
+
+/* The narrowest phones: a command keeps to its line, and its box to the page. */
+@media (max-width: 350px) {
+  .install .command code,
+  .setup .command code {
+    font-size: 3.4vw;
+  }
+
+  .menu-bar .command {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 4px;
+    width: 100%;
+    padding: 8px;
+  }
+
+  .asks pre {
+    font-size: 13px;
+  }
+
+  .menu-picture {
+    font-size: 2.6vw;
+  }
+}
+
+/* Forced colours take every background away, and the lines of the drawings are backgrounds. */
+@media (forced-colors: active) {
+  .reach .reached i,
+  .reach .reached i::before,
+  .reach li i::before,
+  .reach li i::after,
+  .story ol > li::before,
+  .dot:not(.hollow) {
+    background: CanvasText;
+  }
+}

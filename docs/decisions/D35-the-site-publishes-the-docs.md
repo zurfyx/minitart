@@ -25,10 +25,11 @@ check it, what a job finds in a VM, how to move one repo, the menu bar app and t
 minitart does not do is not on it: `README.md` ("What it does not do"), so `/docs`, and
 `docs/product.md` say that.
 
-Astro builds the site from `site/` into `site/dist`: the landing page, the docs pages, a Markdown copy of each page at its address plus `.md`, `llms.txt`,
-`llms-full.txt`, a sitemap, `robots.txt` and a 404 page. The build fails when a link or an
-anchor on the site leads nowhere, when a heading loses the id GitHub gives it, or when a page
-does not load the analytics beacon once (D34) or names another canonical address.
+Astro builds the site from `site/` into `site/dist`: the landing page, the docs pages, a
+Markdown copy of each page at its address plus `.md`, `llms.txt`, `llms-full.txt`, a
+sitemap, `robots.txt` and a 404 page. The build fails when a link or an anchor on the site
+leads nowhere, when a heading loses the id GitHub gives it, or when a page does not load the
+analytics beacon once (D34) or names another canonical address.
 
 ## Why
 
