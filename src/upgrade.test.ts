@@ -226,6 +226,8 @@ test('an upgrade waits for the running job, through the running minitart', async
   const job = github.queue('octo/app', ['minitart-linux'], 'long');
   await manager.tick();
   await settle();
+  // `doctor` asks the same minitart which kinds of job wait.
+  assert.deepEqual([...(await new Running(port).queued())], ['linux']);
   const [name] = tart.runners();
   assert.ok(name);
   github.take(name);

@@ -67,6 +67,7 @@ How expensive is this to get wrong?
 | [D34](D34-analytics-on-the-site.md)            | The site counts its visits with Cloudflare Web Analytics; the demo counts nothing                           | LOW    | `DECIDED`  |
 | [D35](D35-the-site-publishes-the-docs.md)      | The site publishes the docs, built by Astro from the repository's own Markdown                              | LOW    | `DECIDED`  |
 | [D36](D36-replaced-while-it-runs.md)           | Replaced by a plain `brew upgrade`, minitart lets its jobs finish and restarts itself                       | MED    | `PROPOSED` |
+| [D37](D37-the-first-start-sets-the-mac-up.md)  | The first `minitart start` sets the Mac up, after one question, and hands over to the service               | MED    | `PROPOSED` |
 | [D16](D16-how-minitart-is-installed.md)        | minitart is installed with Homebrew, released from every green main, and upgraded by `minitart upgrade`     | MED    | `DECIDED`  |
 
 ## Tier 3: how the repo is worked on

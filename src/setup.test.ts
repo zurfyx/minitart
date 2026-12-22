@@ -1,5 +1,13 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readFileSync, symlinkSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -9,25 +17,27 @@ import {
   atLeast,
   blockedBy,
   FIREWALL_VERSION,
-  firewallInstalled,
+  firewallMissing,
   fixable,
   softnetPin,
   neverSleeps,
   runChecks,
   runnerCheck,
   softnetIsSetuidRoot,
+  withQueue,
   type DoctorInput,
 } from './doctor.ts';
 import {
   buildImage,
   foundTools,
+  neverBuilt as recordless,
   parseRunnerRelease,
   recordedTools,
   toolSearch,
   TOOLS,
   type BuiltImage,
 } from './image.ts';
-import { plist, stableNode } from './service.ts';
+import { foldersElsewhere, keepFolders, plist, stableNode } from './service.ts';
 import {
   hostAddresses,
   otherVmNetworks,
@@ -37,7 +47,7 @@ import {
   reached,
   wildcardListeners,
 } from './selftest.ts';
-import { defaultSettings } from './settings.ts';
+import { defaultSettings, type Pool } from './settings.ts';
 import { availableMb } from './memory.ts';
 import { networkArgs, lineSplitter } from './tart.ts';
 import { FakeTart } from './testing/fakes.ts';
@@ -535,6 +545,23 @@ test('the service is a LaunchAgent that restarts, with Homebrew on its PATH', ()
   assert.ok(!xml.includes('MINITART_HOME'));
   const elsewhere = plist({ node: 'n', main: 'm', args: [], log: 'l', path: 'p', home: '/tmp/mt' });
   assert.match(elsewhere, /<key>MINITART_HOME<\/key>\n {4}<string>\/tmp\/mt<\/string>/);
+  // Images kept elsewhere are looked for there by the service too.
+  assert.deepEqual(
+    foldersElsewhere(
+      { MINITART_HOME: '/Users/me/.minitart', TART_HOME: '/Volumes/x' },
+      '/Users/me',
+    ),
+    { tartHome: '/Volumes/x' },
+  );
+  assert.deepEqual(foldersElsewhere({}, '/Users/me'), {});
+  // A shell that knows of no such folder starts the service again where it was: an upgrade, or
+  // the menu bar app's Terminal. What the shell does say goes first.
+  const env: NodeJS.ProcessEnv = { TART_HOME: '/Volumes/y' };
+  keepFolders(
+    plist({ node: 'n', main: 'm', args: [], log: 'l', path: 'p', home: '/a & b', tartHome: '/t' }),
+    env,
+  );
+  assert.deepEqual(env, { MINITART_HOME: '/a & b', TART_HOME: '/Volumes/y' });
 });
 
 test("selftest: what this Mac serves to every network is looked for at the VM's gateway", () => {
@@ -682,14 +709,17 @@ test('doctor: rules that are missing, garbled, below v1 or not loaded at boot st
     const [closed, ...notes] = checks.filter((c) => c.id.startsWith('firewall'));
     assert.deepEqual([closed?.ok, closed?.optional, notes], [false, undefined, []], `${rules}`);
     assert.ok(!allPass(checks.filter((c) => c.id === 'firewall')));
-    assert.ok(!firewallInstalled({ rules, daemon: true }));
+    assert.equal(firewallMissing({ rules, daemon: true }), 'minitart doctor --fix');
     assert.match(blockedBy(checks, 'softnet') ?? '', /^Firewall: .*Run: minitart doctor --fix$/);
   }
   for (const version of [1, 2, 3]) {
-    assert.ok(firewallInstalled({ rules: rulesOf(version), daemon: true }));
-    assert.ok(!firewallInstalled({ rules: rulesOf(version), daemon: false }));
+    assert.equal(firewallMissing({ rules: rulesOf(version), daemon: true }), null);
+    assert.equal(firewallMissing({ rules: rulesOf(version), daemon: false }), 'minitart start');
     const checks = await firewallChecks(rulesOf(version), '0.26.0', false);
-    assert.match(blockedBy(checks, 'softnet') ?? '', /^Firewall: /);
+    assert.match(
+      blockedBy(checks, 'softnet') ?? '',
+      /\(Firewall\)\. Run in Terminal: minitart start$/,
+    );
   }
 });
 
@@ -795,6 +825,42 @@ test('the firewall script writes the version doctor looks for, and passes only D
   assert.ok(script.indexOf('pfctl -n') < script.indexOf('install -m 644'));
   assert.match(script, /if \[ "\$RULES" -eq 0 \]; then/);
   assert.ok(!/>\s*\/etc\/pf\.conf/.test(script));
+});
+
+test('a firewall script that stops halfway leaves nothing that passes for a rule', () => {
+  // The real script, on folders of its own, with programs that only answer.
+  const root = mkdtempSync(join(tmpdir(), 'minitart-firewall-'));
+  const bin = join(root, 'bin');
+  mkdirSync(bin);
+  const stub = (name: string, body: string) =>
+    writeFileSync(join(bin, name), `#!/bin/sh\n${body}\n`, { mode: 0o755 });
+  stub('id', 'echo 0');
+  stub('launchctl', 'exit 0');
+  stub('install', 'for last; do :; done; eval "from=\\${$(($# - 1))}"; cp "$from" "$last"');
+  const script = read('../firewall/install.sh')
+    .replaceAll('/sbin/pfctl', join(bin, 'pfctl'))
+    .replace('ANCHOR=/etc/pf.anchors/minitart', `ANCHOR=${root}/anchor`)
+    .replace(/DAEMON=\S+/, `DAEMON=${root}/daemon`);
+  assert.ok(
+    !/ \/(etc|Library)\//.test(script.replace(/^\s*#.*$/gm, '')),
+    'only the folder is used',
+  );
+  const run = (pfctl: string) => {
+    stub('pfctl', pfctl);
+    const { status } = spawnSync('/bin/sh', ['-c', script], {
+      env: { PATH: `${bin}:/usr/bin:/bin` },
+    });
+    return { status, daemon: existsSync(join(root, 'daemon')) };
+  };
+  const works = 'case "$*" in *-sr*) echo "block in";; esac';
+  assert.deepEqual(run(works), { status: 0, daemon: true });
+  // Neither a load that fails nor one that loads nothing, on a Mac that had the rule before.
+  assert.deepEqual(run('case "$*" in *-n*|-E) exit 0;; *) exit 1;; esac'), {
+    status: 1,
+    daemon: false,
+  });
+  assert.deepEqual(run(works).daemon, true);
+  assert.deepEqual(run('exit 0'), { status: 1, daemon: false });
 });
 
 test('the service runs Node by a path that outlives a Homebrew upgrade', () => {
@@ -1113,14 +1179,26 @@ test('a Mac whose network is not closed starts no VM, and says which step is mis
       freeDiskGb: 5,
     });
   // Softnet could run, and the firewall rule was never installed: the half-done setup.
-  assert.match(
-    blockedBy(await checks(false, true), 'softnet') ?? '',
-    /^Firewall: .*Run: minitart doctor --fix$/,
+  assert.equal(
+    blockedBy(await checks(false, true), 'softnet'),
+    'This Mac is not set up yet (Firewall). Run in Terminal: minitart start',
   );
+  // With the rule there, the Mac was set up, and something broke since: a repair (D37).
   assert.match(
     blockedBy(await checks(true, false), 'softnet') ?? '',
-    /^Network: Softnet cannot run as root/,
+    /^Network: Softnet cannot run as root.*Run: minitart doctor --fix$/,
   );
+  const by = async (firewall: boolean, setuid: boolean) =>
+    Object.fromEntries((await checks(firewall, setuid)).map((check) => [check.id, check.by]));
+  const never = await by(false, false);
+  assert.equal(never['network'], 'minitart start');
+  assert.equal(never['firewall'], 'minitart start');
+  assert.equal(never['image-linux'], 'minitart start');
+  assert.equal(never['image-macos'], undefined, 'start does not download macOS');
+  assert.equal(never['github'], undefined);
+  const broke = await by(true, false);
+  assert.equal(broke['network'], 'minitart doctor --fix');
+  assert.equal(broke['image-linux'], undefined);
   // Everything else that doctor finds (no App, no image, a full disk) stops no VM by itself.
   assert.equal(blockedBy(await checks(true, true), 'softnet'), null);
   // The owner who asked for the unsafe network has said they know.
@@ -1141,6 +1219,52 @@ test('a Mac whose network is not closed starts no VM, and says which step is mis
     blockedBy(old, 'softnet') ?? '',
     /Run: brew unpin softnet; brew upgrade openai\/tools\/softnet; brew pin softnet$/,
   );
+});
+
+test('doctor: a macOS image never built is a note, until a macOS job waits for it', async () => {
+  const checks = async (over: Partial<DoctorInput> = {}, pool: Pool = 'macos') => {
+    const all = await runChecks({
+      network: 'softnet',
+      settings,
+      images: new Set(),
+      hasApp: true,
+      run: async () => null,
+      softnet: () => null,
+      firewall: () => ({ rules: null, daemon: false }),
+      ...over,
+    });
+    return { all, image: all.find((check) => check.id === `image-${pool}`) };
+  };
+  const neverBuilt = new Set<Pool>(['linux', 'macos']);
+  const { all, image } = await checks({ neverBuilt });
+  assert.equal(image?.optional, true);
+  assert.equal(image.fix, 'minitart image build macos');
+  assert.match(image.detail, /only macOS jobs need it/);
+  const queued = (kinds: Pool[]) =>
+    withQueue(all, new Set(kinds)).find((check) => check.id === 'image-macos');
+  assert.equal(queued(['linux'])?.optional, true);
+  assert.equal(queued(['macos'])?.optional, false);
+  assert.match(queued(['macos'])?.detail ?? '', /a macOS job waits for it/);
+
+  // One that was built and is gone is a fault, and so is one nothing is known of.
+  assert.equal((await checks({ neverBuilt: new Set(['linux']) })).image?.optional, undefined);
+  assert.equal((await checks()).image?.optional, undefined);
+  // So is one that the settings name and is not there: a name written wrong.
+  const named = { ...settings, macos: { ...settings.macos, image: 'my-xcode' } };
+  const wrong = (await checks({ neverBuilt, settings: named })).image;
+  assert.equal(wrong?.optional, undefined);
+  assert.match(wrong?.detail ?? '', /my-xcode has not been built/);
+  // The Linux one is the setup's to build, unless Linux is turned off.
+  assert.equal((await checks({ neverBuilt }, 'linux')).image?.optional, undefined);
+  const macosOnly = { ...settings, linux: { ...settings.linux, max: 0 } };
+  assert.equal((await checks({ neverBuilt, settings: macosOnly }, 'linux')).image?.ok, true);
+});
+
+test('images.json says which images were never built, and nothing when it is not a record', () => {
+  assert.deepEqual([...recordless(undefined)], ['linux', 'macos']);
+  assert.deepEqual([...recordless({ linux: {} })], ['macos']);
+  assert.deepEqual([...recordless({ linux: {}, macos: {} })], []);
+  for (const odd of [[], 5, 'x', null]) assert.deepEqual([...recordless(odd)], []);
 });
 
 test('memory to spare is what macOS can hand out without squeezing programs, read from vm_stat', () => {

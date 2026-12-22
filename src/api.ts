@@ -43,6 +43,8 @@ export interface ApiDeps {
   machine: Machine;
   /** The Mac's name as the page shows it, read each time: the Mac can be renamed. */
   machineName: () => string;
+  /** Whether the Mac and its jobs are made up: told to who asks, and nothing here depends on it. */
+  madeUp?: boolean;
   /**
    * The tailnet names Tailscale forwards to the server (D20). One with something against it
    * (Funnel, plain HTTP) is never answered to.
@@ -91,6 +93,7 @@ export function createApi(deps: ApiDeps): Api {
     restartsAs: deps.restartsAs?.() ?? null,
     // For the menu bar app (D26): which minitart this is, and where else it is served.
     version: VERSION,
+    madeUp: deps.madeUp ?? false,
     tailnet: (deps.tailnet?.() ?? [])
       .filter((name) => name.refused === null)
       .map((name) => name.origin),

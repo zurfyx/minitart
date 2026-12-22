@@ -120,8 +120,37 @@ public func duration(_ seconds: Double) -> String {
   return "\(minutes / 60)h \(String(format: "%02d", minutes % 60))m"
 }
 
-/// The setup steps missing that `minitart doctor --fix` can put right, by title. The others
-/// (the GitHub App, a full disk) are the dashboard's to explain.
+/// The steps missing that `minitart doctor --fix` can put right, by title. The others (the
+/// GitHub App, a full disk) are the dashboard's to explain.
 public func missingSteps(_ state: State) -> [String] {
   (state.health ?? []).filter { !$0.ok && !($0.optional ?? false) && $0.fixable }.map(\.title)
+}
+
+/// What the menu offers to run in Terminal when something of the setup is missing: the first
+/// setup, or a repair of what broke since. The command is one of these two, whatever the
+/// dashboard says.
+public enum SetupOffer: Equatable, Sendable {
+  case finish
+  case repair([String])
+
+  public var command: String {
+    switch self {
+    case .finish: return "minitart start"
+    case .repair: return "minitart doctor --fix"
+    }
+  }
+
+  public var label: String {
+    switch self {
+    case .finish: return "Finish setup in Terminal…"
+    case .repair(let steps): return "Repair in Terminal (\(steps.joined(separator: ", ")))…"
+    }
+  }
+}
+
+public func setupOffer(_ state: State) -> SetupOffer? {
+  let first = (state.health ?? []).contains { !$0.ok && !($0.optional ?? false) && $0.by == SetupOffer.finish.command }
+  if first { return .finish }
+  let steps = missingSteps(state)
+  return steps.isEmpty ? nil : .repair(steps)
 }

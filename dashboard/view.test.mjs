@@ -5,6 +5,7 @@ import { test } from 'node:test';
 import {
   dateTicks,
   headline,
+  toDo,
   imageTools,
   lanes,
   peakWrites,
@@ -249,6 +250,7 @@ test('the headline, as the dashboard and the menu bar app both say it', async ()
   );
   for (const one of cases) {
     assert.deepEqual(headline({ now: NOW, done: [], ...one.state }), one.headline, one.case);
+    if (one.toDo !== undefined) assert.equal(toDo(one.state), one.toDo, one.case);
   }
 });
 

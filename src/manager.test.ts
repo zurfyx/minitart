@@ -499,6 +499,8 @@ test('a kind with no image starts nothing and says why', async () => {
   assert.deepEqual(jobVms(tart), []);
   const notes = manager.snapshot().queued.map((job) => job.note);
   assert.match(notes[0] ?? '', /minitart image build macos/);
+  // Health is told that a macOS image is needed now.
+  assert.deepEqual([...manager.queuedPools()], ['macos']);
   assert.match(notes[1] ?? '', /No minitart runner has all of/);
 });
 
