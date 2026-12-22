@@ -468,6 +468,21 @@ test('a VM that could not be deleted is looked for again', async () => {
   assert.deepEqual(jobVms(tart), []);
 });
 
+test('a VM that `tart stop` could not stop is stopped again, and holds no drain up', async () => {
+  const { github, tart, manager, settle } = setup();
+  github.queue('octo/app', ['minitart-linux']);
+  await manager.tick();
+  await settle();
+  assert.equal(manager.vmCount, 1, 'a VM that waits for its job');
+  // Homebrew is replacing Tart: for a moment there is no `tart` to run (D36).
+  tart.failNext('stop', new Error('tart stop: spawn tart ENOENT'), 3);
+  manager.setDraining(true, 'replaced');
+  await manager.tick();
+  await settle();
+  assert.deepEqual(jobVms(tart), []);
+  assert.equal(manager.vmCount, 0, 'so the drain ends, and minitart can restart');
+});
+
 test('an idle VM is stopped only once GitHub has let go of its runner', async () => {
   const { github, tart, manager, settle, advance } = setup();
   const job = github.queue('octo/app', ['minitart-linux']);
