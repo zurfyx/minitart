@@ -49,6 +49,14 @@ public func headline(_ state: State) -> Headline {
       point: "\(reasons.joined(separator: "; ")). Run: \(commands)")
   }
   let running = state.vms.filter { $0.status == "running" }.count
+  if state.draining, let version = state.restartsAs {
+    // Homebrew put another minitart in place of this one, which ends for it (D36).
+    return Headline(
+      lead: "Draining.",
+      point: running > 0
+        ? "\(running) running \(running == 1 ? "job finishes" : "jobs finish"), then minitart restarts as \(version)."
+        : "minitart is about to restart as \(version).")
+  }
   if state.draining {
     return Headline(
       lead: "Draining.",

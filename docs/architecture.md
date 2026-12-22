@@ -66,6 +66,10 @@ is one of the two times it runs `tart list` (the other is after a VM could not b
 on macOS 27 each listing leaks kernel memory, so the loop asks Tart about nothing it can
 read from disk.
 
+When Homebrew installs another version under the running one, the manager drains, and minitart
+ends once no VM is left; Homebrew's service starts the new version
+([D36](decisions/D36-replaced-while-it-runs.md)).
+
 When the manager stops, it deletes every VM. A job that was running fails on GitHub as
 "runner lost" and can be re-run. minitart records a job as lost, not failed, whenever its VM
 ended before its runner said how the job ended.
@@ -112,6 +116,7 @@ is kept.
 | `src/runner-store.ts`                                                        | Keeps the newest runner on the Mac, checked, and sends it into VMs whose image is older (D32)                                   |
 | `src/service.ts`                                                             | Installs the LaunchAgent                                                                                                        |
 | `src/upgrade.ts`                                                             | `minitart upgrade`: drain, upgrade (the menu bar app too, when installed), put right, restart                                   |
+| `src/replaced.ts`                                                            | Another version installed under the one that runs: drain, then end for the service to start it (D36)                            |
 | `src/version.ts`                                                             | The version a release wrote, or `0.0.0-dev` for a checkout                                                                      |
 | `src/site.ts`                                                                | The website's address (D15), for the usage text, the App's manifest and the demo's banner                                       |
 | `src/testing/`                                                               | A GitHub and a Tart in memory, for the tests and `--demo`                                                                       |
@@ -188,7 +193,8 @@ Everything else is rebuilt from GitHub and Tart on start.
 `http://127.0.0.1:4141`, served by the manager ([D10](decisions/D10-the-dashboard.md)).
 
 - `GET /api/state`, and `GET /api/events` (server-sent events): running, queued, done,
-  repos, health, activity, how many more VMs of each kind the memory to spare holds
+  repos, health, activity, the version minitart is draining to restart as (`restartsAs`, D36),
+  how many more VMs of each kind the memory to spare holds
   (`room`, null when macOS could not be asked), and which tools each kind's image has
   and what it was built from (`tools`: names from `TOOLS` in `src/image.ts` only, and a plain
   image reference; each null when `images.json` records none for that image).
@@ -225,6 +231,8 @@ Everything else is rebuilt from GitHub and Tart on start.
 - `GET /manifest.webmanifest` and the icons: what makes the page an app a browser can
   install. There is no service worker: the page is live from minitart or nothing, and one
   could keep serving an old page after an upgrade.
+
+The page's files are read once, when minitart starts, so a page and its API are of one version.
 
 It listens on `127.0.0.1` and answers only connections from the Mac itself. To be on the
 owner's tailnet, Tailscale Serve forwards a tailnet name to that port, and minitart answers

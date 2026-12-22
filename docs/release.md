@@ -26,6 +26,11 @@ Nobody cuts a release, picks a version or edits one. Merging to `main` does it
    current `main`, so the job is safe to run again, and other projects releasing into the
    same tap do not get in its way.
 
+The formula has no bottle: it copies files, so there is nothing to build ahead. Homebrew can
+name minitart in a warning about dependents that "are not bottled", which is harmless
+([D36](decisions/D36-replaced-while-it-runs.md)). A change to the formula's `service` block
+reaches a Mac only through `minitart upgrade` or `brew services restart`.
+
 The source keeps `0.0.0` everywhere: `package.json`, the formula template, the cask template
 (`Casks/minitart-app.rb`) and `scripts/app.sh`'s default. `0.0.0` can never be published,
 and a checkout calls itself `0.0.0-dev`.

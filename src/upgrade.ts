@@ -18,6 +18,14 @@ export function installKind(mainPath: string): Install {
   return { kind: 'git', root: mainPath.replace(/\/src\/main\.ts$/, '') };
 }
 
+/**
+ * The path to one of minitart's files that an upgrade leaves right: Homebrew's folder for a
+ * version is deleted with it, and its `opt/minitart` link leads to the one in place.
+ */
+export function lasting(path: string): string {
+  return path.replace(/\/Cellar\/minitart\/[^/]+\//, '/opt/minitart/');
+}
+
 export interface Step {
   what: string;
   command: string[];

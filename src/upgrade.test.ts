@@ -10,7 +10,14 @@ import { createDashboardServer } from './server.ts';
 import { defaultSettings } from './settings.ts';
 import { FakeGitHub, FakeTart, SERVED } from './testing/fakes.ts';
 import { plist } from './service.ts';
-import { BREW_SERVICE_LABELS, installKind, Running, serviceArgs, upgradeSteps } from './upgrade.ts';
+import {
+  BREW_SERVICE_LABELS,
+  installKind,
+  lasting,
+  Running,
+  serviceArgs,
+  upgradeSteps,
+} from './upgrade.ts';
 import { DEVELOPMENT, readVersion } from './version.ts';
 import { MemoryHistory } from './history.ts';
 
@@ -100,6 +107,14 @@ test('where main.ts lives says how minitart was installed', () => {
   });
   // A checkout that happens to sit in a folder called Cellar is still a checkout.
   assert.equal(installKind('/Users/me/Cellar/minitart/src/main.ts').kind, 'git');
+});
+
+test('a path that is kept or shown leads to the version in place, not to one that is deleted', () => {
+  assert.equal(
+    lasting('/opt/homebrew/Cellar/minitart/1.4.2/libexec/firewall/install.sh'),
+    '/opt/homebrew/opt/minitart/libexec/firewall/install.sh',
+  );
+  assert.equal(lasting('/Users/me/minitart/src/main.ts'), '/Users/me/minitart/src/main.ts');
 });
 
 test('an upgrade changes the software, puts right what needs the password, and restarts', () => {

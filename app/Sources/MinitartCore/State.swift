@@ -19,6 +19,8 @@ public struct State: Decodable, Sendable {
   public var health: [Check]?
   /// minitart's version: sent since the menu bar app exists.
   public var version: String?
+  /// The version minitart is draining to restart as, when Homebrew replaced it.
+  public var restartsAs: String?
   /// The tailnet addresses the dashboard is also served at.
   public var tailnet: [String]?
   /// The kinds whose runner GitHub stops giving jobs within a week, or already has: past

@@ -268,6 +268,77 @@
     }
   },
   {
+    "case": "draining to restart as another version",
+    "state": {
+      "app": {},
+      "repos": [{}],
+      "vms": [
+        {
+          "status": "running"
+        },
+        {
+          "status": "running"
+        }
+      ],
+      "queued": [],
+      "draining": true,
+      "restartsAs": "0.1.48",
+      "blocked": null,
+      "githubError": null,
+      "today": {
+        "finished": 0
+      }
+    },
+    "headline": {
+      "lead": "Draining.",
+      "point": "2 running jobs finish, then minitart restarts as 0.1.48."
+    }
+  },
+  {
+    "case": "draining to restart, one job",
+    "state": {
+      "app": {},
+      "repos": [{}],
+      "vms": [
+        {
+          "status": "running"
+        }
+      ],
+      "queued": [],
+      "draining": true,
+      "restartsAs": "0.1.48",
+      "blocked": null,
+      "githubError": null,
+      "today": {
+        "finished": 0
+      }
+    },
+    "headline": {
+      "lead": "Draining.",
+      "point": "1 running job finishes, then minitart restarts as 0.1.48."
+    }
+  },
+  {
+    "case": "draining to restart, empty",
+    "state": {
+      "app": {},
+      "repos": [{}],
+      "vms": [],
+      "queued": [],
+      "draining": true,
+      "restartsAs": "0.1.48",
+      "blocked": null,
+      "githubError": null,
+      "today": {
+        "finished": 0
+      }
+    },
+    "headline": {
+      "lead": "Draining.",
+      "point": "minitart is about to restart as 0.1.48."
+    }
+  },
+  {
     "case": "GitHub failing beats draining",
     "state": {
       "app": {},

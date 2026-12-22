@@ -36,6 +36,15 @@ export function headline(state) {
     };
   }
   const running = state.vms.filter((vm) => vm.status === 'running').length;
+  if (state.draining && state.restartsAs) {
+    // Homebrew put another minitart in place of this one, which ends for it (D36).
+    return {
+      lead: 'Draining.',
+      point: running
+        ? `${running} running ${running === 1 ? 'job finishes' : 'jobs finish'}, then minitart restarts as ${state.restartsAs}.`
+        : `minitart is about to restart as ${state.restartsAs}.`,
+    };
+  }
   if (state.draining) {
     return {
       lead: 'Draining.',

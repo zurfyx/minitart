@@ -44,7 +44,7 @@ What the fakes cannot prove: that `tart` behaves as `src/tart.ts` assumes, and t
 network is what `docs/security.md` says.
 
 - `pnpm demo`: the dashboard with made-up jobs. Look at it in light and dark, at 1440px and
-  390px wide.
+  390px wide. It starts again when a file in `dashboard/` changes: reload the page.
 - `minitart image build linux`: a real image, built in a real VM.
 - `minitart selftest`: a real VM on the real network, probing what it can reach. This is the
   test of the network promise, and it has to pass on the owner's Mac, because the answer
