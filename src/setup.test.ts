@@ -1,29 +1,53 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import {
+  allPass,
   applyFixes,
   atLeast,
   blockedBy,
   FIREWALL_VERSION,
+  firewallMissing,
+  fixable,
+  softnetPin,
   neverSleeps,
   runChecks,
   runnerCheck,
   softnetIsSetuidRoot,
+  withQueue,
   type DoctorInput,
 } from './doctor.ts';
 import {
   buildImage,
   foundTools,
+  neverBuilt as recordless,
   parseRunnerRelease,
   recordedTools,
   toolSearch,
   TOOLS,
   type BuiltImage,
 } from './image.ts';
-import { plist, stableNode } from './service.ts';
-import { passed, probes, probeScript, reached, wildcardListeners } from './selftest.ts';
-import { defaultSettings } from './settings.ts';
+import { foldersElsewhere, keepFolders, plist, stableNode } from './service.ts';
+import {
+  hostAddresses,
+  otherVmNetworks,
+  passed,
+  probes,
+  probeScript,
+  reached,
+  wildcardListeners,
+} from './selftest.ts';
+import { defaultSettings, type Pool } from './settings.ts';
 import { availableMb } from './memory.ts';
 import { networkArgs, lineSplitter } from './tart.ts';
 import { FakeTart } from './testing/fakes.ts';
@@ -120,7 +144,7 @@ test('doctor: versions, a stale runner, a full disk, and a Mac that will not log
         fdesetup: 'FileVault is On.\n',
       })[command] ?? null,
     softnet: () => ({ path: '/opt/homebrew/bin/softnet', uid: 0, mode: 0o104755 }),
-    firewall: () => ({ rules: '# minitart firewall v1. Written by…', daemon: true }),
+    firewall: () => ({ rules: `# ${FIREWALL_VERSION}. Written by…`, daemon: true }),
     runners: { have: { linux: '2.330.0', macos: '2.338.2' }, latest: '2.338.2' },
     freeDiskGb: 12,
     tailnet: [
@@ -223,6 +247,35 @@ test("doctor: the runner's date, advice until a week before it, a fix from then 
     now,
   );
   assert.equal(rebuilt, null);
+});
+
+test("selftest: this Mac on other VMs' networks must not answer either", () => {
+  // pf closes a VM's own gateway only; another VM's is kept by Softnet and by macOS (D21).
+  const list = probes({ addresses: [], bridges: ['192.168.71.1', '192.168.72.1'], gateway: null });
+  const other = list.filter((probe) => 'host' in probe.target);
+  assert.ok(other.length > 0);
+  assert.ok(other.every((probe) => probe.expect === 'blocked'));
+  assert.ok(
+    other.some((probe) => probe.what === "this Mac on another VM's network, 192.168.71.1:22"),
+  );
+  assert.match(probeScript(list), /\/dev\/tcp\/192\.168\.71\.1\/5000/);
+  // Every such network is tried, not the first alone.
+  assert.match(probeScript(list), /\/dev\/tcp\/192\.168\.72\.1\/5000/);
+});
+
+test("selftest: every address of this Mac is tried, a VM's network told apart from the rest", () => {
+  const address = (address: string, internal = false) => [
+    { address, internal, family: 'IPv4', netmask: '', mac: '', cidr: null } as const,
+  ];
+  const interfaces = {
+    lo0: address('127.0.0.1', true),
+    en0: address('192.168.1.20'),
+    bridge0: address('169.254.1.2'),
+    bridge100: address('192.168.71.1'),
+    bridge131: address('192.168.72.1'),
+  };
+  assert.deepEqual(hostAddresses(interfaces), ['192.168.1.20', '169.254.1.2']);
+  assert.deepEqual(otherVmNetworks(interfaces), ['192.168.71.1', '192.168.72.1']);
 });
 
 test('selftest: the internet must answer; the router and this Mac must not', () => {
@@ -492,6 +545,38 @@ test('the service is a LaunchAgent that restarts, with Homebrew on its PATH', ()
   assert.ok(!xml.includes('MINITART_HOME'));
   const elsewhere = plist({ node: 'n', main: 'm', args: [], log: 'l', path: 'p', home: '/tmp/mt' });
   assert.match(elsewhere, /<key>MINITART_HOME<\/key>\n {4}<string>\/tmp\/mt<\/string>/);
+  // Images kept elsewhere are looked for there by the service too.
+  assert.deepEqual(
+    foldersElsewhere(
+      { MINITART_HOME: '/Users/me/.minitart', TART_HOME: '/Volumes/x' },
+      '/Users/me',
+    ),
+    { tartHome: '/Volumes/x' },
+  );
+  assert.deepEqual(foldersElsewhere({}, '/Users/me'), {});
+  // A shell that knows of no such folder starts the service again where it was: an upgrade, or
+  // the menu bar app's Terminal. What the shell does say goes first.
+  const env: NodeJS.ProcessEnv = { TART_HOME: '/Volumes/y' };
+  keepFolders(
+    plist({ node: 'n', main: 'm', args: [], log: 'l', path: 'p', home: '/a & b', tartHome: '/t' }),
+    env,
+  );
+  assert.deepEqual(env, { MINITART_HOME: '/a & b', TART_HOME: '/Volumes/y' });
+});
+
+test('selftest: a program is named as its owner knows it, with nothing a terminal would obey', () => {
+  const named = (column: string) =>
+    wildcardListeners(`${column} 1234 owner 10u IPv4 0x1 0t0 TCP *:5000 (LISTEN)`)[0]?.command;
+  assert.equal(named('AirPlay\\x20Receiver'), 'AirPlay Receiver');
+  assert.equal(named('Caf\\xc3\\xa9\\x20\\xe2\\x98\\x95'), 'Café ☕');
+  assert.equal(named('a\\x7f\\xc2\\x9b31m'), 'a??31m', 'a control character is not printed');
+  // lsof writes a backslash as it is, so a name can hold what looks like an escape of its own:
+  // these are none that lsof writes, and stay the text they are.
+  assert.equal(named('a\\x1b[31m\\x41'), 'a\\x1b[31m\\x41');
+  assert.equal(named('a\\xe2\\x80\\xaeb'), 'a?b', 'nor text that runs backwards');
+  assert.equal(named('a\x1b[31m'), 'a?[31m', 'nor one lsof let through');
+  // Only what lsof writes that way is read that way.
+  assert.equal(named('a\\nb^[\\x2'), 'a\\nb^[\\x2');
 });
 
 test("selftest: what this Mac serves to every network is looked for at the VM's gateway", () => {
@@ -516,13 +601,20 @@ test("selftest: what this Mac serves to every network is looked for at the VM's 
   );
   assert.ok(gateway.some((probe) => probe.what === "this Mac at the VM's gateway, port 22"));
   assert.ok(gateway.every((probe) => probe.expect === 'closed'));
-  // The gateway answers by design, so only an open port is a failure there.
-  // A probe that could not find the gateway, or got no clear answer from it, proves nothing.
+  // The firewall rule drops every port at the gateway but DNS (D21): only silence passes. A
+  // refusal means the packet reached the Mac, so the rule is not loaded. A probe that could
+  // not find the gateway, or got no clear answer from it, proves nothing.
   assert.deepEqual(
     ['open', 'refused', 'timeout', 'unreachable', 'nogateway', 'not run'].map((saw) =>
       passed('closed', saw),
     ),
-    [false, true, true, false, false, false],
+    [false, false, true, false, false, false],
+  );
+  // DNS is let through by design: the gateway is not tried there.
+  assert.ok(
+    !probes({ addresses: [], gateway: null, listening: [{ port: 53, command: 'dnsd' }] }).some(
+      (probe) => 'gateway' in probe.target && probe.target.gateway === 53,
+    ),
   );
   assert.match(probeScript(gateway), /\[ -z "\$GW" \] && \{ echo "probe 0 nogateway"; exit; \}/);
   assert.deepEqual(
@@ -560,7 +652,178 @@ test('doctor: the firewall that closes this Mac to its VMs is part of the setup'
   assert.equal((await check({ rules: '# minitart firewall v0.', daemon: true }))?.ok, false);
 });
 
-test('the firewall script writes the version doctor looks for, and passes only DHCP and DNS', () => {
+/** What doctor makes of a file of rules, beside a Softnet of this version. */
+const firewallChecks = (rules: string | null, softnet: string | null = '0.26.0', daemon = true) =>
+  runChecks({
+    network: 'softnet',
+    settings,
+    images: new Set(),
+    hasApp: true,
+    run: async (command) =>
+      command === 'softnet' && softnet !== null ? `softnet ${softnet}\n` : null,
+    tartInstalled: () => true,
+    softnet: () => ({ path: '/opt/homebrew/bin/softnet', uid: 0, mode: 0o104755 }),
+    firewall: () => ({ rules, daemon }),
+  });
+const rulesOf = (version: number) =>
+  `# minitart firewall v${version}. Written by firewall/install.sh; do not edit, run it again.\n`;
+
+test('doctor: the first rules (v1) close the Mac too, so a newer rule is a note and stops nothing', async () => {
+  const about = async (rules: string) => {
+    const checks = await firewallChecks(rules);
+    const firewall = checks.filter((c) => c.id.startsWith('firewall'));
+    // A note does not make `doctor` fail.
+    assert.ok(allPass(firewall));
+    const [closed, ...notes] = firewall;
+    return { closed, notes, blocked: blockedBy(checks, 'softnet') };
+  };
+  const v1 = await about(rulesOf(1));
+  assert.deepEqual(v1.closed, {
+    id: 'firewall',
+    ok: true,
+    title: 'Firewall',
+    // Not "DNS only": those rules let DHCP in.
+    detail: 'A VM reaches this Mac for DHCP and DNS only',
+    fix: null,
+  });
+  assert.equal(v1.notes.length, 1);
+  const [note] = v1.notes;
+  assert.deepEqual([note?.ok, note?.optional], [false, true]);
+  assert.equal(
+    note?.detail,
+    "A newer firewall rule is out: it lets a VM reach this Mac for DNS only. Your own VMs on macOS's shared network are expected to get no address behind it",
+  );
+  assert.match(note?.fix ?? '', /^sudo sh \/.*\/firewall\/install\.sh$/);
+  assert.equal(v1.blocked, null);
+
+  const v2 = await about(rulesOf(2));
+  assert.deepEqual([v2.closed?.ok, v2.notes, v2.blocked], [true, [], null]);
+  assert.equal(v2.closed?.detail, 'A VM reaches this Mac for DNS only');
+
+  // A newer minitart's rules count, and what they let through is not known here.
+  for (const version of [3, 20]) {
+    const newer = await about(rulesOf(version));
+    assert.deepEqual([newer.closed?.ok, newer.notes, newer.blocked], [true, [], null]);
+    assert.doesNotMatch(newer.closed?.detail ?? '', /DNS/);
+  }
+});
+
+test('doctor: rules that are missing, garbled, below v1 or not loaded at boot start no VM', async () => {
+  const garbled = [
+    '',
+    'minitart firewall v2',
+    '# minitart firewall v',
+    '# minitart firewall v-1.',
+    '# minitart firewall vv2.',
+    '# minitart firewall v2',
+    'pass in quick all\n# minitart firewall v2.',
+    'pass in quick all # minitart firewall v1.',
+  ];
+  for (const rules of [null, rulesOf(0), ...garbled]) {
+    const checks = await firewallChecks(rules);
+    const [closed, ...notes] = checks.filter((c) => c.id.startsWith('firewall'));
+    assert.deepEqual([closed?.ok, closed?.optional, notes], [false, undefined, []], `${rules}`);
+    assert.ok(!allPass(checks.filter((c) => c.id === 'firewall')));
+    assert.equal(firewallMissing({ rules, daemon: true }), 'minitart doctor --fix');
+    assert.match(blockedBy(checks, 'softnet') ?? '', /^Firewall: .*Run: minitart doctor --fix$/);
+  }
+  for (const version of [1, 2, 3]) {
+    assert.equal(firewallMissing({ rules: rulesOf(version), daemon: true }), null);
+    assert.equal(firewallMissing({ rules: rulesOf(version), daemon: false }), 'minitart start');
+    const checks = await firewallChecks(rulesOf(version), '0.26.0', false);
+    assert.match(
+      blockedBy(checks, 'softnet') ?? '',
+      /\(Firewall\)\. Run in Terminal: minitart start$/,
+    );
+  }
+});
+
+test('doctor: v1 counts only beside a Softnet that answers DHCP itself', async () => {
+  const checks = await firewallChecks(rulesOf(1), '0.23.0');
+  const closed = checks.filter((c) => c.id.startsWith('firewall'));
+  assert.deepEqual(
+    closed.map((c) => [c.id, c.ok]),
+    [['firewall', false]],
+  );
+  assert.match(blockedBy(checks, 'softnet') ?? '', /^Network: Softnet is older/);
+  // One that did not say its version is taken as current, by this check as by the network's.
+  assert.equal(blockedBy(await firewallChecks(rulesOf(1), null), 'softnet'), null);
+  // On the shared network the Mac answers a VM's DHCP: the rule without it is not offered, nor
+  // by a doctor that was given no flag, as `minitart upgrade` runs it, beside such a service.
+  for (const on of [{ network: 'shared' }, { network: 'softnet', sharedService: true }] as const) {
+    const shared = await runChecks({
+      ...on,
+      settings,
+      images: new Set(),
+      hasApp: true,
+      run: async () => null,
+      softnet: () => ({ path: '/opt/homebrew/bin/softnet', uid: 501, mode: 0o100755 }),
+      firewall: () => ({ rules: rulesOf(1), daemon: true }),
+    });
+    assert.equal(shared.find((c) => c.id === 'firewall')?.ok, true);
+    assert.ok(!shared.some((c) => c.id === 'firewall-rules'));
+    // It is only the note that goes: rules that do not count still start no VM on Softnet.
+    for (const firewall of [
+      { rules: null, daemon: true },
+      { rules: rulesOf(0), daemon: true },
+      { rules: rulesOf(1), daemon: false },
+    ]) {
+      const open = await runChecks({
+        ...on,
+        settings,
+        images: new Set(),
+        hasApp: true,
+        run: async () => null,
+        softnet: () => ({ path: '/opt/homebrew/bin/softnet', uid: 0, mode: 0o104755 }),
+        firewall: () => firewall,
+      });
+      assert.equal(open.find((c) => c.id === 'firewall')?.ok, false);
+      assert.notEqual(blockedBy(open, 'softnet'), null);
+    }
+    // Softnet's permission is still put back after an upgrade there.
+    if (on.network === 'softnet') {
+      assert.equal(shared.find((c) => c.id === 'network')?.sudo?.length, 2);
+    }
+  }
+});
+
+test('doctor --fix installs the newer rule over v1, but never waits for a password nobody can type', async () => {
+  const fix = async (typed: boolean, status: number) => {
+    let version = 1;
+    const ran: string[][] = [];
+    const checks = await applyFixes(
+      async () => fixable(await firewallChecks(rulesOf(version)), typed),
+      (argv) => {
+        ran.push(argv);
+        if (status === 0) version = 2;
+        return status;
+      },
+      () => {},
+    );
+    return { ran, firewall: checks.filter((c) => c.id.startsWith('firewall')) };
+  };
+  const done = await fix(true, 0);
+  assert.equal(done.ran.length, 1);
+  assert.deepEqual(done.ran[0]?.slice(0, 2), ['sudo', 'sh']);
+  assert.match(done.ran[0]?.[2] ?? '', /\/firewall\/install\.sh$/);
+  assert.deepEqual(
+    done.firewall.map((c) => c.detail),
+    ['A VM reaches this Mac for DNS only'],
+  );
+  // Refused the password: asked once, and still only a note.
+  const refused = await fix(true, 1);
+  assert.equal(refused.ran.length, 1);
+  assert.ok(refused.firewall.every((c) => c.ok || c.optional));
+  // A script, or an upgrade one runs: nothing is run, and the note still says the command.
+  const alone = await fix(false, 0);
+  assert.deepEqual(alone.ran, []);
+  assert.match(alone.firewall[1]?.fix ?? '', /^sudo sh /);
+  // What does stop VMs is still tried there, as before.
+  const missing = fixable(await firewallChecks(null), false).find((c) => c.id === 'firewall');
+  assert.equal(missing?.sudo?.length, 1);
+});
+
+test('the firewall script writes the version doctor looks for, and passes only DNS', () => {
   const script = read('../firewall/install.sh');
   assert.ok(script.includes(`echo "# ${FIREWALL_VERSION}.`));
   const rules = script
@@ -569,8 +832,7 @@ test('the firewall script writes the version doctor looks for, and passes only D
     .filter((rule) => rule !== undefined);
   assert.deepEqual(rules, [
     'pass  out quick on bridge$n keep state',
-    'pass  in quick on bridge$n proto udp from any to { (bridge$n), 255.255.255.255 } port { 53, 67 }',
-    'pass  in quick on bridge$n proto tcp from any to (bridge$n) port 53',
+    'pass  in quick on bridge$n proto { udp tcp } from any to (bridge$n) port 53',
     'block in quick on bridge$n from any to { (bridge$n), (bridge$n:broadcast), 255.255.255.255, 224.0.0.0/4, ff00::/8 }',
   ]);
   // Checked before anything is written, loaded before it is called installed, and nothing
@@ -578,6 +840,42 @@ test('the firewall script writes the version doctor looks for, and passes only D
   assert.ok(script.indexOf('pfctl -n') < script.indexOf('install -m 644'));
   assert.match(script, /if \[ "\$RULES" -eq 0 \]; then/);
   assert.ok(!/>\s*\/etc\/pf\.conf/.test(script));
+});
+
+test('a firewall script that stops halfway leaves nothing that passes for a rule', () => {
+  // The real script, on folders of its own, with programs that only answer.
+  const root = mkdtempSync(join(tmpdir(), 'minitart-firewall-'));
+  const bin = join(root, 'bin');
+  mkdirSync(bin);
+  const stub = (name: string, body: string) =>
+    writeFileSync(join(bin, name), `#!/bin/sh\n${body}\n`, { mode: 0o755 });
+  stub('id', 'echo 0');
+  stub('launchctl', 'exit 0');
+  stub('install', 'for last; do :; done; eval "from=\\${$(($# - 1))}"; cp "$from" "$last"');
+  const script = read('../firewall/install.sh')
+    .replaceAll('/sbin/pfctl', join(bin, 'pfctl'))
+    .replace('ANCHOR=/etc/pf.anchors/minitart', `ANCHOR=${root}/anchor`)
+    .replace(/DAEMON=\S+/, `DAEMON=${root}/daemon`);
+  assert.ok(
+    !/ \/(etc|Library)\//.test(script.replace(/^\s*#.*$/gm, '')),
+    'only the folder is used',
+  );
+  const run = (pfctl: string) => {
+    stub('pfctl', pfctl);
+    const { status } = spawnSync('/bin/sh', ['-c', script], {
+      env: { PATH: `${bin}:/usr/bin:/bin` },
+    });
+    return { status, daemon: existsSync(join(root, 'daemon')) };
+  };
+  const works = 'case "$*" in *-sr*) echo "block in";; esac';
+  assert.deepEqual(run(works), { status: 0, daemon: true });
+  // Neither a load that fails nor one that loads nothing, on a Mac that had the rule before.
+  assert.deepEqual(run('case "$*" in *-n*|-E) exit 0;; *) exit 1;; esac'), {
+    status: 1,
+    daemon: false,
+  });
+  assert.deepEqual(run(works).daemon, true);
+  assert.deepEqual(run('exit 0'), { status: 1, daemon: false });
 });
 
 test('the service runs Node by a path that outlives a Homebrew upgrade', () => {
@@ -661,6 +959,75 @@ test('doctor: a fix that is only a command can be run for the owner, and a newer
   });
   assert.ok(!current.some((check) => check.id === 'version'));
   assert.ok(current.filter((check) => check.ok).every((check) => check.sudo === undefined));
+});
+
+test('doctor: a Softnet that a plain `brew upgrade` would replace is a note, and --fix pins it', async () => {
+  const check = async (
+    pinned: { pinned?: boolean },
+    mode = 0o104755,
+    version: string | null = null,
+  ) =>
+    (
+      await runChecks({
+        network: 'softnet',
+        settings,
+        images: new Set(),
+        hasApp: true,
+        run: async (command) => (command === 'softnet' ? version : null),
+        softnet: () => ({ path: '/opt/homebrew/bin/softnet', uid: 0, mode, ...pinned }),
+        firewall: () => ({ rules: `# ${FIREWALL_VERSION}.`, daemon: true }),
+      })
+    ).find((one) => one.id === 'softnet-pin');
+  const note = await check({ pinned: false });
+  assert.deepEqual([note?.ok, note?.optional, note?.fix], [false, true, 'brew pin softnet']);
+  assert.deepEqual(note?.commands, [{ argv: ['brew', 'pin', 'softnet'] }]);
+  assert.equal(await check({ pinned: true }), undefined);
+  assert.equal(
+    await check({ pinned: false }, 0o104755, 'softnet 0.24.0'),
+    undefined,
+    'one that is too old is to be upgraded, which a pin would stop',
+  );
+  assert.equal(await check({}), undefined, 'one Homebrew did not install');
+
+  // One `doctor --fix` puts right all that an unpinned upgrade undid: the permission and the pin.
+  const mac = { setuid: false, pinned: false };
+  const ran: string[] = [];
+  const left = await applyFixes(
+    () =>
+      runChecks({
+        network: 'softnet',
+        settings,
+        images: new Set(),
+        hasApp: true,
+        run: async () => null,
+        softnet: () => ({
+          path: '/opt/homebrew/bin/softnet',
+          uid: 0,
+          mode: mac.setuid ? 0o104755 : 0o100755,
+          pinned: mac.pinned,
+        }),
+        firewall: () => ({ rules: `# ${FIREWALL_VERSION}.`, daemon: true }),
+      }),
+    (argv) => {
+      ran.push(argv.join(' '));
+      if (argv.includes('pin')) mac.pinned = true;
+      if (argv.includes('chmod')) mac.setuid = true;
+      return 0;
+    },
+    () => {},
+  );
+  assert.ok(ran.includes('brew pin softnet') && ran.some((line) => line.includes('chmod u+s')));
+  assert.ok(!left.some((one) => one.id === 'softnet-pin'));
+  assert.equal(left.find((one) => one.id === 'network')?.ok, true);
+
+  // Homebrew's own record of the pin is what is read.
+  const prefix = mkdtempSync(join(tmpdir(), 'minitart-pin-'));
+  const softnet = `${prefix}/Cellar/softnet/0.26.0/bin/softnet`;
+  assert.deepEqual(softnetPin(softnet), { pinned: false });
+  mkdirSync(`${prefix}/var/homebrew/pinned`, { recursive: true });
+  symlinkSync('../../../Cellar/softnet/0.26.0', `${prefix}/var/homebrew/pinned/softnet`);
+  assert.deepEqual(softnetPin(softnet), { pinned: true });
+  assert.deepEqual(softnetPin('/Users/me/bin/softnet'), {});
 });
 
 test('doctor --fix can install the tools that are missing, so forgetting one costs nothing', async () => {
@@ -756,6 +1123,41 @@ test('doctor --fix installs first, checks again, and only then asks for the pass
   assert.ok(!said.some((line) => line.startsWith('Fixing Network: Softnet is not installed')));
 });
 
+test('doctor --fix speaks of a repair only where something is broken', async () => {
+  // A Mac that works, with an older firewall rule that still closes it and Softnet not pinned;
+  // then the same one with Softnet's permission lost.
+  const said = async (mode: number) => {
+    const lines: string[] = [];
+    const check = () =>
+      runChecks({
+        network: 'softnet',
+        settings,
+        images: null,
+        hasApp: true,
+        run: async (command) =>
+          command === 'tart' ? '2.43.0\n' : command === 'softnet' ? 'softnet 0.26.0\n' : null,
+        softnet: () => ({ path: '/opt/homebrew/bin/softnet', uid: 0, mode, pinned: false }),
+        firewall: () => ({ rules: '# minitart firewall v1.', daemon: true }),
+        freeDiskGb: 500,
+      });
+    await applyFixes(
+      check,
+      () => 0,
+      (line) => lines.push(line),
+    );
+    return lines.filter((line) => !line.startsWith('  '));
+  };
+  const lines = await said(0o104755);
+  assert.equal(lines.length, 2, 'the two pieces of advice that --fix can act on');
+  assert.match(lines[0] ?? '', /^Pinning Softnet: Softnet is not pinned/);
+  assert.match(lines[1] ?? '', /^Updating the firewall rule: A newer firewall rule is out/);
+  assert.ok(
+    (await said(0o100755)).includes(
+      'Fixing Network: Softnet cannot run as root yet, so no VM can start',
+    ),
+  );
+});
+
 test('doctor --fix says when Homebrew is not there, stops that fix, and does not go round forever', async () => {
   const check = () =>
     runChecks({
@@ -827,14 +1229,26 @@ test('a Mac whose network is not closed starts no VM, and says which step is mis
       freeDiskGb: 5,
     });
   // Softnet could run, and the firewall rule was never installed: the half-done setup.
-  assert.match(
-    blockedBy(await checks(false, true), 'softnet') ?? '',
-    /^Firewall: .*Run: minitart doctor --fix$/,
+  assert.equal(
+    blockedBy(await checks(false, true), 'softnet'),
+    'This Mac is not set up yet (Firewall). Run in Terminal: minitart start',
   );
+  // With the rule there, the Mac was set up, and something broke since: a repair (D37).
   assert.match(
     blockedBy(await checks(true, false), 'softnet') ?? '',
-    /^Network: Softnet cannot run as root/,
+    /^Network: Softnet cannot run as root.*Run: minitart doctor --fix$/,
   );
+  const by = async (firewall: boolean, setuid: boolean) =>
+    Object.fromEntries((await checks(firewall, setuid)).map((check) => [check.id, check.by]));
+  const never = await by(false, false);
+  assert.equal(never['network'], 'minitart start');
+  assert.equal(never['firewall'], 'minitart start');
+  assert.equal(never['image-linux'], 'minitart start');
+  assert.equal(never['image-macos'], undefined, 'start does not download macOS');
+  assert.equal(never['github'], undefined);
+  const broke = await by(true, false);
+  assert.equal(broke['network'], 'minitart doctor --fix');
+  assert.equal(broke['image-linux'], undefined);
   // Everything else that doctor finds (no App, no image, a full disk) stops no VM by itself.
   assert.equal(blockedBy(await checks(true, true), 'softnet'), null);
   // The owner who asked for the unsafe network has said they know.
@@ -855,6 +1269,52 @@ test('a Mac whose network is not closed starts no VM, and says which step is mis
     blockedBy(old, 'softnet') ?? '',
     /Run: brew unpin softnet; brew upgrade openai\/tools\/softnet; brew pin softnet$/,
   );
+});
+
+test('doctor: a macOS image never built is a note, until a macOS job waits for it', async () => {
+  const checks = async (over: Partial<DoctorInput> = {}, pool: Pool = 'macos') => {
+    const all = await runChecks({
+      network: 'softnet',
+      settings,
+      images: new Set(),
+      hasApp: true,
+      run: async () => null,
+      softnet: () => null,
+      firewall: () => ({ rules: null, daemon: false }),
+      ...over,
+    });
+    return { all, image: all.find((check) => check.id === `image-${pool}`) };
+  };
+  const neverBuilt = new Set<Pool>(['linux', 'macos']);
+  const { all, image } = await checks({ neverBuilt });
+  assert.equal(image?.optional, true);
+  assert.equal(image.fix, 'minitart image build macos');
+  assert.match(image.detail, /only macOS jobs need it/);
+  const queued = (kinds: Pool[]) =>
+    withQueue(all, new Set(kinds)).find((check) => check.id === 'image-macos');
+  assert.equal(queued(['linux'])?.optional, true);
+  assert.equal(queued(['macos'])?.optional, false);
+  assert.match(queued(['macos'])?.detail ?? '', /a macOS job waits for it/);
+
+  // One that was built and is gone is a fault, and so is one nothing is known of.
+  assert.equal((await checks({ neverBuilt: new Set(['linux']) })).image?.optional, undefined);
+  assert.equal((await checks()).image?.optional, undefined);
+  // So is one that the settings name and is not there: a name written wrong.
+  const named = { ...settings, macos: { ...settings.macos, image: 'my-xcode' } };
+  const wrong = (await checks({ neverBuilt, settings: named })).image;
+  assert.equal(wrong?.optional, undefined);
+  assert.match(wrong?.detail ?? '', /my-xcode has not been built/);
+  // The Linux one is the setup's to build, unless Linux is turned off.
+  assert.equal((await checks({ neverBuilt }, 'linux')).image?.optional, undefined);
+  const macosOnly = { ...settings, linux: { ...settings.linux, max: 0 } };
+  assert.equal((await checks({ neverBuilt, settings: macosOnly }, 'linux')).image?.ok, true);
+});
+
+test('images.json says which images were never built, and nothing when it is not a record', () => {
+  assert.deepEqual([...recordless(undefined)], ['linux', 'macos']);
+  assert.deepEqual([...recordless({ linux: {} })], ['macos']);
+  assert.deepEqual([...recordless({ linux: {}, macos: {} })], []);
+  for (const odd of [[], 5, 'x', null]) assert.deepEqual([...recordless(odd)], []);
 });
 
 test('memory to spare is what macOS can hand out without squeezing programs, read from vm_stat', () => {

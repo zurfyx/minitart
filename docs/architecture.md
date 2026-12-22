@@ -66,6 +66,10 @@ is one of the two times it runs `tart list` (the other is after a VM could not b
 on macOS 27 each listing leaks kernel memory, so the loop asks Tart about nothing it can
 read from disk.
 
+When Homebrew installs another version under the running one, the manager drains, and minitart
+ends once no VM is left; Homebrew's service starts the new version
+([D36](decisions/D36-replaced-while-it-runs.md)).
+
 When the manager stops, it deletes every VM. A job that was running fails on GitHub as
 "runner lost" and can be re-run. minitart records a job as lost, not failed, whenever its VM
 ended before its runner said how the job ended.
@@ -105,17 +109,19 @@ is kept.
 | `src/api.ts`                                                                 | What the dashboard's API answers, apart from HTTP, for the server and the demo (D28)                                            |
 | `src/tailnet.ts`                                                             | The tailnet names Tailscale forwards to the dashboard                                                                           |
 | `src/settings.ts`                                                            | Defaults from the machine; validation of what the dashboard saves                                                               |
-| `src/doctor.ts`                                                              | Is this Mac set up the way the security model assumes                                                                           |
+| `src/doctor.ts`                                                              | Is this Mac set up the way the security model assumes, and the commands that make it so                                         |
+| `src/first-start.ts`                                                         | `minitart start` typed in a terminal: the setup, one question, and the hand-over to the service (D37)                           |
 | `src/memory.ts`                                                              | What macOS has to spare for a new VM                                                                                            |
 | `src/selftest.ts`                                                            | Boots a VM and checks what it can reach                                                                                         |
 | `src/image.ts`                                                               | Builds the image job VMs are cloned from: the base (`images/*.sh`), GitHub's part (`images/github/*.sh`), and what it has       |
 | `src/runner-store.ts`                                                        | Keeps the newest runner on the Mac, checked, and sends it into VMs whose image is older (D32)                                   |
 | `src/service.ts`                                                             | Installs the LaunchAgent                                                                                                        |
 | `src/upgrade.ts`                                                             | `minitart upgrade`: drain, upgrade (the menu bar app too, when installed), put right, restart                                   |
+| `src/replaced.ts`                                                            | Another version installed under the one that runs: drain, then end for the service to start it (D36)                            |
 | `src/version.ts`                                                             | The version a release wrote, or `0.0.0-dev` for a checkout                                                                      |
 | `src/site.ts`                                                                | The website's address (D15), for the usage text, the App's manifest and the demo's banner                                       |
 | `src/testing/`                                                               | A GitHub and a Tart in memory, for the tests and `--demo`                                                                       |
-| `firewall/`                                                                  | The pf rule that lets a VM reach the Mac for DHCP and DNS only                                                                  |
+| `firewall/`                                                                  | The pf rule that lets a VM reach the Mac for DNS only                                                                           |
 | `src/resources.ts`                                                           | CPU, memory, network, disk (its space, and what the Mac reads and writes, D33) and GPU over the last hour, for the charts       |
 | `src/samples.ts`                                                             | Each minute of the charts, its average and peak, kept in `history.db` (D27)                                                     |
 | `src/history-view.ts`                                                        | The History view's range: steps that fit it, VMs up in each (D27)                                                               |
@@ -129,7 +135,8 @@ is kept.
 | `test/headline-cases.json`                                                   | The headline cases the dashboard and the menu bar app are both held to                                                          |
 | `Formula/`, `Casks/`, `scripts/release*.mjs`, `scripts/update-tap.sh`        | The formula's and the app cask's templates, and the release tooling                                                             |
 | `scripts/pr-checklist.mjs`                                                   | The pr-checklist job ([D13](decisions/D13-a-pull-request-shows-its-work.md))                                                    |
-| `.github/workflows/`                                                         | `ci.yml`, `pr.yml`, `release.yml`, `release-app.yml`                                                                            |
+| `scripts/write-version.mjs`, `.github/workflows/live-site.yml`               | The commit each build is made from, at `/version.txt`; after a push to main, a check that both hosts serve it                   |
+| `.github/workflows/`                                                         | `ci.yml`, `pr.yml`, `release.yml`, `release-app.yml`, `live-site.yml`                                                           |
 | `site/`                                                                      | minitart.dev: the landing page, and README.md and the published docs as its docs, built by Astro (D35)                          |
 | `src/cli.ts`, `scripts/cli-reference.mjs`                                    | The commands and flags, made into `--help` and `docs/commands.md`; `scripts/cli.test.mjs` holds the docs to them                |
 | `.vale/`, `.agents/skills/`, `scripts/docs-*.mjs`                            | The docs' prose rules, the skills an agent reads before docs or CLI work, and `pnpm docs:check`                                 |
@@ -187,7 +194,8 @@ Everything else is rebuilt from GitHub and Tart on start.
 `http://127.0.0.1:4141`, served by the manager ([D10](decisions/D10-the-dashboard.md)).
 
 - `GET /api/state`, and `GET /api/events` (server-sent events): running, queued, done,
-  repos, health, activity, how many more VMs of each kind the memory to spare holds
+  repos, health, activity, the version minitart is draining to restart as (`restartsAs`, D36),
+  how many more VMs of each kind the memory to spare holds
   (`room`, null when macOS could not be asked), and which tools each kind's image has
   and what it was built from (`tools`: names from `TOOLS` in `src/image.ts` only, and a plain
   image reference; each null when `images.json` records none for that image).
@@ -224,6 +232,8 @@ Everything else is rebuilt from GitHub and Tart on start.
 - `GET /manifest.webmanifest` and the icons: what makes the page an app a browser can
   install. There is no service worker: the page is live from minitart or nothing, and one
   could keep serving an old page after an upgrade.
+
+The page's files are read once, when minitart starts, so a page and its API are of one version.
 
 It listens on `127.0.0.1` and answers only connections from the Mac itself. To be on the
 owner's tailnet, Tailscale Serve forwards a tailnet name to that port, and minitart answers

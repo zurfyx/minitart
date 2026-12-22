@@ -18,6 +18,7 @@ import {
   GB,
   headline,
   imageTools,
+  toDo,
   lanes,
   peakWrites,
   perSecond,
@@ -150,6 +151,18 @@ const GLYPHS = Object.fromEntries(
 );
 
 let state = null;
+/**
+ * Keeps what minitart says of itself, for drawing. Not from another version than before:
+ * minitart restarted, and this page is the old one's, so it is loaded again (D36).
+ */
+function take(next) {
+  if (state && state.version !== next.version) {
+    location.reload();
+    return false;
+  }
+  state = next;
+  return true;
+}
 /** The newest finished job last drawn, to notice one more. */
 let lastDone = '';
 /** The last hour of CPU, memory and disk, read apart from the state (/api/resources). */
@@ -324,7 +337,7 @@ function render() {
           'span',
           { class: 'main' },
           check.detail,
-          check.fix ? h('code', { class: 'fix' }, check.fix) : null,
+          check.fix ? h('code', { class: 'fix' }, check.by ?? check.fix) : null,
         ),
       ),
     ),
@@ -378,10 +391,10 @@ function drawCounts() {
       ? `${served} ${served === 1 ? 'repo' : 'repos'}`
       : '';
   github.classList.toggle('warn', Boolean(troubled));
-  const fix = state.health.filter((check) => !check.ok && !check.optional).length;
+  const undone = toDo(state);
   const health = $('count-health');
-  health.textContent = fix ? `! ${fix} to fix` : '';
-  health.classList.toggle('warn', fix > 0);
+  health.textContent = undone ? `! ${undone} to do` : '';
+  health.classList.toggle('warn', undone > 0);
 }
 
 /**
@@ -822,8 +835,7 @@ async function saveSettings(patch) {
     body: JSON.stringify(patch),
   });
   if (!response.ok) throw new Error(await response.text());
-  state = await response.json();
-  render();
+  if (take(await response.json())) render();
   return state;
 }
 
@@ -834,8 +846,7 @@ async function setDraining(draining) {
     body: JSON.stringify({ draining, by: 'dashboard' }),
   });
   if (!response.ok) return alert(await response.text());
-  state = await response.json();
-  render();
+  if (take(await response.json())) render();
 }
 
 function toggleServed(repo) {
@@ -2226,7 +2237,7 @@ function connect() {
   };
   const events = new EventSource('/api/events');
   events.onmessage = (event) => {
-    state = JSON.parse(event.data);
+    if (!take(JSON.parse(event.data))) return;
     live('watching', 'Live');
     render();
   };

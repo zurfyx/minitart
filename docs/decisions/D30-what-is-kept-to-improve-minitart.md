@@ -33,10 +33,12 @@ Mac: minitart sends it nowhere, and it is read with `sqlite3` or `GET /api/recor
   check did not run: draining, a rate limit, GitHub failing); whether minitart
   was draining or the Mac's network was not closed; how many rounds read GitHub, failed, or
   waited for its rate limit; the slowest reading.
-- **What minitart did**: started (its version), stopped (why: a signal, an upgrade, an
+- **What minitart did**: started (its version), stopped (why: a signal, an upgrade,
+  `replaced` when it ended for another version Homebrew installed (which, D36), an
   error nothing caught, `asked` when its owner's code stopped it without a signal (the
   demo), or `unknown` when the next start finds it never said), drains begun
-  and ended (and who asked: the dashboard, the command line, an upgrade), settings changed
+  and ended (and who asked: the dashboard, the command line, an upgrade, or minitart itself,
+  `replaced`), settings changed
   (which, by path such as `linux.memoryMb`, before and after), images built (kind, runner version, what from, and whether it
   worked). The `events` table, its detail as JSON, kept a year.
 
@@ -87,8 +89,8 @@ few rows a day.
   read has neither. A round is the manager's poll (every few seconds).
 - Who asked for a drain is what the request says, from a short list: the menu bar app does not
   say yet, and is kept as not known. An upgrade that finds minitart drained already makes the
-  drain its own, so the restart after it is kept as the upgrade's. `minitart upgrade --now`
-  does not drain, and its restart is kept as a signal.
+  drain its own, so the restart after it is kept as the upgrade's. So is that of
+  `minitart upgrade --now`, which drains without waiting.
 - An image built by `minitart image build` is kept by that command, beside the running
   minitart; a build that cannot open the history says so and goes on.
 - A restart while queued jobs wait sees them again at its first poll: their first-seen time is

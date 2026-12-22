@@ -231,7 +231,7 @@ export function interfaceBytes(netstat: string): Map<string, { in: number; out: 
 }
 
 /** The interfaces Softnet gives job VMs, the ones the firewall rule names (D21). */
-const VM_INTERFACE = /^bridge1\d\d$/;
+export const VM_INTERFACE = /^bridge1\d\d$/;
 /** The Mac's own network ports: Ethernet, Wi-Fi, Thunderbolt. */
 const PORT_INTERFACE = /^en\d+$/;
 

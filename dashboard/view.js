@@ -36,6 +36,15 @@ export function headline(state) {
     };
   }
   const running = state.vms.filter((vm) => vm.status === 'running').length;
+  if (state.draining && state.restartsAs) {
+    // Homebrew put another minitart in place of this one, which ends for it (D36).
+    return {
+      lead: 'Draining.',
+      point: running
+        ? `${running} running ${running === 1 ? 'job finishes' : 'jobs finish'}, then minitart restarts as ${state.restartsAs}.`
+        : `minitart is about to restart as ${state.restartsAs}.`,
+    };
+  }
   if (state.draining) {
     return {
       lead: 'Draining.',
@@ -69,6 +78,11 @@ export function headline(state) {
     lead: 'Idle.',
     point: today ? `${today} ${today === 1 ? 'job' : 'jobs'} today.` : null,
   };
+}
+
+/** How many of the checks need the owner: a note does not. */
+export function toDo(state) {
+  return state.health.filter((check) => !check.ok && !check.optional).length;
 }
 
 /** The figures beside the headline. */

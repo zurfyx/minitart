@@ -1,0 +1,57 @@
+---
+// The menu bar app, open: a picture in HTML, so it is sharp and follows the page's colours. Its
+// words and their order are the app's (app/Sources/minitart-app/MinitartApp.swift), and its mark
+// is drawn from the same numbers (Mark.swift beside it). Nothing in it can be
+// pressed: it is one image to a screen reader, and out of the keyboard's way.
+import { FOLLOWED, HEADLINE, JOBS, WAITING } from '../moment.ts';
+import StatusIcons from './StatusIcons.astro';
+---
+
+<div
+  class="menu-picture"
+  role="img"
+  aria-label={`minitart’s menu bar app, open: the mark with ${JOBS.length} on its screen, the jobs running with how long each has run, what waits, Open Dashboard, Drain, Copy Tailnet Address, Settings and Quit.`}
+>
+  <div class="bar" aria-hidden="true">
+    <span class="mark">
+      <svg viewBox="0 0 18 18" width="18" height="18" fill="currentColor">
+        <defs>
+          <mask id="mark-light" maskUnits="userSpaceOnUse" x="0" y="0" width="18" height="18">
+            <rect width="18" height="18" fill="#fff"></rect>
+            <rect x="11.9" y="14.42" width="2.9" height="1.1" rx=".55" fill="#000"></rect>
+          </mask>
+          <mask id="mark-count" maskUnits="userSpaceOnUse" x="0" y="0" width="18" height="18">
+            <rect width="18" height="18" fill="#fff"></rect>
+            <text x="9" y="8.75" text-anchor="middle" font-size="8.6" font-weight="800" fill="#000"
+              >{JOBS.length}</text
+            >
+          </mask>
+        </defs>
+        <rect x="1.69" y=".45" width="14.63" height="10.35" rx="2.03" mask="url(#mark-count)"></rect>
+        <rect x=".56" y="12.49" width="16.88" height="4.95" rx="1.69" mask="url(#mark-light)"></rect>
+      </svg>
+    </span>
+    <StatusIcons />
+    <span>9:41</span>
+  </div>
+  <ul class="menu" aria-hidden="true">
+    <li class="off">{HEADLINE}</li>
+    <li class="line"></li>
+    {
+      JOBS.map((job) => (
+        <li class={job === FOLLOWED ? 'picked' : undefined}>
+          <i class="dot" />
+          {`${job.name} — ${job.repo} · ${job.elapsed}`}
+        </li>
+      ))
+    }
+    <li class="off"><i class="dot hollow"></i>{WAITING}</li>
+    <li class="line"></li>
+    <li>Open Dashboard<span class="key">⌘D</span></li>
+    <li>Drain</li>
+    <li>Copy Tailnet Address (minitart.example.ts.net)</li>
+    <li class="line"></li>
+    <li>Settings<span class="key">›</span></li>
+    <li>Quit minitart<span class="key">⌘Q</span></li>
+  </ul>
+</div>

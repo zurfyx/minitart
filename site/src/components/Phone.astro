@@ -1,0 +1,35 @@
+---
+// The dashboard on a phone: the screenshot in a drawn handset. On a wide page its lower
+// end is cut where the desktop's picture ends; on a phone's page it is whole.
+import { HEADLINE_ALT } from '../moment.ts';
+import StatusIcons from './StatusIcons.astro';
+---
+
+<div class="phone">
+  <div class="handset">
+    <div class="glass">
+      <div class="clock" aria-hidden="true">
+        <span>9:41</span>
+        <i></i>
+        <span><StatusIcons /></span>
+      </div>
+      <div class="screen">
+        <picture>
+          <source
+            srcset="/phone-dark.avif"
+            type="image/avif"
+            media="(prefers-color-scheme: dark)"
+          />
+          <source srcset="/phone-light.avif" type="image/avif" />
+          <source srcset="/phone-dark.png" media="(prefers-color-scheme: dark)" />
+          <img
+            src="/phone-light.png"
+            width="390"
+            height="797"
+            alt={`The dashboard on a phone: ${HEADLINE_ALT}, and the last hour of VMs.`}
+          />
+        </picture>
+      </div>
+    </div>
+  </div>
+</div>

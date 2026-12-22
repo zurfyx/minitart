@@ -61,6 +61,8 @@ export interface BuildOptions {
   network: Network;
   runner: RunnerRelease;
   print: (line: string) => void;
+  /** Says which part of the build has begun; `print` when not given. */
+  step?: (line: string) => void;
   /** Called with what the finished image holds, so its age can be checked later. */
   record?: (built: BuiltImage) => void;
   sleep?: (ms: number) => Promise<void>;
@@ -139,6 +141,16 @@ export function foundTools(lines: readonly string[]): string[] {
   return TOOLS.filter((tool) => found.has(tool));
 }
 
+/**
+ * The kinds images.json (`record`) has no build of. A file that is not there is a Mac that built
+ * none; one that holds something else says nothing, so none is taken for never built.
+ */
+export function neverBuilt(record: unknown): Set<Pool> {
+  if (record === undefined) return new Set(['linux', 'macos']);
+  if (typeof record !== 'object' || record === null || Array.isArray(record)) return new Set();
+  return new Set((['linux', 'macos'] as const).filter((pool) => !(pool in record)));
+}
+
 /** What images.json says of an image's tools, for the dashboard. */
 export interface ImageTools {
   /** Which of TOOLS it has, or null when not recorded. */
@@ -180,6 +192,7 @@ const LINUX_DISK_GB = 50;
 
 export async function buildImage(options: BuildOptions): Promise<void> {
   const { tart, pool, from, name, network, runner, print } = options;
+  const step = options.step ?? print;
   const sleep = options.sleep ?? ((ms: number) => new Promise((r) => setTimeout(r, ms)));
   const staging = `minitart-build-${pool}`;
   const base = readFileSync(new URL(`../images/${pool}.sh`, import.meta.url), 'utf8');
@@ -191,7 +204,7 @@ export async function buildImage(options: BuildOptions): Promise<void> {
     await tart.remove(staging);
   }
   if (!existing.has(from)) {
-    print(`Pulling ${from}`);
+    step(`Pulling ${from}`);
     await tart.pull(from, print);
   }
   await tart.clone(from, staging);
@@ -199,7 +212,7 @@ export async function buildImage(options: BuildOptions): Promise<void> {
   let tools: string[] | undefined;
   try {
     if (pool === 'linux') await tart.resize(staging, LINUX_DISK_GB);
-    print(`Booting ${staging}`);
+    step(`Booting ${staging}`);
     let exited = false;
     void tart.boot(staging, network, print).then(() => {
       exited = true;
@@ -209,10 +222,10 @@ export async function buildImage(options: BuildOptions): Promise<void> {
       if (waited > 300) throw new Error('the VM did not come up in time');
       await sleep(1000);
     }
-    print('Installing the base');
+    step('Installing the base');
     const baseCode = await tart.exec(staging, guestShell(pool, base), { onLine: print });
     if (baseCode !== 0) throw new Error(`images/${pool}.sh exited with code ${baseCode}`);
-    print(`Installing what GitHub's jobs need, and the runner ${runner.version}`);
+    step(`Installing what GitHub's jobs need, and the runner ${runner.version}`);
     const githubCode = await tart.exec(
       staging,
       guestShell(
@@ -234,9 +247,9 @@ export async function buildImage(options: BuildOptions): Promise<void> {
     // A failed search costs the record its list, not the image: no list is not "no tools".
     if (searched === 0) {
       tools = foundTools(lines);
-      print(`The image has: ${tools.join(', ') || 'none of the tools minitart looks for'}`);
+      step(`The image has: ${tools.join(', ') || 'none of the tools minitart looks for'}`);
     } else {
-      print(
+      step(
         `Could not look for the image's tools (exit code ${searched}); it is kept without a list`,
       );
     }
@@ -256,5 +269,5 @@ export async function buildImage(options: BuildOptions): Promise<void> {
     name,
     ...(tools === undefined ? {} : { tools }),
   });
-  print(`${name} is ready`);
+  step(`${name} is ready`);
 }

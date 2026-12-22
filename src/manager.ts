@@ -242,6 +242,8 @@ export interface Snapshot {
 /** Who asked for a drain, or for its end, when they say (D30). */
 export const DRAIN_BY = ['dashboard', 'app', 'cli', 'upgrade'] as const;
 export type DrainBy = (typeof DRAIN_BY)[number];
+/** `replaced`: minitart itself, to restart as the version Homebrew put in its place (D36). */
+type Drainer = DrainBy | 'replaced';
 
 /** What an image was built with (images.json), as a job keeps it (D30). */
 export interface ImageIdentity {
@@ -358,6 +360,8 @@ const RUNNER_STARTED = new RegExp(`^${STAMP}Running job: (.+)$`);
 const RUNNER_LISTENING = new RegExp(`^${STAMP}Listening for Jobs$`);
 /** A runner that has not reached GitHub by now will not. */
 const CONNECT_TIMEOUT_MS = 3 * 60_000;
+/** A VM that `tart stop` could not stop is tried again this often. */
+const STOP_AGAIN_MS = 5000;
 /** A VM still up this long after GitHub called its job done is stuck. */
 const LINGER_MS = 5 * 60_000;
 const RUNNER_ENDED = new RegExp(`^${STAMP}Job .+ completed with result: (\\w+)$`);
@@ -455,7 +459,7 @@ export class Manager {
   /** When a VM of each kind last took a job. */
   readonly #tookJobAt: Record<Pool, number> = { linux: 0, macos: 0 };
   /** Who asked for the drain, when they said. */
-  #drainBy: DrainBy | null = null;
+  #drainBy: Drainer | null = null;
   /** When a poll first saw each of minitart's jobs queued, by job id (D30). */
   readonly #seen = new Map<number, number>();
   /** Why jobs waited, per minute, until the minute is kept with the charts' (D30). */
@@ -494,16 +498,19 @@ export class Manager {
   /**
    * Stops every VM. A job that was running fails on GitHub as "runner lost". `signal` is the
    * one that asked, if one did: while an upgrade drains minitart, it is the upgrade's.
+   * `replacedBy` is the version it stops for, when Homebrew put another in its place (D36).
    */
-  async stop(signal?: string): Promise<void> {
+  async stop(signal?: string, replacedBy?: string): Promise<void> {
     if (!this.#stopping) {
       const upgrade = this.#draining && this.#drainBy === 'upgrade';
       this.#saidStop(
-        upgrade
-          ? { reason: 'upgrade', ...(signal === undefined ? {} : { signal }) }
-          : signal === undefined
-            ? { reason: 'asked' }
-            : { reason: 'signal', signal },
+        replacedBy !== undefined
+          ? { reason: 'replaced', version: replacedBy }
+          : upgrade
+            ? { reason: 'upgrade', ...(signal === undefined ? {} : { signal }) }
+            : signal === undefined
+              ? { reason: 'asked' }
+              : { reason: 'signal', signal },
       );
     }
     this.#stopping = true;
@@ -811,6 +818,11 @@ export class Manager {
     this.#changed();
   }
 
+  /** The kinds that jobs wait for a VM of. */
+  queuedPools(): Set<Pool> {
+    return new Set(this.#waiting([...this.#jobs.values()].flat()).map((job) => job.pool));
+  }
+
   snapshot(): Snapshot {
     const jobs = [...this.#jobs.values()].flat();
     const limits = this.#limits();
@@ -1028,10 +1040,12 @@ export class Manager {
    * Draining: start no more VMs, and let the jobs that are running finish. What an upgrade
    * does before it restarts minitart, so that it costs no job. A restart ends it.
    */
-  setDraining(draining: boolean, by: DrainBy | null = null): void {
+  setDraining(draining: boolean, by: Drainer | null = null): void {
     // An upgrade that finds minitart drained already makes the drain its own: the restart
-    // that follows is the upgrade's.
-    if (draining && this.#draining && by === 'upgrade' && this.#drainBy !== 'upgrade') {
+    // that follows is the upgrade's. So does anybody who asks for a drain while minitart
+    // drains to restart by itself, which would end theirs (D36).
+    const takesOver = by === 'upgrade' || this.#drainBy === 'replaced';
+    if (draining && this.#draining && takesOver && by !== this.#drainBy) {
       this.#drainBy = by;
       this.#record('drain', { draining, by });
       return;
@@ -1042,6 +1056,11 @@ export class Manager {
     this.#record('drain', { draining, by });
     this.#say('info', draining ? 'Draining: no new job is started' : 'Resumed');
     this.#changed();
+  }
+
+  /** The drain that is on, and who asked for it when they said; null when none is. */
+  get drain(): { by: Drainer | null } | null {
+    return this.#draining ? { by: this.#drainBy } : null;
   }
 
   /** How many VMs there are: zero, while draining, means it is safe to restart. */
@@ -1276,6 +1295,8 @@ export class Manager {
       const runner = await github.registerRunner(vm.repo, vm.name, [...LABELS[vm.pool]]);
       vm.runnerId = runner.runnerId;
       vm.registeredAt = this.#now();
+      // Stopped while GitHub answered: it takes no job.
+      if (vm.stopReason !== null) return;
       this.#setStatus(vm, 'waiting');
       const code = await tart.exec(vm.name, guestShell(vm.pool, RUN_SCRIPT), {
         stdin: `${runner.jitConfig}\n`,
@@ -1561,7 +1582,34 @@ export class Manager {
     vm.stopReason = words;
     vm.stopCode = code;
     // Stopping the VM ends the command running in it, and the lifecycle cleans up.
-    if (vm.status !== 'cloning') void this.#deps.tart.stop(vm.name).catch(() => {});
+    if (vm.status !== 'cloning') void this.#halt(vm);
+  }
+
+  /**
+   * Stops a VM, again every few seconds until its lifecycle has moved on: `tart` is missing for
+   * a moment while Homebrew replaces it (D36), and nothing else would stop this VM later. One
+   * that took a job meanwhile keeps it, unless minitart itself is ending.
+   */
+  async #halt(vm: Vm): Promise<void> {
+    const hadJob = vm.status === 'running';
+    let failed = 0;
+    while (vm.status !== 'stopping') {
+      if (vm.status === 'running' && !hadJob && !this.#stopping) {
+        vm.stopReason = null;
+        vm.stopCode = null;
+        return;
+      }
+      try {
+        await this.#deps.tart.stop(vm.name);
+        return;
+      } catch (error) {
+        // Not the first time: a VM that has just ended by itself cannot be stopped either.
+        if (++failed === 2) {
+          this.#say('warn', `Could not stop ${vm.name}: ${message(error)}; trying again`);
+        }
+        await this.#sleep(STOP_AGAIN_MS);
+      }
+    }
   }
 
   #setStatus(vm: Vm, status: VmStatus): void {

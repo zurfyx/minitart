@@ -10,7 +10,14 @@ import { createDashboardServer } from './server.ts';
 import { defaultSettings } from './settings.ts';
 import { FakeGitHub, FakeTart, SERVED } from './testing/fakes.ts';
 import { plist } from './service.ts';
-import { BREW_SERVICE_LABELS, installKind, Running, serviceArgs, upgradeSteps } from './upgrade.ts';
+import {
+  BREW_SERVICE_LABELS,
+  installKind,
+  lasting,
+  Running,
+  serviceArgs,
+  upgradeSteps,
+} from './upgrade.ts';
 import { DEVELOPMENT, readVersion } from './version.ts';
 import { MemoryHistory } from './history.ts';
 
@@ -100,6 +107,14 @@ test('where main.ts lives says how minitart was installed', () => {
   });
   // A checkout that happens to sit in a folder called Cellar is still a checkout.
   assert.equal(installKind('/Users/me/Cellar/minitart/src/main.ts').kind, 'git');
+});
+
+test('a path that is kept or shown leads to the version in place, not to one that is deleted', () => {
+  assert.equal(
+    lasting('/opt/homebrew/Cellar/minitart/1.4.2/libexec/firewall/install.sh'),
+    '/opt/homebrew/opt/minitart/libexec/firewall/install.sh',
+  );
+  assert.equal(lasting('/Users/me/minitart/src/main.ts'), '/Users/me/minitart/src/main.ts');
 });
 
 test('an upgrade changes the software, puts right what needs the password, and restarts', () => {
@@ -211,6 +226,8 @@ test('an upgrade waits for the running job, through the running minitart', async
   const job = github.queue('octo/app', ['minitart-linux'], 'long');
   await manager.tick();
   await settle();
+  // `doctor` asks the same minitart which kinds of job wait.
+  assert.deepEqual([...(await new Running(port).queued())], ['linux']);
   const [name] = tart.runners();
   assert.ok(name);
   github.take(name);
@@ -219,9 +236,8 @@ test('an upgrade waits for the running job, through the running minitart', async
   const said: string[] = [];
   let polls = 0;
   const running = new Running(port);
-  const drained = await running.drained(
-    (line) => said.push(line),
-    async () => {
+  const drained = await running.drained((line) => said.push(line), {
+    sleep: async () => {
       // The job ends while the upgrade waits.
       if (++polls === 2) {
         tart.print(name, '2026-11-18 10:00:09Z: Job long completed with result: Succeeded');
@@ -230,7 +246,7 @@ test('an upgrade waits for the running job, through the running minitart', async
         await settle();
       }
     },
-  );
+  });
   assert.equal(drained, true);
   assert.deepEqual(said, ['Waiting for 1 VM to finish its job']);
   assert.equal(manager.snapshot().draining, true, 'still draining: the restart is what ends it');
@@ -278,13 +294,60 @@ test('an upgrade waits for the running job, through the running minitart', async
     }
     return real();
   };
-  assert.equal(
-    await flaky.drained(
-      () => {},
-      async () => {},
-    ),
-    true,
-  );
+  assert.equal(await flaky.drained(() => {}, { sleep: async () => {} }), true);
   assert.equal(manager.snapshot().done[0]?.job.name, 'second');
   await manager.stop();
+});
+
+test('an upgrade waits for a minitart that is restarting, and drains the one that comes back', async () => {
+  // Ended for a new version as the upgrade began (D36): it answers, goes, and is back undrained.
+  const mac = { up: true, draining: false, vms: 1, turn: 0 };
+  const running = new Running(1);
+  running.drain = async () => {
+    if (mac.up) mac.draining = true;
+    return mac.up;
+  };
+  running.vms = async () => (mac.up ? mac.vms : null);
+  const turn = async () => {
+    mac.turn++;
+    if (mac.turn === 1) Object.assign(mac, { up: false, draining: false });
+    if (mac.turn === 12) Object.assign(mac, { up: true, vms: 2 });
+    if (mac.turn === 14) mac.vms = 0;
+  };
+  assert.equal(await running.drained(() => {}, { patient: true, sleep: turn }), true);
+  assert.equal(mac.draining, true, 'the new one is drained too');
+  assert.equal(mac.turn, 14, 'and its jobs were waited for');
+
+  // Not up yet when first asked; and one that never comes is given up on.
+  Object.assign(mac, { up: false, draining: false, vms: 0, turn: 5 });
+  assert.equal(await running.drained(() => {}, { patient: true, sleep: turn }), true);
+  mac.up = false;
+  assert.equal(await running.drained(() => {}, { patient: true, sleep: async () => {} }), false);
+});
+
+test('an upgrade drains a minitart that restarted between two looks, and --now asks until heard', async () => {
+  const mac = { draining: false, vms: 1, up: true };
+  const running = new Running(1);
+  running.drain = async () => {
+    if (mac.up) mac.draining = true;
+    return mac.up;
+  };
+  running.vms = async () => mac.vms;
+  let turns = 0;
+  const sleep = async () => {
+    // Back within one pause, undrained, and never seen gone.
+    if (++turns === 1) mac.draining = false;
+    if (turns === 2) mac.vms = 0;
+  };
+  assert.equal(await running.drained(() => {}, { sleep }), true);
+  assert.equal(mac.draining, true);
+
+  Object.assign(mac, { draining: false, up: false });
+  assert.equal(await running.drainNow(), false, 'no service: nothing to wait for');
+  let tries = 0;
+  const comesBack = async () => {
+    if (++tries === 5) mac.up = true;
+  };
+  assert.equal(await running.drainNow({ patient: true, sleep: comesBack }), true);
+  assert.equal(mac.draining, true);
 });

@@ -101,6 +101,12 @@ const GB = 1024 ** 3;
  * of the Mac each at least: two macOS ones, which is Apple's limit, and the rest Linux.
  * Together they want about as many CPUs as the Mac has.
  */
+/** What each kind's image is called, unless the settings name another. */
+export const IMAGES: Record<Pool, string> = {
+  linux: 'minitart-base-linux',
+  macos: 'minitart-base-macos',
+};
+
 export function defaultSettings(machine: Machine): Settings {
   const totalGb = machine.memoryBytes / GB;
   const memoryGb = clamp(Math.floor(totalGb / 5), 4, 8);
@@ -115,8 +121,8 @@ export function defaultSettings(machine: Machine): Settings {
     memoryMb: memoryGb * 1024,
   };
   return {
-    linux: { max: linux, image: 'minitart-base-linux', ...size },
-    macos: { max: macos, image: 'minitart-base-macos', ...size },
+    linux: { max: linux, image: IMAGES.linux, ...size },
+    macos: { max: macos, image: IMAGES.macos, ...size },
     pollSeconds: 5,
     idleSeconds: 180,
     allowPublicRepos: false,

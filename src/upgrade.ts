@@ -5,6 +5,8 @@
 // change undid as root is put back (`doctor --fix`: a new Softnet binary has lost its
 // permission). Then minitart starts again.
 
+import type { Pool } from './settings.ts';
+
 /** How this copy of minitart got onto the Mac. */
 export type Install =
   | { kind: 'brew'; prefix: string }
@@ -16,6 +18,14 @@ export function installKind(mainPath: string): Install {
   const cellar = /^(.*)\/Cellar\/minitart\/[^/]+\/libexec\/src\/main\.ts$/.exec(mainPath);
   if (cellar?.[1] !== undefined) return { kind: 'brew', prefix: cellar[1] };
   return { kind: 'git', root: mainPath.replace(/\/src\/main\.ts$/, '') };
+}
+
+/**
+ * The path to one of minitart's files that an upgrade leaves right: Homebrew's folder for a
+ * version is deleted with it, and its `opt/minitart` link leads to the one in place.
+ */
+export function lasting(path: string): string {
+  return path.replace(/\/Cellar\/minitart\/[^/]+\//, '/opt/minitart/');
 }
 
 export interface Step {
@@ -136,6 +146,11 @@ export function upgradeSteps(
   ];
 }
 
+type Sleep = (ms: number) => Promise<unknown>;
+const pause: Sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+/** How often a minitart that a service keeps is asked, two seconds apart, before it is given up on. */
+const PATIENT_TRIES = 30;
+
 /** Talks to the minitart that is running on this Mac, if one is. */
 export class Running {
   readonly #origin: string;
@@ -157,6 +172,21 @@ export class Running {
     }
   }
 
+  /** The kinds its jobs wait for a VM of: none when nothing answers. */
+  async queued(): Promise<Set<Pool>> {
+    try {
+      const response = await fetch(`${this.#origin}/api/state`, {
+        signal: AbortSignal.timeout(5000),
+      });
+      const { queued } = (await response.json()) as { queued: { pool?: unknown }[] };
+      return new Set(
+        (['linux', 'macos'] as const).filter((pool) => queued.some((job) => job.pool === pool)),
+      );
+    } catch {
+      return new Set();
+    }
+  }
+
   /** Drains or resumes, saying who asks: the command line, or an upgrade (D30). */
   async drain(draining: boolean, by: 'cli' | 'upgrade' = 'cli'): Promise<boolean> {
     try {
@@ -172,20 +202,38 @@ export class Running {
     }
   }
 
+  /**
+   * Asks for the upgrade's drain, and does not wait for it: `upgrade --now`. Where a service
+   * keeps minitart (`patient`), one that does not answer may be restarting (D36), so it is
+   * asked for a minute.
+   */
+  async drainNow(options: { patient?: boolean; sleep?: Sleep } = {}): Promise<boolean> {
+    for (let left = options.patient ? PATIENT_TRIES : 1; ;) {
+      if (await this.drain(true, 'upgrade')) return true;
+      if (--left === 0) return false;
+      await (options.sleep ?? pause)(2000);
+    }
+  }
+
   /** Drains, and resolves once no VM is left. `false` when no minitart is running. */
   async drained(
     print: (line: string) => void,
-    sleep = (ms: number) => new Promise((r) => setTimeout(r, ms)),
+    options: { patient?: boolean; sleep?: Sleep } = {},
   ): Promise<boolean> {
-    if (!(await this.drain(true, 'upgrade'))) return false;
+    const sleep = options.sleep ?? pause;
     let said = -1;
     let silent = 0;
+    let answered = false;
     for (;;) {
-      const vms = await this.vms();
+      // Asked every time: a minitart that restarted meanwhile came back undrained.
+      const asked = await this.drain(true, 'upgrade');
+      answered ||= asked;
+      const vms = asked ? await this.vms() : null;
       if (vms === 0) return true;
       if (vms === null) {
         // One answer missed is not a minitart that has gone: its jobs may still be running.
-        if (++silent >= 3) return false;
+        if (options.patient && silent === 2) print('minitart does not answer: trying for a minute');
+        if (++silent >= (options.patient ? PATIENT_TRIES : answered ? 3 : 1)) return false;
         await sleep(2000);
         continue;
       }

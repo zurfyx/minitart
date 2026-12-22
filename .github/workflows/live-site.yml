@@ -1,0 +1,84 @@
+name: Live site
+
+# minitart.dev and demo.minitart.dev serve main (D15, D28, D35). Workers Builds deploys each
+# push to main, outside GitHub, and nothing here would notice if a push never reached them:
+# a build that failed, or one the dashboard's settings skipped. Each build writes the commit
+# it was made from to /version.txt (scripts/write-version.mjs); after a push to main this
+# waits for both hosts to serve that commit, or a later one that contains it, and fails when
+# they do not. A later push does not cancel the run: the earlier commit is checked too.
+#
+# Not a required check: it runs after the merge, against production.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One run per commit; a later push starts its own run and leaves this one to finish.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  serves-main:
+    name: serves main
+    # Production serves main: a run on another branch would wait for a commit it never serves.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      # Reading the repository's history, to tell whether a later commit contains this one.
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        host: [minitart.dev, demo.minitart.dev]
+    steps:
+      - name: Wait for ${{ matrix.host }} to serve this commit
+        env:
+          HOST: ${{ matrix.host }}
+          COMMIT: ${{ github.sha }}
+          REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          deadline=$(( $(date +%s) + 20 * 60 ))
+          served='' fetch='' compare=''
+          # One look at the host: true when it serves this commit or a later one containing it.
+          look() {
+            local body code status
+            body=$(curl -sS --max-time 10 -w '\n%{http_code}' "https://$HOST/version.txt?t=$(date +%s)" 2>/tmp/curl-error) || true
+            code=$(printf '%s' "$body" | tail -n 1)
+            served=$(printf '%s' "$body" | sed '$d' | tr -d '[:space:]')
+            if [ "$code" != 200 ]; then
+              fetch="HTTP ${code:-none} $(head -c 200 /tmp/curl-error)"
+              served=''
+              return 1
+            fi
+            fetch=''
+            if [ "$served" = "$COMMIT" ]; then
+              echo "$HOST serves $COMMIT"
+              return 0
+            fi
+            [[ "$served" =~ ^[0-9a-f]{40}$ ]] || return 1
+            if status=$(gh api "repos/$REPO/compare/$COMMIT...$served" --jq .status 2>&1); then
+              compare=''
+              if [ "$status" = ahead ]; then
+                echo "$HOST serves $served, a later commit that contains $COMMIT"
+                return 0
+              fi
+            else
+              compare="GitHub's compare API failed: $status"
+            fi
+            return 1
+          }
+          while [ "$(date +%s)" -lt "$deadline" ]; do
+            look && exit 0
+            sleep 30
+          done
+          # A last look: a deploy that lands during the final sleep still counts.
+          look && exit 0
+          echo "::error::$HOST serves '${served:-nothing}' after 20 minutes, not main's $COMMIT (or a later commit containing it).${fetch:+ Last fetch: $fetch.}${compare:+ $compare.} A missing or older commit means its Worker did not build or deploy it: look at its builds in the Cloudflare dashboard (cloudflare/*.jsonc names them)."
+          exit 1

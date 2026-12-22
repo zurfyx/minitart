@@ -21,11 +21,12 @@ The app is a window onto the minitart on the same Mac, and nothing more:
   `test/headline-cases.json`), lists the jobs running with how long each has run, and what
   waits. Open Dashboard, Drain or Resume, Copy Tailnet Address, Settings (the count, open at
   login), Quit.
-- **When minitart is not there**, it says so and helps: Install minitart (Terminal), Start
-  minitart (its own service, or `brew services start` for Homebrew's), and Upgrade in
-  Terminal for a minitart older than the app. **When a setup step is missing**, Finish setup
-  in Terminal (`minitart doctor --fix`, for the steps that need the Mac's password, which
-  the app never asks for itself).
+- **When minitart is not there**, it says so and helps, in Terminal: Install minitart, Start
+  minitart, and Upgrade for a minitart older than the app. **When the Mac is not set up**,
+  Finish setup in Terminal. Start and Finish setup both run `minitart start`, which asks
+  before it changes anything ([D37](D37-the-first-start-sets-the-mac-up.md)). **When something
+  broke since**, Repair in Terminal runs `minitart doctor --fix`. The password is typed in
+  Terminal: the app never asks for it.
 - **It reads** `GET /api/state` every three seconds and acts through `POST /api/drain`. Its
   settings are the count and opening at login, both on to begin with: it registers as a login
   item on its first launch from /Applications, and turning it off is never undone.

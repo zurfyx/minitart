@@ -19,6 +19,8 @@ public struct State: Decodable, Sendable {
   public var health: [Check]?
   /// minitart's version: sent since the menu bar app exists.
   public var version: String?
+  /// The version minitart is draining to restart as, when Homebrew replaced it.
+  public var restartsAs: String?
   /// The tailnet addresses the dashboard is also served at.
   public var tailnet: [String]?
   /// The kinds whose runner GitHub stops giving jobs within a week, or already has: past
@@ -74,6 +76,9 @@ public struct State: Decodable, Sendable {
     /// Present when `minitart doctor --fix` can put it right: commands, some with the password.
     public var sudo: [[String]]?
     public var commands: [Present]?
+    /// The minitart command that does it: `minitart start` on a Mac never set up. Absent from
+    /// a minitart whose `start` does not set the Mac up.
+    public var by: String?
 
     public var fixable: Bool { sudo != nil || commands != nil }
   }

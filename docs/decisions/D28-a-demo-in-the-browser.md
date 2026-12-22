@@ -19,16 +19,21 @@ cannot drift from what minitart serves.
 as it is, and the demo's TypeScript with its types stripped by Node's own
 `stripTypeScriptTypes`, a module a file. No bundler and no new dependency (D07). A second
 Worker serves it, `minitart-demo` (`cloudflare/demo.jsonc`), deployed by Workers Builds next
-to the site's (D15), which runs `pnpm demo:build` first. Its script gives every
+to the site's (D15) on every push, which runs `pnpm demo:build` first. The build writes the
+commit it is made from to `/version.txt`, and `.github/workflows/live-site.yml` fails when the
+demo does not serve main's commit after a push. Its script gives every
 answer a Content-Security-Policy that lets the page load only its own files, be framed by no
 one and send no referrer.
 
-demo.minitart.rovira.sh, the demo's first address, is answered by Vercel, which redirects it
-to demo.minitart.dev; its DNS record points there. It is two names under rovira.sh, which the
-zone's free certificate does not cover, so Cloudflare cannot answer it over HTTPS without a
-certificate of its own: an Advanced certificate, or a Workers custom domain, which Cloudflare
-puts only on a name with no DNS record, so its record would be deleted first and the name
-would not resolve for a while. That move is open, and the owner's call.
+demo.minitart.rovira.sh, the demo's first address, is a custom domain of the same Worker,
+whose script redirects it to demo.minitart.dev. It is two names under rovira.sh, which the
+zone's free certificate does not cover; a custom domain gets a certificate of its own, where
+an Advanced certificate would cost a monthly fee. Cloudflare creates a custom domain's DNS
+record and refuses one on a name that already has a record, so moving a name to one means
+deleting its record first. A resolver that asks in between is told the name does not exist,
+and may keep that answer for up to half an hour (D15). So the domain is attached in the
+dashboard the moment the record is deleted, and `main` deploys the config that names it
+right after: a deploy whose config leaves it out detaches it.
 
 ## Why
 

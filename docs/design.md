@@ -7,10 +7,10 @@ motion only when state changes, and text lines near 70 characters.
 ## Tokens
 
 Every colour, font and radius is a custom property in `dashboard/tokens.css`. Nothing else
-in CSS or scripts names a colour; the manifest, the theme-color tags and the icons repeat
-token values, since they cannot read them. `site/public/tokens.css` is a copy, and a test keeps the
-two identical. Light and dark follow `prefers-color-scheme`; the dark values are chosen, not
-inverted.
+in CSS or scripts names a colour; a tint is mixed from the tokens with `color-mix`. The
+manifest, the theme-color tags and the icons repeat token values, since they cannot read
+them. `site/public/tokens.css` is a copy, and a test keeps the two identical. Light and dark
+follow `prefers-color-scheme`; the dark values are chosen, not inverted.
 
 | Token                                   | Use                                                                             |
 | --------------------------------------- | ------------------------------------------------------------------------------- |
@@ -77,7 +77,7 @@ inverted.
   (`#settings`). A link, the back button and an installed app's reload land where they were;
   `#mac`, from before This Mac was split, opens Health.
 - **The views are a rail on the left**, each with a line icon, and beside some a count worth
-  a glance: the jobs running, the repos served, and `! trouble` or `! 2 to fix` in `--warn`
+  a glance: the jobs running, the repos served, and `! trouble` or `! 2 to do` in `--warn`
   when something is wrong. The view open has a wash of the accent behind it that glides from
   the last one, and its icon in the accent; hover is a plain `--hover`, so the two are never
   confused. Below the views, whether the page is live, and Drain.
@@ -141,6 +141,42 @@ inverted.
   is off under `prefers-reduced-motion`.
 - **Empty states are a sentence**, in `--muted`: "No job has run yet."
 - **At 390px** a row wraps: the name on its own line, the facts under it.
+
+## The landing page
+
+- **It follows one job.** The job at the top of the dashboard's list is ringed in the picture,
+  and the page goes down a line from its workflow to its VM and to the VM's end
+  ([D35](decisions/D35-the-site-publishes-the-docs.md)). The sections after it are for whoever
+  wants to check, compare or install.
+- **Raspberry is that job, and a filled button.** Its ring, its name, the line, its VM and what
+  the VM reaches are `--accent`. What the VM does not reach is `--muted`.
+- **The rose tint** (`--rose`, in `site/src/styles/landing.css`) is the ground of what belongs
+  to the job: 8% of `--accent` over `--bg`, 13% in the dark. Text on it stays `--ink`, `--body`
+  or `--muted`.
+- **Every picture is one moment.** The dashboard on a desktop and on a phone, light and dark, are
+  photographed together from the demo, and `site/src/moment.ts` says what they show, for the
+  menu, the alt texts and the job's name. The menu bar's menu is HTML, so that it is sharp and
+  follows the theme; to a screen reader it is one image, and nothing in it takes the focus.
+- **Up to 760px the desktop's window slides sideways**, at a size that can be read: the same
+  picture as on a wide page, less its rail, in a window that goes on past the edge of the page
+  and moves whole, bar and border, until its other side is in view. The cut edge is the only sign
+  that it slides: no scrollbar, no dots, no arrows. The followed job's row is in it
+  before any swipe. The phone stands whole beside the caption, and laps only over the line of
+  text that the window's edge cuts through.
+- **Up to 760px everything starts at the left edge**, and the line is one thread down it: from the
+  job's name, past each step, down the VM's wall, to where the machine ends.
+- **The hero has one filled button**: "Set it up", and up to 760px "Try the demo", since a phone
+  installs nothing.
+- **What scrolls sideways takes the focus**, under a name of its own, while it is wider than its
+  box and only then (`site/src/scrolls.ts`).
+- **A command is copied by an icon in its box's top corner**, in `--muted`, which turns into a tick
+  for two seconds and says "Copied" to a screen reader. Its place is its own: no text goes under
+  it. On touch it takes 44px of finger. Without JavaScript there is no button, and the command
+  is text to select. Up to 760px a command keeps to its line and scrolls in its box.
+- **The page is 1168px wide**, and so is the header of every page. The docs keep a column of
+  text no wider than it reads well. From 1300px the pictures reach past the page's edges.
+- **The line is drawn as it scrolls into view**, the one motion on the page that no change of
+  state causes, and off under `prefers-reduced-motion` like the rest.
 
 ## Icons
 

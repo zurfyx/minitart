@@ -15,7 +15,7 @@ features.
   touches a row of its table changes the table in the same pull request.**
 - `docs/setup.md`: setting a Mac up, step by step. Its commands are checked against
   `src/cli.ts` by `pnpm test`; a change to a step, or to what `doctor` prints, changes this
-  file in the same pull request.
+  file in the same pull request (`docs/tailnet.md` for the tailnet and its `doctor` lines).
 - `docs/release.md`: how a push to `main` becomes a release and reaches the Homebrew tap
 - `docs/design.md`: the look of the dashboard and the site, and the rules it follows
 - `docs/testing.md`: the test layers, and what can only be tested on the Mac
@@ -39,7 +39,7 @@ cloudflare/  the Workers that serve the site and the demo, and their configs (D1
 docs/        product, architecture, security, design, testing, and the decision register
 scripts/     repo tooling, with its tests
 test/        cases the dashboard and the app share (headline-cases.json)
-.github/     CI, the pr-checklist job, the two release workflows
+.github/     CI, the pr-checklist job, the two release workflows, the live-site check
 ```
 
 ## Commands

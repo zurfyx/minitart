@@ -6,7 +6,7 @@ import { availableParallelism, totalmem } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, statSync } from 'node:fs';
 import {
   DEMO_APP,
   DEMO_IMAGE,
@@ -15,22 +15,44 @@ import {
   demoSettings,
   demoWorld,
 } from './demo.ts';
-import { applyFixes, blockedBy, firewallInstalled, runChecks, type Check } from './doctor.ts';
+import {
+  allPass,
+  applyFixes,
+  blockedBy,
+  firewallMissing,
+  fixable,
+  runChecks,
+  START,
+  withQueue,
+  type Check,
+} from './doctor.ts';
+import {
+  askYesNo,
+  claim,
+  findRunning,
+  firstStart,
+  Progress,
+  typedInTerminal,
+  whatAnswers,
+  type FirstStartDeps,
+} from './first-start.ts';
 import { AppAuth, appIdentity, parseAppCredentials, type AppCredentials } from './github/app.ts';
 import { GitHubClient } from './github/client.ts';
 import { ApiMeter, type ApiUsage } from './github/meter.ts';
 import type { GitHub } from './github/types.ts';
 import { Home } from './home.ts';
 import { SITE } from './site.ts';
-import { parseOptions, usage } from './cli.ts';
+import { flag, parseOptions, usage } from './cli.ts';
 import {
   buildImage,
   latestRunner,
+  neverBuilt,
   recordedTools,
   UPSTREAM,
   type BuiltImage,
   type ImageTools,
 } from './image.ts';
+import { brewInstalled, Replaced, underBrewService, type Installed } from './replaced.ts';
 import { RunnerStore, runnersRun, sendRunner } from './runner-store.ts';
 import {
   readDeadlines,
@@ -39,17 +61,46 @@ import {
   type Deadline,
 } from './runner-deadline.ts';
 import { Manager, type ImageIdentity, type LogLine, type VmView } from './manager.ts';
-import { KEEP_MS, MemoryHistory, openHistory, type History } from './history.ts';
+import {
+  KEEP_MS,
+  MemoryHistory,
+  openHistory,
+  type History,
+  type MinitartEvent,
+} from './history.ts';
 import { readMemory, type Memory } from './memory.ts';
 import { GPU_EVERY_MS, liveResources, STEP_MS, type Resources } from './resources.ts';
 import { asPoint, Minutes } from './samples.ts';
-import { defaultGateway, hostAddresses, listening, selftest } from './selftest.ts';
+import {
+  defaultGateway,
+  hostAddresses,
+  listening,
+  otherVmNetworks,
+  reached,
+  selftest,
+} from './selftest.ts';
 import { createDashboardServer } from './server.ts';
-import { installService, LABEL, plistPath, uninstallService } from './service.ts';
+import {
+  foldersElsewhere,
+  installService,
+  keepFolders,
+  LABEL,
+  ownPlist,
+  uninstallService,
+} from './service.ts';
 import { defaultSettings, mergeSettings, type Pool, type Settings } from './settings.ts';
 import { readTailnet, type TailnetName } from './tailnet.ts';
 import { TartCli, type Network, type Tart } from './tart.ts';
-import { BREW_SERVICE_LABELS, installKind, Running, serviceArgs, upgradeSteps } from './upgrade.ts';
+import {
+  BREW_SERVICE_LABELS,
+  installKind,
+  lasting,
+  Running,
+  serviceArgs,
+  upgradeSteps,
+  type Install,
+  type Service,
+} from './upgrade.ts';
 import { VERSION } from './version.ts';
 
 /** What `--help` prints: made from src/cli.ts, as docs/commands.md is. */
@@ -101,6 +152,15 @@ async function images(tart: Tart, settings: Settings): Promise<Set<string> | nul
     return present;
   } catch {
     return null;
+  }
+}
+
+/** The kinds no image was ever built for (image.ts). None when the record cannot be read. */
+function unbuilt(home: Home): Set<Pool> {
+  try {
+    return neverBuilt(home.readJson('images.json'));
+  } catch {
+    return new Set();
   }
 }
 
@@ -167,13 +227,165 @@ async function newestMinitart(): Promise<string | null> {
 }
 
 /** Runs a command with the terminal attached, so it can ask for a password. */
-function runAttached(command: readonly string[]): number | null {
+function runAttached(command: readonly string[], env = process.env): number | null {
   const [program, ...args] = command;
   if (program === undefined) return 1;
-  const result = spawnSync(program, args, { stdio: 'inherit' });
+  const result = spawnSync(program, args, { stdio: 'inherit', env });
   // No such program is told apart from a program that failed.
   if ((result.error as NodeJS.ErrnoException | undefined)?.code === 'ENOENT') return null;
+  if (result.signal === 'SIGINT') return INTERRUPTED;
   return result.status ?? 1;
+}
+
+/** The exit code of a command ended with Ctrl-C. */
+const INTERRUPTED = 130;
+
+/** Ctrl-C while `minitart start` sets the Mac up. */
+function stopped(): never {
+  console.log(`\nStopped. Run \`${START}\` again to carry on: what is done is not done again.`);
+  process.exit(INTERRUPTED);
+}
+
+/** `minitart service install`: minitart's own LaunchAgent, with these flags. */
+function installOwnService(home: Home, args: string[]): Promise<string> {
+  return installService({
+    main: lasting(fileURLToPath(import.meta.url)),
+    args,
+    log: home.path('logs', 'manager.log'),
+  });
+}
+
+/** Which of minitart's services launchd has loaded. */
+function loadedService(): Service {
+  const loaded = (label: string) =>
+    spawnSync('launchctl', ['print', `gui/${process.getuid?.() ?? 0}/${label}`]).status === 0;
+  if (loaded(LABEL)) return 'own';
+  return BREW_SERVICE_LABELS.some(loaded) ? 'brew' : 'none';
+}
+
+/** `minitart image build <kind>`: builds the kind's image and keeps what it holds. */
+async function buildKind(
+  home: Home,
+  settings: Settings,
+  pool: Pool,
+  options: { from: string; network: Network } & Pick<
+    Parameters<typeof buildImage>[0],
+    'print' | 'step'
+  >,
+): Promise<void> {
+  const runner = await latestRunner(pool);
+  // Kept with minitart's events (D30), beside the history a running minitart writes to.
+  const keep = (detail: Record<string, unknown>) => {
+    try {
+      const history = openHistory(home.dir, () => {});
+      history.addEvent({ at: Date.now(), kind: 'image', detail });
+      history.close();
+    } catch (error) {
+      console.warn(`minitart: could not keep the build in history.db: ${(error as Error).message}`);
+    }
+  };
+  try {
+    await buildImage({
+      tart: new TartCli(),
+      pool,
+      name: settings[pool].image,
+      runner,
+      ...options,
+      record: (built) => {
+        const all = (home.readJson('images.json') ?? {}) as Record<string, BuiltImage>;
+        home.writeJson('images.json', { ...all, [pool]: built });
+      },
+    });
+  } catch (error) {
+    keep({
+      pool,
+      runner: runner.version,
+      from: options.from,
+      ok: false,
+      error: (error instanceof Error ? error.message : String(error)).slice(0, 200),
+    });
+    throw error;
+  }
+  keep({ pool, runner: runner.version, from: options.from, ok: true });
+}
+
+/** This Mac, for `minitart start` typed in a terminal (first-start.ts). */
+function fromTerminal(port: number, portAsked: boolean): FirstStartDeps {
+  const own = ownPlist();
+  keepFolders(own);
+  const home = new Home();
+  const settings = loadSettings(home);
+  const install = installKind(fileURLToPath(import.meta.url));
+  let last: unknown;
+  try {
+    last = (home.readJson('running.json') as { port?: unknown } | undefined)?.port;
+  } catch {
+    // Unreadable: the usual ports are asked.
+  }
+  const run = (argv: string[]) => {
+    // Homebrew asks before it installs, on a terminal: that question was just answered.
+    const env = { ...process.env, HOMEBREW_NO_ASK: '1' };
+    const status = runAttached(withBrew(install, argv), env);
+    // Ctrl-C in a command ends the setup too, before the next command is run.
+    if (status === INTERRUPTED) stopped();
+    return status;
+  };
+  const check = async () =>
+    runChecks({
+      network: 'softnet',
+      settings,
+      images: await images(new TartCli(), settings),
+      neverBuilt: unbuilt(home),
+      hasApp: loadApp(home) !== null,
+      fromBrew: install.kind === 'brew',
+    });
+  return {
+    install,
+    version: VERSION,
+    port,
+    portAsked,
+    defaultPort: Number(flag('port').default),
+    elsewhere: Object.keys(foldersElsewhere()).length > 0,
+    lastPort: typeof last === 'number' && Number.isInteger(last) ? last : null,
+    ownPlist: own,
+    claim: () => claim(home.path('setup.lock')),
+    loaded: loadedService,
+    log: (service) =>
+      service === 'brew' && install.kind === 'brew'
+        ? `${install.prefix}/var/log/minitart.log`
+        : home.path('logs', 'manager.log'),
+    check,
+    applyFixes: (options) => applyFixes(check, run, (line) => console.log(line), options),
+    buildLinux: async () => {
+      const progress = new Progress();
+      let built = false;
+      try {
+        await buildKind(home, settings, 'linux', {
+          from: UPSTREAM.linux,
+          network: 'softnet',
+          print: (line) => progress.detail(line),
+          step: (line) => progress.step(line),
+        });
+        built = true;
+      } finally {
+        progress.end(!built);
+      }
+    },
+    run,
+    installOwn: (args) => installOwnService(home, args),
+    answers: whatAnswers,
+    ask: askYesNo,
+    // Over SSH, the browser that would open is on a screen the owner is not at.
+    open: process.env['SSH_CONNECTION'] ? null : (url) => runAttached(['open', url]) === 0,
+    print: (line) => console.log(line),
+    sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+  };
+}
+
+/** The Homebrew that installed minitart, not whichever comes first on the PATH. */
+function withBrew(install: Install, argv: string[]): string[] {
+  if (argv[0] !== 'brew' || install.kind !== 'brew') return argv;
+  return [`${install.prefix}/bin/brew`, ...argv.slice(1)];
 }
 
 function printChecks(checks: readonly Check[]): boolean {
@@ -182,7 +394,7 @@ function printChecks(checks: readonly Check[]): boolean {
     console.log(`${mark} ${check.title}: ${check.detail}`);
     if (check.fix) console.log(`        ${check.fix}`);
   }
-  return checks.every((check) => check.ok || check.optional);
+  return allPass(checks);
 }
 
 /** The charts' points, of this Mac or of the demo's. */
@@ -247,8 +459,14 @@ interface Host {
     pool: Pool,
     imageRunner: string | null,
   ) => Promise<{ version: string; ok: boolean } | null>;
+  /** The minitart Homebrew has in place now, when this one is Homebrew's (D36). */
+  installed?: Installed;
   /** The name the page shows, when not the Mac's own. */
   machineName?: string;
+  /** Whether this is the demo's Mac, for `minitart start` not to take it for the real one. */
+  madeUp?: boolean;
+  /** The dashboard listens on this port. */
+  listening?: (port: number) => void;
   /** What to say once the dashboard listens, if anything. */
   greeting: () => string | null;
   stop: () => void;
@@ -262,6 +480,8 @@ interface Host {
 interface Started {
   settings: () => Settings;
   vms: () => VmView[];
+  /** The kinds that jobs wait for a VM of. */
+  queued: () => ReadonlySet<Pool>;
   tailnet: () => readonly TailnetName[];
   /** A repo the App is on, to ask GitHub about runner versions with. */
   repo: () => string | null;
@@ -299,6 +519,7 @@ function thisMac(options: {
 
   // The jobs that ran, a year of them (D24).
   let history: History;
+  let kept = true;
   try {
     history = openHistory(home.dir, options.note);
   } catch (error) {
@@ -307,8 +528,10 @@ function thisMac(options: {
       `Could not open history.db (${(error as Error).message}): jobs are kept in memory until it is moved aside`,
     );
     history = new MemoryHistory();
+    kept = false;
   }
 
+  const install = installKind(fileURLToPath(import.meta.url));
   let health: Check[] = [];
   let checking = false;
   let latestVersion: string | null = null;
@@ -348,11 +571,12 @@ function thisMac(options: {
         network,
         settings: running.settings(),
         images: await images(tart, running.settings()),
+        neverBuilt: unbuilt(home),
         hasApp: app !== null,
         runners: { have, latest: runnerDates.latest, deadlines },
         versions: { running: VERSION, latest: latestVersion },
         tailnet: running.tailnet(),
-        fromBrew: installKind(fileURLToPath(import.meta.url)).kind === 'brew',
+        fromBrew: install.kind === 'brew',
       });
     } finally {
       checking = false;
@@ -390,7 +614,7 @@ function thisMac(options: {
       check().catch((error: unknown) => console.error(error));
     },
     history,
-    health: () => health,
+    health: () => withQueue(health, running.queued()),
     check,
     runners: () => deadlines,
     runnerRefused: () => {
@@ -408,6 +632,11 @@ function thisMac(options: {
     runnerDelivered: (pool, ok) => {
       delivered[pool] = ok;
     },
+    // A restart by itself is written to the history, which is what keeps it from being tried
+    // for ever: with no history kept, there is none.
+    ...(install.kind === 'brew'
+      ? { installed: brewInstalled(install.prefix, kept && underBrewService()) }
+      : {}),
     blocked: () => blockedBy(health, network),
     image: (pool, name) => builtImage(home, pool, name),
     tools: (names) => builtTools(home, names),
@@ -436,7 +665,16 @@ function thisMac(options: {
         }
       }),
     pruneLogs: (keep) => home.pruneLogs(KEPT_VM_LOGS, keep),
-    greeting: () => (app ? null : 'open it on this Mac to create the GitHub App.'),
+    // For the next `minitart start`, which must not start a second one.
+    listening: (port) => {
+      try {
+        home.writeJson('running.json', { port });
+      } catch (error) {
+        console.error(error);
+      }
+    },
+    greeting: () =>
+      blockedBy(health, network) ?? (app ? null : 'open it on this Mac to create the GitHub App.'),
     stop: () => {},
   };
 }
@@ -471,6 +709,7 @@ function demoMac(running: Started): Host {
     ownLogs: () => [],
     pruneLogs: () => {},
     machineName: 'mac-mini.local',
+    madeUp: true,
     greeting: () => null,
     stop: () => demo.stop(),
   };
@@ -493,6 +732,7 @@ async function start(flags: { port: number; network: Network; demo: boolean }): 
   const running: Started = {
     settings: () => manager.settings,
     vms: () => manager.snapshot().vms,
+    queued: () => manager.queuedPools(),
     tailnet: () => tailnet,
     repo: () => manager.appRepo(),
   };
@@ -541,7 +781,29 @@ async function start(flags: { port: number; network: Network; demo: boolean }): 
     tailnet = await readTailnet(flags.port);
   };
   await readNames();
-  const everyHalfMinute = setInterval(() => void readNames(), 30_000);
+  // Homebrew may put another minitart in place of this one while it runs (D36).
+  let lastStop: MinitartEvent | null = null;
+  try {
+    lastStop = history.lastEvent(['stopped']);
+  } catch (error) {
+    console.error(error);
+  }
+  const replaced = host.installed
+    ? new Replaced({
+        running: VERSION,
+        installed: host.installed,
+        manager,
+        lastStop,
+        restart: (version) => {
+          console.log(`minitart: ${version} is installed, so this one, ${VERSION}, ends for it`);
+          shutdown(undefined, version);
+        },
+      })
+    : null;
+  const everyHalfMinute = setInterval(() => {
+    void readNames();
+    replaced?.check().catch((error: unknown) => console.error(error));
+  }, 30_000);
   // What macOS has to spare is read as often as the queue is.
   await host.readMemory();
   const everyFewSeconds = setInterval(() => void host.readMemory(), 5000);
@@ -589,7 +851,8 @@ async function start(flags: { port: number; network: Network; demo: boolean }): 
     github: host.github,
     app: host.app,
     saveApp: host.saveApp,
-    health: host.health,
+    health: () => replaced?.health(host.health()) ?? host.health(),
+    restartsAs: () => replaced?.restartsAs ?? null,
     githubUsage: host.githubUsage,
     imageTools: host.tools,
     resources: () => charts.view(),
@@ -600,6 +863,7 @@ async function start(flags: { port: number; network: Network; demo: boolean }): 
     tailnet: () => tailnet,
     machine,
     ...(host.machineName === undefined ? {} : { machineName: host.machineName }),
+    ...(host.madeUp ? { madeUp: true } : {}),
     port: flags.port,
     dashboardDir: fileURLToPath(new URL('../dashboard/', import.meta.url)),
   });
@@ -611,6 +875,7 @@ async function start(flags: { port: number; network: Network; demo: boolean }): 
     if (flags.network === 'shared') {
       console.log('minitart: WARNING: --unsafe-shared-network lets jobs reach your LAN.');
     }
+    host.listening?.(flags.port);
     const greeting = host.greeting();
     if (greeting) console.log(`minitart: ${greeting}`);
   });
@@ -618,7 +883,7 @@ async function start(flags: { port: number; network: Network; demo: boolean }): 
   // An error nothing caught ends minitart as before, and is kept first (D30).
   process.on('uncaughtExceptionMonitor', (error) => manager.crashed(error));
   let stopping = false;
-  const shutdown = (signal: NodeJS.Signals) => {
+  const shutdown = (signal?: NodeJS.Signals, replacedBy?: string) => {
     if (stopping) return;
     stopping = true;
     console.log('minitart: stopping, and deleting every VM');
@@ -637,10 +902,10 @@ async function start(flags: { port: number; network: Network; demo: boolean }): 
     host.stop();
     server.close();
     server.closeAllConnections();
-    void manager.stop(signal).then(() => process.exit(0));
+    void manager.stop(signal, replacedBy).then(() => process.exit(0));
   };
-  process.on('SIGINT', shutdown);
-  process.on('SIGTERM', shutdown);
+  process.on('SIGINT', () => shutdown('SIGINT'));
+  process.on('SIGTERM', () => shutdown('SIGTERM'));
   try {
     await manager.start();
   } catch (error) {
@@ -674,12 +939,35 @@ async function main(): Promise<number> {
     return 0;
   }
 
+  // Where the service was told its files are, for a shell that does not say: `image build` must
+  // build where the service looks. A service runs `start`, and has been told.
+  if (command !== 'start') keepFolders(ownPlist());
+
   if (command === 'start') {
-    await start({
-      port,
-      network,
-      demo: values.demo === true,
-    });
+    const demo = values.demo === true;
+    // A service, a pipe and CI run minitart here and now, as does the owner who asks for it.
+    if (!demo && typedInTerminal()) {
+      if (process.getuid?.() === 0) {
+        throw new Error(`Run \`${START}\` without sudo: it asks for the password itself`);
+      }
+      const portAsked =
+        process.env['MINITART_PORT'] !== undefined ||
+        process.argv.some((word) => word === '--port' || word.startsWith('--port='));
+      const here = fromTerminal(port, portAsked);
+      if (values.foreground !== true && network === 'softnet') {
+        process.once('SIGINT', stopped);
+        return firstStart(here);
+      }
+      const running = await findRunning(here);
+      if (running !== null) {
+        throw new Error(
+          'silent' in running
+            ? `minitart's service is loaded, and does not answer. Its log: ${here.log(running.silent)}`
+            : `minitart is already running, at http://127.0.0.1:${running.port}`,
+        );
+      }
+    }
+    await start({ port, network, demo });
     return new Promise(() => {});
   }
 
@@ -704,8 +992,10 @@ async function main(): Promise<number> {
         (await readDeadlines(runnerDates, have, repo ? github : null, repo ?? null)) ?? {};
       return runChecks({
         network,
+        sharedService: serviceArgs(ownPlist() ?? '').includes('--unsafe-shared-network'),
         settings,
         images: await images(new TartCli(), settings),
+        neverBuilt: unbuilt(home),
         hasApp: app !== null,
         runners: { have, latest: runnerDates.latest, deadlines },
         versions: { running: VERSION, latest: await newestMinitart() },
@@ -713,17 +1003,20 @@ async function main(): Promise<number> {
         fromBrew: installKind(fileURLToPath(import.meta.url)).kind === 'brew',
       });
     };
-    // The Homebrew that installed minitart, not whichever comes first on the PATH.
     const install = installKind(fileURLToPath(import.meta.url));
-    const brew = install.kind === 'brew' ? `${install.prefix}/bin/brew` : 'brew';
     const checks = values.fix
       ? await applyFixes(
-          check,
-          (argv) => runAttached(argv[0] === 'brew' ? [brew, ...argv.slice(1)] : argv),
+          async () => fixable(await check(), process.stdin.isTTY),
+          (argv) => runAttached(withBrew(install, argv)),
           (line) => console.log(line),
         )
       : await check();
-    return printChecks(checks) ? 0 : 1;
+    // The jobs that wait are the running minitart's to know, when there is one.
+    const ok = printChecks(withQueue(checks, await new Running(port).queued()));
+    if (checks.some((one) => one.by === START)) {
+      console.log(`\nThis Mac is not set up yet: \`${START}\` does it, and asks first.`);
+    }
+    return ok ? 0 : 1;
   }
 
   if (command === 'drain' || command === 'resume') {
@@ -743,20 +1036,24 @@ async function main(): Promise<number> {
     const install = installKind(fileURLToPath(import.meta.url));
     // How minitart is kept running here, and with which flags: the service's own, not this
     // command's defaults.
-    const ownPlist = existsSync(plistPath()) ? readFileSync(plistPath(), 'utf8') : null;
+    const own = ownPlist();
     const brewService = BREW_SERVICE_LABELS.some(
       (label) =>
         spawnSync('launchctl', ['print', `gui/${process.getuid?.() ?? 0}/${label}`]).status === 0,
     );
-    const service = ownPlist !== null ? 'own' : brewService ? 'brew' : 'none';
-    const flags = ownPlist !== null ? serviceArgs(ownPlist) : [];
+    const service = own !== null ? 'own' : brewService ? 'brew' : 'none';
+    const flags = own !== null ? serviceArgs(own) : [];
     const servicePort = Number(flags[flags.indexOf('--port') + 1]);
     const running = new Running(
       flags.includes('--port') && Number.isInteger(servicePort) ? servicePort : port,
     );
     if (values.now) {
       console.log('Not waiting for running jobs: they fail on GitHub and can be re-run.');
-    } else if (await running.drained((line) => console.log(line))) {
+      // Still drained: no job starts on a half-done upgrade, and the restart is this command's.
+      await running.drainNow({ patient: service !== 'none' });
+    } else if (
+      await running.drained((line) => console.log(line), { patient: service !== 'none' })
+    ) {
       console.log('No job is running.');
     } else {
       console.log('No minitart is answering, so there is nothing to wait for.');
@@ -778,12 +1075,12 @@ async function main(): Promise<number> {
       }
       // minitart is still draining, on purpose: nothing new starts on a half-done upgrade.
       throw new Error(
-        `That step failed (${status === null ? 'the program was not found' : `exit ${status}`}). Put it right and run \`minitart upgrade\` again, or \`minitart resume\` to carry on with the version that is running.`,
+        `That step failed (${status === null ? 'the program was not found' : `exit ${status}`}). Put it right and run \`minitart upgrade\` again, or \`minitart resume\` to start jobs again without it.`,
       );
     }
     if (service === 'none') {
       console.log(
-        'minitart is not run as a service here: start it again yourself, `minitart start`.',
+        'minitart is not run as a service here. If it is running, stop it where it runs. Then start it again: `minitart start`.',
       );
     }
     return 0;
@@ -795,51 +1092,15 @@ async function main(): Promise<number> {
       throw new Error('Say which: minitart image build linux, or macos');
     const home = new Home();
     const settings = loadSettings(home);
-    if (network === 'softnet' && !firewallInstalled()) {
+    const missing = network === 'softnet' ? firewallMissing() : null;
+    if (missing !== null) {
       // The build boots a VM that runs the upstream image and the install script.
       console.warn(
-        'minitart: the firewall rule is not installed, so the VM that builds the image can reach what this Mac serves to every network. `minitart doctor --fix` installs it.',
+        `minitart: the firewall rule is not installed, so the VM that builds the image can reach what this Mac serves to every network. \`${missing}\` installs it.`,
       );
     }
     const from = typeof values.from === 'string' ? values.from : UPSTREAM[pool];
-    const runner = await latestRunner(pool);
-    // Kept with minitart's events (D30), beside the history a running minitart writes to.
-    const keep = (detail: Record<string, unknown>) => {
-      try {
-        const history = openHistory(home.dir, () => {});
-        history.addEvent({ at: Date.now(), kind: 'image', detail });
-        history.close();
-      } catch (error) {
-        console.warn(
-          `minitart: could not keep the build in history.db: ${(error as Error).message}`,
-        );
-      }
-    };
-    try {
-      await buildImage({
-        tart: new TartCli(),
-        pool: pool satisfies Pool,
-        from,
-        name: settings[pool].image,
-        network,
-        runner,
-        print: (line) => console.log(line),
-        record: (built) => {
-          const all = (home.readJson('images.json') ?? {}) as Record<string, BuiltImage>;
-          home.writeJson('images.json', { ...all, [pool]: built });
-        },
-      });
-    } catch (error) {
-      keep({
-        pool,
-        runner: runner.version,
-        from,
-        ok: false,
-        error: (error instanceof Error ? error.message : String(error)).slice(0, 200),
-      });
-      throw error;
-    }
-    keep({ pool, runner: runner.version, from, ok: true });
+    await buildKind(home, settings, pool, { from, network, print: (line) => console.log(line) });
     return 0;
   }
 
@@ -849,19 +1110,27 @@ async function main(): Promise<number> {
       tart: new TartCli(),
       image: settings.linux.image,
       network,
+      // Read before the selftest VM boots: what is there now is other VMs' networks.
       host: {
         addresses: hostAddresses(),
+        bridges: otherVmNetworks(),
         gateway: await defaultGateway(),
         listening: await listening(),
       },
       print: (line) => console.log(line),
     });
-    const want = { reachable: 'reachable', blocked: 'blocked', closed: 'not open' };
+    const want = { reachable: 'reachable', blocked: 'blocked', closed: 'dropped: a timeout' };
     for (const result of results) {
       const verdict = result.ok ? '  ok ' : ' FAIL';
       console.log(`${verdict} ${result.what}: ${result.saw} (should be ${want[result.expect]})`);
     }
-    if (results.some((result) => !result.ok && result.expect === 'closed')) {
+    const gateway = results.filter((result) => result.expect === 'closed');
+    if (gateway.some((result) => reached(result.saw))) {
+      console.log(
+        "An answer from the VM's gateway usually means the firewall rule is not installed (`minitart doctor --fix` installs it), not loaded (firewall/install.sh run again, or a restart of the Mac, loads it), or that so many VMs are running that this one's interface is past bridge131, which the rule does not name.",
+      );
+    }
+    if (gateway.some((result) => result.saw === 'open')) {
       console.log(
         "A port open at the VM's gateway is a service on this Mac that listens on every network: a job can talk to it. Turn that service off, or have it listen on 127.0.0.1.",
       );
@@ -879,11 +1148,7 @@ async function main(): Promise<number> {
     const home = new Home();
     const args = ['--port', String(port)];
     if (network === 'shared') args.push('--unsafe-shared-network');
-    const path = await installService({
-      main: fileURLToPath(import.meta.url),
-      args,
-      log: home.path('logs', 'manager.log'),
-    });
+    const path = await installOwnService(home, args);
     console.log(`Installed ${path}. minitart now starts at login.`);
     console.log(`Its log: ${home.path('logs', 'manager.log')}`);
     return 0;
