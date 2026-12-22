@@ -67,9 +67,14 @@ A Homebrew upgrade of Softnet installs a new binary, and this is needed again. `
 the dashboard say so.
 
 **The firewall rule** is what keeps a job off the Mac itself. A VM can always reach the Mac
-at one address, for DHCP and DNS, and macOS serves other things there too (AirPlay, Handoff,
-sharing). The rule lets DHCP and DNS through and drops the rest. `doctor` prints the line, a
+at one address, for DNS, and macOS serves other things there too (AirPlay, Handoff,
+sharing). The rule lets DNS through and drops the rest. `doctor` prints the line, a
 `sudo sh …/firewall/install.sh`.
+
+minitart's first rule also let DHCP through, which nothing uses with today's Softnet. Jobs
+run behind it as before. `doctor` and Health show a note that a newer rule is out, and
+`minitart doctor --fix` installs it. A VM of your own on Tart's default network does get its
+address from the Mac by DHCP, so keep the first rule if you run one.
 
 It writes two files (`/etc/pf.anchors/minitart` and a LaunchDaemon that loads it at boot)
 and touches nothing else. Read it first if you like: it is short. Its neighbour,
@@ -79,7 +84,7 @@ Instead of copying the lines, `minitart doctor --fix` runs these and step 3 for 
 for the password once.
 
 Check: `doctor` shows `ok  Network: Softnet: jobs reach the internet and nothing private`
-and `ok  Firewall: A VM reaches this Mac for DHCP and DNS only`. Step 5 tests both for real.
+and `ok  Firewall: A VM reaches this Mac for DNS only`. Step 5 tests both for real.
 
 ## 3. Keep the Mac awake (**Owner**, `sudo`)
 
@@ -113,13 +118,13 @@ minitart selftest
 
 It boots a VM the way a job VM boots and, from inside it, tries to reach the internet (must
 work), your router and this Mac on every address it has (must not), and the VM's own
-gateway, which is also this Mac, on the ports this Mac serves to every network (none may be
-open).
+gateway, which is also this Mac, on the ports this Mac serves to every network (the
+firewall rule must drop them all).
 
 Check: it ends with `A job reaches the internet and nothing of yours.` **Do not go on until
 it does.** A `FAIL` line names what a job could reach. A port open at the VM's gateway is a
-service of this Mac that a job can talk to, with the program's name beside it; it means the
-firewall rule of step 2 is not installed or not loaded.
+service of this Mac that a job can talk to, with the program's name beside it. An open or
+refused port there means the firewall rule of step 2 is not installed or not loaded.
 
 ## 6. Start it
 
@@ -237,9 +242,10 @@ Open at Login turns that off. `minitart upgrade` upgrades it with the rest
 - **Upgrading.** `minitart upgrade`. It lets running jobs finish and
   starts no new ones, upgrades minitart, Tart and Softnet together (and the menu bar app, if
   you have it), asks for the Mac's password once to give the new Softnet its permission back
-  (`doctor --fix`), and restarts minitart if a service runs it. `doctor` and the dashboard
-  say when a newer minitart is out. With `--now` it does not wait: running jobs fail on
-  GitHub and can be re-run.
+  (`doctor --fix`), and restarts minitart if a service runs it. When a newer firewall rule is
+  out, the same step installs it; without the password, it stays a note. `doctor` and the
+  dashboard say when a newer minitart is out. With `--now` it does not wait: running jobs
+  fail on GitHub and can be re-run.
 - **After a plain `brew upgrade`.** The minitart that is running carries on. Within a minute
   or so it starts no new jobs, and once the running ones end it restarts as the new version;
   the dashboard and the menu bar say so. **Resume** keeps the old one running instead. Do not

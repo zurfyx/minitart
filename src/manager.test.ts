@@ -3,6 +3,7 @@ import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { blockedBy, runChecks } from './doctor.ts';
 import { isJobVm, Manager, RUN_SCRIPT, RUNNER_TOO_OLD, type ManagerDeps } from './manager.ts';
 import type { Deadline } from './runner-deadline.ts';
 import { defaultSettings, type Settings } from './settings.ts';
@@ -674,6 +675,32 @@ test('polling never lists VMs', async () => {
     advance(61_000);
   }
   assert.equal(tart.lists, 0);
+});
+
+test('VMs start behind the first firewall rules (v1), and none does behind rules of no known version', async () => {
+  for (const [rules, vms] of [
+    ['# minitart firewall v1. Written by…', 1],
+    ['# minitart firewall v0. Written by…', 0],
+    ['garbled', 0],
+    [null, 0],
+  ] as const) {
+    const health = await runChecks({
+      network: 'softnet',
+      settings: defaultSettings(machine),
+      images: null,
+      hasApp: true,
+      run: async (command) => (command === 'softnet' ? 'softnet 0.26.0\n' : null),
+      softnet: () => ({ path: '/opt/homebrew/bin/softnet', uid: 0, mode: 0o104755 }),
+      firewall: () => ({ rules, daemon: true }),
+    });
+    const { github, tart, manager, settle } = setup({
+      deps: { blocked: () => blockedBy(health, 'softnet') },
+    });
+    github.queue('octo/app', ['minitart-linux']);
+    await manager.tick();
+    await settle();
+    assert.equal(jobVms(tart).length, vms, `${rules}`);
+  }
 });
 
 test('no VM is started on a Mac that is not set up to isolate one; the jobs wait', async () => {

@@ -15,7 +15,14 @@ import {
   demoSettings,
   demoWorld,
 } from './demo.ts';
-import { applyFixes, blockedBy, firewallInstalled, runChecks, type Check } from './doctor.ts';
+import {
+  applyFixes,
+  blockedBy,
+  firewallInstalled,
+  runChecks,
+  withoutAsking,
+  type Check,
+} from './doctor.ts';
 import { AppAuth, appIdentity, parseAppCredentials, type AppCredentials } from './github/app.ts';
 import { GitHubClient } from './github/client.ts';
 import { ApiMeter, type ApiUsage } from './github/meter.ts';
@@ -50,7 +57,14 @@ import {
 import { readMemory, type Memory } from './memory.ts';
 import { GPU_EVERY_MS, liveResources, STEP_MS, type Resources } from './resources.ts';
 import { asPoint, Minutes } from './samples.ts';
-import { defaultGateway, hostAddresses, listening, selftest } from './selftest.ts';
+import {
+  defaultGateway,
+  hostAddresses,
+  listening,
+  otherVmNetworks,
+  reached,
+  selftest,
+} from './selftest.ts';
 import { createDashboardServer } from './server.ts';
 import { installService, LABEL, plistPath, uninstallService } from './service.ts';
 import { defaultSettings, mergeSettings, type Pool, type Settings } from './settings.ts';
@@ -765,7 +779,7 @@ async function main(): Promise<number> {
     const brew = install.kind === 'brew' ? `${install.prefix}/bin/brew` : 'brew';
     const checks = values.fix
       ? await applyFixes(
-          check,
+          async () => (process.stdin.isTTY ? await check() : withoutAsking(await check())),
           (argv) => runAttached(argv[0] === 'brew' ? [brew, ...argv.slice(1)] : argv),
           (line) => console.log(line),
         )
@@ -900,19 +914,27 @@ async function main(): Promise<number> {
       tart: new TartCli(),
       image: settings.linux.image,
       network,
+      // Read before the selftest VM boots: what is there now is other VMs' networks.
       host: {
         addresses: hostAddresses(),
+        bridges: otherVmNetworks(),
         gateway: await defaultGateway(),
         listening: await listening(),
       },
       print: (line) => console.log(line),
     });
-    const want = { reachable: 'reachable', blocked: 'blocked', closed: 'not open' };
+    const want = { reachable: 'reachable', blocked: 'blocked', closed: 'dropped: a timeout' };
     for (const result of results) {
       const verdict = result.ok ? '  ok ' : ' FAIL';
       console.log(`${verdict} ${result.what}: ${result.saw} (should be ${want[result.expect]})`);
     }
-    if (results.some((result) => !result.ok && result.expect === 'closed')) {
+    const gateway = results.filter((result) => result.expect === 'closed');
+    if (gateway.some((result) => reached(result.saw))) {
+      console.log(
+        "An answer from the VM's gateway means the firewall rule is not installed or not loaded (`minitart doctor --fix` installs it), or that so many VMs are running that this one's interface is past bridge131, which the rule does not name.",
+      );
+    }
+    if (gateway.some((result) => result.saw === 'open')) {
       console.log(
         "A port open at the VM's gateway is a service on this Mac that listens on every network: a job can talk to it. Turn that service off, or have it listen on 127.0.0.1.",
       );

@@ -120,7 +120,7 @@ is kept.
 | `src/version.ts`                                                             | The version a release wrote, or `0.0.0-dev` for a checkout                                                                      |
 | `src/site.ts`                                                                | The website's address (D15), for the usage text, the App's manifest and the demo's banner                                       |
 | `src/testing/`                                                               | A GitHub and a Tart in memory, for the tests and `--demo`                                                                       |
-| `firewall/`                                                                  | The pf rule that lets a VM reach the Mac for DHCP and DNS only                                                                  |
+| `firewall/`                                                                  | The pf rule that lets a VM reach the Mac for DNS only                                                                           |
 | `src/resources.ts`                                                           | CPU, memory, network, disk (its space, and what the Mac reads and writes, D33) and GPU over the last hour, for the charts       |
 | `src/samples.ts`                                                             | Each minute of the charts, its average and peak, kept in `history.db` (D27)                                                     |
 | `src/history-view.ts`                                                        | The History view's range: steps that fit it, VMs up in each (D27)                                                               |

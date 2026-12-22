@@ -1,12 +1,12 @@
-# D21: A VM reaches the Mac itself for DHCP and DNS only, by a firewall rule the setup installs
+# D21: A VM reaches the Mac itself for DNS only, by a firewall rule the setup installs
 
 Status: `DECIDED`
 
 ## Decision
 
 The setup installs a rule in macOS's firewall, pf (`firewall/install.sh`, run once with
-`sudo`): on a VM's network interface, the Mac accepts DHCP and DNS, and drops everything
-else addressed to it, unicast, broadcast and multicast.
+`sudo`): on a VM's network interface, the Mac accepts DNS, and drops everything else
+addressed to it, unicast, broadcast and multicast.
 
 - The rules live in their own anchor, `com.apple/251.minitart`, loaded from
   `/etc/pf.anchors/minitart` by a LaunchDaemon at every boot. `/etc/pf.conf` is not touched:
@@ -20,7 +20,7 @@ else addressed to it, unicast, broadcast and multicast.
 
 Softnet keeps a VM off the home network and the tailnet
 ([D04](D04-the-internet-and-nothing-private.md)), and lets it reach one address of the Mac:
-the gateway of the VM's own network, where DHCP and DNS are served. Anything else the Mac
+the gateway of the VM's own network, where macOS answers its DNS. Anything else the Mac
 serves to every network answers there too. Measured on the Mac this was built on, from
 inside a VM on Softnet: Kerberos (88), AirPlay Receiver (5000 and 7000) and Handoff's
 `rapportd` were open. SSH and Screen Sharing were not, only because the owner already had a
@@ -30,6 +30,24 @@ Turning services off one by one is a list someone has to keep, of things macOS t
 itself. A rule that says what a VM may reach on the Mac, and drops the rest, needs no list:
 the same reasoning as D04, and the owner's standing preference.
 
+DNS alone, because DHCP never reaches the Mac. Since 0.24 Softnet answers a VM's DHCP in its
+own process (its README says it delivers the lease through its own DHCP server, and on the
+Mac, with Softnet 0.26, macOS's DHCP server was not running and a VM's lease never expired).
+minitart requires 0.24.1 or later.
+
+The first version of the rules, v1, also let DHCP through, on UDP ports 53 and 67 to the
+gateway and to 255.255.255.255. **It counts as closed, as the current v2 does**: beside a
+Softnet of 0.24.1 or later nothing asks the Mac for DHCP, and macOS does not run its DHCP
+server for those VMs, so in practice v1 opens nothing that v2 closes. Refusing it would stop
+every job until someone typed a password, and after a plain `brew upgrade` minitart restarts
+by itself ([D36](D36-replaced-while-it-runs.md)), with nobody there. So `doctor` and Health
+show a note that a newer rule is out, which is not something to fix, and `doctor --fix`
+installs it.
+
+Rules that are missing, cannot be read, name no version or one below 1, or are not loaded at
+boot start no VM, and nor does v1 beside a Softnet known to be older. A newer version's
+rules count: a newer minitart wrote them.
+
 pf, because it is already on every Mac and it is what the owner's own rule uses. Its own
 anchor under `com.apple/`, because that needs no edit to a system file that macOS updates
 replace.
@@ -37,21 +55,38 @@ replace.
 ## Consequences
 
 - A third `sudo` step in the setup, after Softnet's and the one that stops sleep.
-- Softnet gives every VM a network of its own and macOS names the interfaces as they come
-  (`bridge100`, `bridge101`, …), giving a new VM the lowest number that is free (checked:
-  a VM started after another stopped took the freed number). The rules name the first
-  thirty-two. **That is where the limit on Linux VMs comes from**: minitart runs at most
-  twenty-eight VMs at once (two macOS, twenty-six Linux), leaving four interfaces for the
-  VMs it does not count: an image being built of each kind, the one `selftest` boots, and
-  one of the owner's own. A VM that could not be deleted keeps its place in the count until
-  it is gone, and while the VMs cannot be listed none is started. A test holds the limit
-  and the rules to the same number. Linux VMs have no other limit; memory decides the rest.
+- Softnet gives every VM a network of its own, a `/29` it picks, and macOS names the
+  interfaces as they come (`bridge100`, `bridge101`, …), giving a new VM the lowest number
+  that is free. Checked again on Softnet 0.26: one VM, one interface, and a VM started after
+  another stopped took the freed number. The rules name the first thirty-two, and follow
+  each network's address by naming the interface, `(bridgeN)`, not a range. **That is where
+  the limit on Linux VMs comes from**: minitart runs at most twenty-eight VMs at once (two
+  macOS, twenty-six Linux), leaving four interfaces for the VMs it does not count: an image
+  being built of each kind, the one `selftest` boots, and one of the owner's own. A VM that
+  could not be deleted keeps its place in the count until it is gone, and while the VMs
+  cannot be listed none is started. A test holds the limit and the rules to the same number.
+  Linux VMs have no other limit; memory decides the rest.
 - The rules apply to every VM on those interfaces, not only minitart's: a VM of the owner's
   own also stops reaching the Mac's services at its gateway. What the Mac itself starts
-  toward a VM (`ssh` into one, say) still works, and so do DHCP, DNS and the internet.
-- The rules cover the gateway address. Keeping a VM from the Mac's other addresses, on the
-  LAN and the tailnet, is Softnet's part ([D04](D04-the-internet-and-nothing-private.md)); a
-  VM started by hand on Tart's default network has only this half.
+  toward a VM (`ssh` into one, say) still works, and so do DNS and the internet.
+- On Softnet, DHCP works too, as Softnet answers it. On Tart's default network the Mac
+  answers it, and v2 does not let the question in: a VM started there, by hand or with
+  `--unsafe-shared-network`, should be expected to get no address on `bridge100` to
+  `bridge131`. This follows from the rules and has not been tried. v1 let it through, so
+  minitart on the shared network does not offer v2 in its place.
+- `minitart upgrade` runs `doctor --fix`, so it asks for the password for the newer rule too.
+  Declined, or run where no one can type it, the rule stays a note and the upgrade goes on.
+- The rules cover a VM's own gateway address and nothing else of the Mac's. Keeping a VM
+  from the Mac's other addresses, on the LAN and the tailnet, is Softnet's part
+  ([D04](D04-the-internet-and-nothing-private.md)); a VM started by hand on Tart's default
+  network has only this half. Keeping it from the other VMs, and from the Mac's addresses on
+  their networks, is Softnet's part too: those addresses are private, so Softnet drops them.
+  macOS also keeps the networks apart: with Softnet's filter off, it forwarded nothing from
+  one VM's network to another's, nor let a VM reach the Mac's address on another VM's
+  network. `selftest` tries the Mac's addresses on the networks of the VMs running when it
+  starts.
+- `selftest` passes the gateway only on silence: with the rules loaded, every port but DNS
+  times out, and a refusal means they are not.
 - `doctor` can see that the two files are in place, not that pf has the rules loaded:
   reading pf's state takes root. `selftest` is what shows they work.
 - A job still reaches the Mac's DNS resolver, and so can look up names the Mac can.
