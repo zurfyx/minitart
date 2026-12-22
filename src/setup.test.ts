@@ -241,7 +241,7 @@ test("doctor: the runner's date, advice until a week before it, a fix from then 
 
 test("selftest: this Mac on other VMs' networks must not answer either", () => {
   // pf closes a VM's own gateway only; another VM's is kept by Softnet and by macOS (D21).
-  const list = probes({ addresses: [], bridges: ['192.168.71.1'], gateway: null });
+  const list = probes({ addresses: [], bridges: ['192.168.71.1', '192.168.72.1'], gateway: null });
   const other = list.filter((probe) => 'host' in probe.target);
   assert.ok(other.length > 0);
   assert.ok(other.every((probe) => probe.expect === 'blocked'));
@@ -249,6 +249,8 @@ test("selftest: this Mac on other VMs' networks must not answer either", () => {
     other.some((probe) => probe.what === "this Mac on another VM's network, 192.168.71.1:22"),
   );
   assert.match(probeScript(list), /\/dev\/tcp\/192\.168\.71\.1\/5000/);
+  // Every such network is tried, not the first alone.
+  assert.match(probeScript(list), /\/dev\/tcp\/192\.168\.72\.1\/5000/);
 });
 
 test("selftest: every address of this Mac is tried, a VM's network told apart from the rest", () => {
@@ -647,7 +649,7 @@ test('doctor: the first rules (v1) close the Mac too, so a newer rule is a note 
   assert.deepEqual([note?.ok, note?.optional], [false, true]);
   assert.equal(
     note?.detail,
-    'A newer firewall rule is out: it lets a VM reach this Mac for DNS only',
+    "A newer firewall rule is out: it lets a VM reach this Mac for DNS only. Your own VMs on macOS's shared network are expected to get no address behind it",
   );
   assert.match(note?.fix ?? '', /^sudo sh \/.*\/firewall\/install\.sh$/);
   assert.equal(v1.blocked, null);

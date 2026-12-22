@@ -935,7 +935,7 @@ async function main(): Promise<number> {
     const gateway = results.filter((result) => result.expect === 'closed');
     if (gateway.some((result) => reached(result.saw))) {
       console.log(
-        "An answer from the VM's gateway means the firewall rule is not installed or not loaded (`minitart doctor --fix` installs it), or that so many VMs are running that this one's interface is past bridge131, which the rule does not name.",
+        "An answer from the VM's gateway usually means the firewall rule is not installed (`minitart doctor --fix` installs it), not loaded (firewall/install.sh run again, or a restart of the Mac, loads it), or that so many VMs are running that this one's interface is past bridge131, which the rule does not name.",
       );
     }
     if (gateway.some((result) => result.saw === 'open')) {

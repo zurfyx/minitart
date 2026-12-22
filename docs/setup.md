@@ -71,13 +71,12 @@ at one address, for DNS, and macOS serves other things there too (AirPlay, Hando
 sharing). The rule lets DNS through and drops the rest. `doctor` prints the line, a
 `sudo sh …/firewall/install.sh`.
 
-minitart's first rule also let DHCP through, which nothing uses with today's Softnet. Jobs
-run behind it as before. `doctor` and Health show a note that a newer rule is out, and
-`minitart doctor --fix` installs it, as does `minitart upgrade`. A VM of your own on Tart's
-default network asks the Mac for its address by DHCP, and behind the newer rule should be
-expected to get none (where minitart's own service runs with `--unsafe-shared-network`, the
-first rule is left in place). Restart a minitart from before the newer rule once that is
-installed, as `minitart upgrade` does: it does not know the rule, and starts no VM behind it.
+minitart's first rule also let DHCP through, which its jobs do not use with today's Softnet.
+Jobs run behind it as before. `doctor` and Health show a note that a newer rule is out, and
+`minitart doctor --fix` installs it, as does `minitart upgrade`. VMs of your own on macOS's
+shared network are expected to get no address behind the newer rule: see "A VM of your own
+gets no address" below. Restart a minitart from before the newer rule once that is installed,
+as `minitart upgrade` does: it does not know the rule, and starts no VM behind it.
 
 It writes two files (`/etc/pf.anchors/minitart` and a LaunchDaemon that loads it at boot)
 and touches nothing else. Read it first if you like: it is short. Its neighbour,
@@ -88,6 +87,40 @@ for the password once.
 
 Check: `doctor` shows `ok  Network: Softnet: jobs reach the internet and nothing private`
 and `ok  Firewall: A VM reaches this Mac for DNS only`. Step 5 tests both for real.
+
+### A VM of your own gets no address
+
+Tart's default network, other VM apps and Internet Sharing can use macOS's shared network,
+where the Mac hands out addresses by DHCP. The firewall rule covers `bridge100` to
+`bridge131`, whoever uses them, and lets in DNS alone. So a VM of your own there, or a device
+that shares the Mac's connection, is expected to get no address. One that has an address
+keeps it until its lease runs out, which can take a day. This was read from the rule, not
+tested.
+
+To tell: `minitart doctor` says `A VM reaches this Mac for DNS only`, and inside the VM its
+network has no address, or one that starts with `169.254`. `tart ip <vm>` can still print an
+old address until the lease runs out.
+
+For a Tart VM that needs only the internet, start it on Softnet, which hands out addresses
+itself:
+
+```bash
+tart run --net-softnet <vm>
+```
+
+For anything else, go back to the first rule, which lets DHCP in. minitart's jobs run behind
+it too. This is the installer from v0.1.49, which had it:
+
+```bash
+curl -fsSLo ~/minitart-firewall-v1.sh https://raw.githubusercontent.com/zurfyx/minitart/v0.1.49/firewall/install.sh
+sudo sh ~/minitart-firewall-v1.sh
+```
+
+Check: `doctor` shows `ok  Firewall: A VM reaches this Mac for DHCP and DNS only`, with a note
+that a newer rule is out. Restart the VM. `minitart doctor --fix` and `minitart upgrade` put
+the newer rule in again, so run the last line again after either. They leave the first rule
+in place only where minitart's own service runs with `--unsafe-shared-network`. No setting
+keeps it.
 
 ## 3. Keep the Mac awake (**Owner**, `sudo`)
 
@@ -243,13 +276,14 @@ Open at Login turns that off. `minitart upgrade` upgrades it with the rest
   the runner sent in. Only if minitart cannot get the newest runner for long do `doctor` and
   Health say the date GitHub set, as a note until a week before it and as a `FIX` from then
   on; a rebuild fixes it ([D31](decisions/D31-the-runner-has-a-date.md)).
-- **Upgrading.** `minitart upgrade`. It lets running jobs finish and
-  starts no new ones, upgrades minitart, Tart and Softnet together (and the menu bar app, if
-  you have it), asks for the Mac's password once to give the new Softnet its permission back
-  (`doctor --fix`), and restarts minitart if a service runs it. When a newer firewall rule is
-  out, the same step installs it; without the password, it stays a note. `doctor` and the
-  dashboard say when a newer minitart is out. With `--now` it does not wait: running jobs
-  fail on GitHub and can be re-run.
+- **Upgrading.** `minitart upgrade`. It lets running jobs finish and starts no new ones,
+  upgrades minitart, Tart and Softnet together (and the menu bar app, if you have it), asks
+  for the Mac's password once to give the new Softnet its permission back (`doctor --fix`),
+  and restarts minitart if a service runs it. When a newer firewall rule is out, the same
+  step installs it; without the password, it stays a note. Your own VMs on macOS's shared
+  network are expected to get no address behind it (step 2). `doctor` and the dashboard say
+  when a newer minitart is out. With `--now` it does not wait: running jobs fail on GitHub
+  and can be re-run.
 - **After a plain `brew upgrade`.** The minitart that is running carries on. Within a minute
   or so it starts no new jobs, and once the running ones end it restarts as the new version;
   the dashboard and the menu bar say so. **Resume** keeps the old one running instead. Do not

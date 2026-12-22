@@ -69,11 +69,17 @@ replace.
 - The rules apply to every VM on those interfaces, not only minitart's: a VM of the owner's
   own also stops reaching the Mac's services at its gateway. What the Mac itself starts
   toward a VM (`ssh` into one, say) still works, and so do DNS and the internet.
-- On Softnet, DHCP works too, as Softnet answers it. On Tart's default network the Mac
-  answers it, and v2 does not let the question in: a VM started there, by hand or with
-  `--unsafe-shared-network`, should be expected to get no address on `bridge100` to
-  `bridge131`. This follows from the rules and has not been tried. v1 let it through, so
-  where minitart's own service (`minitart service install`) runs on the shared network,
+- **DHCP is closed to VMs that are not minitart's too.** On Softnet it works, as Softnet
+  answers it. On macOS's shared network (Tart's default, other VM apps, Internet Sharing)
+  the Mac answers it, and v2 does not let the question in: a VM there, the owner's own or
+  one started with `--unsafe-shared-network`, is expected to get no address on `bridge100`
+  to `bridge131`, and so is a device that shares the Mac's connection. This was read from
+  the rules and has not been tested. The owner weighed it, with keeping v1's allowance as
+  the alternative, and chose to close it.
+- The way back is by hand, with no setting for it: the v1 installer, which
+  [setup](../setup.md#a-vm-of-your-own-gets-no-address) gives with how to tell. minitart's
+  jobs run behind v1. `doctor --fix` and `minitart upgrade` install v2 over it again.
+- Where minitart's own service (`minitart service install`) runs on the shared network,
   `doctor --fix` and the upgrade leave a v1 that counts in place. They do not know of a
   minitart started that way in a terminal, and with no rule that counts they install v2.
 - `minitart upgrade` runs `doctor --fix`, so it asks for the password for the newer rule too.

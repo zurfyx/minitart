@@ -320,7 +320,8 @@ export async function runChecks(input: DoctorInput): Promise<Check[]> {
       ok: false,
       optional: true,
       title: 'Firewall rule',
-      detail: 'A newer firewall rule is out: it lets a VM reach this Mac for DNS only',
+      detail:
+        "A newer firewall rule is out: it lets a VM reach this Mac for DNS only. Your own VMs on macOS's shared network are expected to get no address behind it",
       ...install,
     });
   }

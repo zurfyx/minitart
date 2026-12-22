@@ -13,6 +13,9 @@
 # The rules go in an anchor under "com.apple/*", which macOS's own /etc/pf.conf already
 # evaluates, so that file is not touched and a macOS update does not undo this.
 #
+# On macOS's own shared network the Mac answers DHCP, and this drops the question: a VM of your
+# own there is expected to get no address. docs/setup.md, step 2, says how to go back.
+#
 # Undo it with: sudo sh firewall/uninstall.sh
 set -eu
 
@@ -94,4 +97,5 @@ if [ "$RULES" -eq 0 ]; then
   exit 1
 fi
 echo "Installed: $RULES rules loaded in $NAME."
+echo "Your own VMs on macOS's shared network are expected to get no address behind it: https://minitart.dev/docs/setup#a-vm-of-your-own-gets-no-address"
 echo "Check it from inside a VM: node src/main.ts selftest"

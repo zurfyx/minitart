@@ -37,7 +37,7 @@ export interface Listener {
 }
 
 const PORTS = [22, 80, 443, 445, 5000, 8080];
-/** The one port the firewall rule lets a VM reach at its gateway (D21). */
+/** The one port the firewall rule lets a VM reach at its gateway (D21). v1's DHCP is UDP. */
 const DNS_PORT = 53;
 /** What a Mac commonly listens on for every network: SSH, web, file and screen sharing, AirPlay. */
 const GATEWAY_PORTS = [22, 80, 88, 443, 445, 548, 3283, 5000, 5900, 7000, 8080];
