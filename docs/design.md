@@ -160,7 +160,7 @@ follow `prefers-color-scheme`; the dark values are chosen, not inverted.
 - **Up to 760px the desktop's window slides sideways**, at a size that can be read: the same
   picture as on a wide page, less its rail, in a window that goes on past the edge of the page
   and moves whole, bar and border, until its other side is in view. The cut edge is the only sign
-  that it slides: no dots, no arrows. The followed job's row is in it
+  that it slides: no scrollbar, no dots, no arrows. The followed job's row is in it
   before any swipe. The phone stands whole beside the caption, and laps only over the line of
   text that the window's edge cuts through.
 - **Up to 760px everything starts at the left edge**, and the line is one thread down it: from the
