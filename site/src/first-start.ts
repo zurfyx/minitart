@@ -16,7 +16,7 @@ export const FIRST_START = {
     },
     {
       title: 'It builds the Linux image',
-      text: 'About a minute. The macOS image is a separate, larger download.',
+      text: 'A 3 GB download the first time. The macOS image is a separate, larger one.',
     },
     {
       title: 'It opens the dashboard',
