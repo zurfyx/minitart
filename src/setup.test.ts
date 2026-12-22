@@ -564,6 +564,21 @@ test('the service is a LaunchAgent that restarts, with Homebrew on its PATH', ()
   assert.deepEqual(env, { MINITART_HOME: '/a & b', TART_HOME: '/Volumes/y' });
 });
 
+test('selftest: a program is named as its owner knows it, with nothing a terminal would obey', () => {
+  const named = (column: string) =>
+    wildcardListeners(`${column} 1234 owner 10u IPv4 0x1 0t0 TCP *:5000 (LISTEN)`)[0]?.command;
+  assert.equal(named('AirPlay\\x20Receiver'), 'AirPlay Receiver');
+  assert.equal(named('Caf\\xc3\\xa9\\x20\\xe2\\x98\\x95'), 'Café ☕');
+  assert.equal(named('a\\x7f\\xc2\\x9b31m'), 'a??31m', 'a control character is not printed');
+  // lsof writes a backslash as it is, so a name can hold what looks like an escape of its own:
+  // these are none that lsof writes, and stay the text they are.
+  assert.equal(named('a\\x1b[31m\\x41'), 'a\\x1b[31m\\x41');
+  assert.equal(named('a\\xe2\\x80\\xaeb'), 'a?b', 'nor text that runs backwards');
+  assert.equal(named('a\x1b[31m'), 'a?[31m', 'nor one lsof let through');
+  // Only what lsof writes that way is read that way.
+  assert.equal(named('a\\nb^[\\x2'), 'a\\nb^[\\x2');
+});
+
 test("selftest: what this Mac serves to every network is looked for at the VM's gateway", () => {
   const lsof = [
     'COMMAND     PID   USER   FD   TYPE DEVICE SIZE/OFF NODE NAME',
@@ -1106,6 +1121,41 @@ test('doctor --fix installs first, checks again, and only then asks for the pass
   assert.ok(checks.filter((c) => c.id === 'tart' || c.id === 'network').every((c) => c.ok));
   assert.ok(said.some((line) => line === 'Fixing Tart: Tart is not installed'));
   assert.ok(!said.some((line) => line.startsWith('Fixing Network: Softnet is not installed')));
+});
+
+test('doctor --fix speaks of a repair only where something is broken', async () => {
+  // A Mac that works, with an older firewall rule that still closes it and Softnet not pinned;
+  // then the same one with Softnet's permission lost.
+  const said = async (mode: number) => {
+    const lines: string[] = [];
+    const check = () =>
+      runChecks({
+        network: 'softnet',
+        settings,
+        images: null,
+        hasApp: true,
+        run: async (command) =>
+          command === 'tart' ? '2.43.0\n' : command === 'softnet' ? 'softnet 0.26.0\n' : null,
+        softnet: () => ({ path: '/opt/homebrew/bin/softnet', uid: 0, mode, pinned: false }),
+        firewall: () => ({ rules: '# minitart firewall v1.', daemon: true }),
+        freeDiskGb: 500,
+      });
+    await applyFixes(
+      check,
+      () => 0,
+      (line) => lines.push(line),
+    );
+    return lines.filter((line) => !line.startsWith('  '));
+  };
+  const lines = await said(0o104755);
+  assert.equal(lines.length, 2, 'the two pieces of advice that --fix can act on');
+  assert.match(lines[0] ?? '', /^Pinning Softnet: Softnet is not pinned/);
+  assert.match(lines[1] ?? '', /^Updating the firewall rule: A newer firewall rule is out/);
+  assert.ok(
+    (await said(0o100755)).includes(
+      'Fixing Network: Softnet cannot run as root yet, so no VM can start',
+    ),
+  );
 });
 
 test('doctor --fix says when Homebrew is not there, stops that fix, and does not go round forever', async () => {

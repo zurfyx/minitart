@@ -32,7 +32,7 @@ export interface ProbeResult extends Probe {
 
 export interface Listener {
   port: number;
-  /** The program that listens, as `lsof` names it. */
+  /** The program that listens, by its name, fit to print. */
   command: string;
 }
 
@@ -138,12 +138,25 @@ export function passed(expect: Probe['expect'], saw: string): boolean {
   return reached(saw) === (expect === 'reachable');
 }
 
+/**
+ * A program's name from `lsof`'s first column, where a space and each byte that is not ASCII is
+ * written `\x20`. Whoever made the program chose its name, so what would not show as text, a
+ * terminal's control characters above all, becomes a `?`.
+ */
+function programName(column: string): string {
+  return column
+    .replace(/(?:\\x(?:20|7f|[89a-f][0-9a-f]))+/g, (bytes) =>
+      Buffer.from(bytes.replaceAll('\\x', ''), 'hex').toString('utf8'),
+    )
+    .replace(/[\p{C}\p{Zl}\p{Zp}]/gu, '?');
+}
+
 /** What this Mac listens on for every network (`*:port`), from `lsof`'s output. */
 export function wildcardListeners(lsof: string): Listener[] {
   const found = new Map<number, string>();
   for (const line of lsof.split('\n')) {
     const match = /^(\S+)\s.*\sTCP \*:(\d+) \(LISTEN\)/.exec(line);
-    if (match?.[1] && match[2]) found.set(Number(match[2]), match[1]);
+    if (match?.[1] && match[2]) found.set(Number(match[2]), programName(match[1]));
   }
   return [...found].map(([port, command]) => ({ port, command }));
 }

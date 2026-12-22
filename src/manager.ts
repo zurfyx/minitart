@@ -360,6 +360,8 @@ const RUNNER_STARTED = new RegExp(`^${STAMP}Running job: (.+)$`);
 const RUNNER_LISTENING = new RegExp(`^${STAMP}Listening for Jobs$`);
 /** A runner that has not reached GitHub by now will not. */
 const CONNECT_TIMEOUT_MS = 3 * 60_000;
+/** A VM that `tart stop` could not stop is tried again this often. */
+const STOP_AGAIN_MS = 5000;
 /** A VM still up this long after GitHub called its job done is stuck. */
 const LINGER_MS = 5 * 60_000;
 const RUNNER_ENDED = new RegExp(`^${STAMP}Job .+ completed with result: (\\w+)$`);
@@ -1293,6 +1295,8 @@ export class Manager {
       const runner = await github.registerRunner(vm.repo, vm.name, [...LABELS[vm.pool]]);
       vm.runnerId = runner.runnerId;
       vm.registeredAt = this.#now();
+      // Stopped while GitHub answered: it takes no job.
+      if (vm.stopReason !== null) return;
       this.#setStatus(vm, 'waiting');
       const code = await tart.exec(vm.name, guestShell(vm.pool, RUN_SCRIPT), {
         stdin: `${runner.jitConfig}\n`,
@@ -1578,7 +1582,34 @@ export class Manager {
     vm.stopReason = words;
     vm.stopCode = code;
     // Stopping the VM ends the command running in it, and the lifecycle cleans up.
-    if (vm.status !== 'cloning') void this.#deps.tart.stop(vm.name).catch(() => {});
+    if (vm.status !== 'cloning') void this.#halt(vm);
+  }
+
+  /**
+   * Stops a VM, again every few seconds until its lifecycle has moved on: `tart` is missing for
+   * a moment while Homebrew replaces it (D36), and nothing else would stop this VM later. One
+   * that took a job meanwhile keeps it, unless minitart itself is ending.
+   */
+  async #halt(vm: Vm): Promise<void> {
+    const hadJob = vm.status === 'running';
+    let failed = 0;
+    while (vm.status !== 'stopping') {
+      if (vm.status === 'running' && !hadJob && !this.#stopping) {
+        vm.stopReason = null;
+        vm.stopCode = null;
+        return;
+      }
+      try {
+        await this.#deps.tart.stop(vm.name);
+        return;
+      } catch (error) {
+        // Not the first time: a VM that has just ended by itself cannot be stopped either.
+        if (++failed === 2) {
+          this.#say('warn', `Could not stop ${vm.name}: ${message(error)}; trying again`);
+        }
+        await this.#sleep(STOP_AGAIN_MS);
+      }
+    }
   }
 
   #setStatus(vm: Vm, status: VmStatus): void {

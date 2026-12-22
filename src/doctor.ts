@@ -562,6 +562,12 @@ export function fixable(checks: readonly Check[], terminal: boolean): Check[] {
   });
 }
 
+/** What `doctor --fix` says as it does what is only advice: nothing was broken. */
+const ADVISED: Readonly<Record<string, string>> = {
+  'firewall-rules': 'Updating the firewall rule',
+  'softnet-pin': 'Pinning Softnet',
+};
+
 /** How `minitart start` has `applyFixes` run: only what was agreed to, in its own words. */
 export interface ApplyOptions {
   /** Given the checks as they are now, too. */
@@ -583,7 +589,10 @@ export async function applyFixes(
   print: (line: string) => void,
   options: ApplyOptions = {},
 ): Promise<Check[]> {
-  const announce = options.announce ?? ((check: Check) => `Fixing ${check.title}: ${check.detail}`);
+  const announce =
+    options.announce ??
+    ((check: Check) =>
+      `${check.optional ? (ADVISED[check.id] ?? check.title) : `Fixing ${check.title}`}: ${check.detail}`);
   let checks = await check();
   const attempt = (argv: string[]): boolean => {
     print(`  ${argv.join(' ')}`);
