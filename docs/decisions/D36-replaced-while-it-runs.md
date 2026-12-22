@@ -26,8 +26,9 @@ Status: `PROPOSED`
   minitart's own drain is not drained again for that version.
 
 Softnet: `doctor` notes one that Homebrew has not pinned, and `doctor --fix` pins it. Tart is not
-pinned: replacing it costs no job (see "Tart replaced while VMs run"). A VM that `tart stop` could
-not stop is tried again every five seconds, since `tart` is missing for a moment then.
+pinned: replacing it costs no job (see "Tart replaced while VMs run"). `tart` is missing for
+a moment then, so minitart tries again, every five seconds, to stop a VM it could not stop before
+its runner ended.
 
 ## Why
 
@@ -79,17 +80,21 @@ This was tried in December 2026 with copies of Tart 2.42.0 and 2.43.0, swapped i
 with that gap. The VMs were Linux, on the real Softnet 0.26.0, and minitart's manager ran them with
 a GitHub in memory:
 
-| Tart is replaced                       | What happens                                                                                                                     |
-| -------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| while a job runs                       | The job goes on, disk and network included, and ends as it should. The new Tart runs commands in the VM, stops it and deletes it |
-| while a VM boots                       | It boots and takes its job                                                                                                       |
-| as a VM is cloned, set up or started   | That start fails. The job is still queued, and the next VM starts about 5 seconds later                                          |
-| as the runner is started in its VM     | The same, about 9 seconds later                                                                                                  |
-| as a job ends                          | The job keeps its result. Its VM stays, and no VM starts, for up to a minute                                                     |
-| as minitart starts, with a VM left     | The VM is deleted, and the first job starts, a minute later                                                                      |
-| as minitart stops a VM that has no job | The stop was lost: the VM kept its slot, and a drain waited for it. Now it is tried again                                        |
+| Tart is replaced                       | What happens                                                                              |
+| -------------------------------------- | ----------------------------------------------------------------------------------------- |
+| while a job runs                       | The job goes on, with its disk and network, and ends as it should                         |
+| while a VM boots                       | It boots and takes its job                                                                |
+| as a VM is cloned, set up or started   | That start fails. The job is still queued, and gets a VM about 5 seconds later            |
+| as the runner is started in its VM     | The same, about 9 seconds later                                                           |
+| as a job ends                          | The job keeps its result. Its VM stays, and no VM starts, for up to a minute              |
+| as minitart starts, with a VM left     | The VM is deleted, and the first job starts, a minute later                               |
+| as minitart stops a VM that has no job | The stop was lost: the VM kept its slot, and a drain waited for it. Now it is tried again |
 
-The last one is where restarting by itself made things worse: the drain stops the VMs that have no
+The new Tart ran commands in a VM that the old one had started, stopped it and deleted it. A failed
+start can cost up to a minute too: when the VM it left cannot be listed either, minitart looks
+again a minute later.
+
+The last row is where restarting by itself made things worse: the drain stops the VMs that have no
 job, and it can begin while the same `brew upgrade` replaces Tart.
 
 A Softnet that is missing, or has not got its permission, starts no VM: the start fails and the job

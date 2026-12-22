@@ -145,7 +145,7 @@ export function passed(expect: Probe['expect'], saw: string): boolean {
  */
 function programName(column: string): string {
   return column
-    .replace(/(?:\\x[0-9a-f]{2})+/g, (bytes) =>
+    .replace(/(?:\\x(?:20|7f|[89a-f][0-9a-f]))+/g, (bytes) =>
       Buffer.from(bytes.replaceAll('\\x', ''), 'hex').toString('utf8'),
     )
     .replace(/[\p{C}\p{Zl}\p{Zp}]/gu, '?');

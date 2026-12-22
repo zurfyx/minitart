@@ -1295,6 +1295,8 @@ export class Manager {
       const runner = await github.registerRunner(vm.repo, vm.name, [...LABELS[vm.pool]]);
       vm.runnerId = runner.runnerId;
       vm.registeredAt = this.#now();
+      // Stopped while GitHub answered: it takes no job.
+      if (vm.stopReason !== null) return;
       this.#setStatus(vm, 'waiting');
       const code = await tart.exec(vm.name, guestShell(vm.pool, RUN_SCRIPT), {
         stdin: `${runner.jitConfig}\n`,
@@ -1585,10 +1587,17 @@ export class Manager {
 
   /**
    * Stops a VM, again every few seconds until its lifecycle has moved on: `tart` is missing for
-   * a moment while Homebrew replaces it (D36), and nothing else would stop this VM later.
+   * a moment while Homebrew replaces it (D36), and nothing else would stop this VM later. One
+   * that took a job meanwhile keeps it, unless minitart itself is ending.
    */
   async #halt(vm: Vm): Promise<void> {
+    const hadJob = vm.status === 'running';
     while (vm.status !== 'stopping') {
+      if (vm.status === 'running' && !hadJob && !this.#stopping) {
+        vm.stopReason = null;
+        vm.stopCode = null;
+        return;
+      }
       try {
         await this.#deps.tart.stop(vm.name);
         return;

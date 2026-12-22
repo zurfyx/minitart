@@ -569,8 +569,10 @@ test('selftest: a program is named as its owner knows it, with nothing a termina
     wildcardListeners(`${column} 1234 owner 10u IPv4 0x1 0t0 TCP *:5000 (LISTEN)`)[0]?.command;
   assert.equal(named('AirPlay\\x20Receiver'), 'AirPlay Receiver');
   assert.equal(named('Caf\\xc3\\xa9\\x20\\xe2\\x98\\x95'), 'Café ☕');
-  // lsof writes a backslash as it is, so a name can hold what looks like an escape of its own.
-  assert.equal(named('a\\x1b[31mb\\x07\\x0a\\xc2\\x9bc'), 'a?[31mb???c');
+  assert.equal(named('a\\x7f\\xc2\\x9b31m'), 'a??31m', 'a control character is not printed');
+  // lsof writes a backslash as it is, so a name can hold what looks like an escape of its own:
+  // these are none that lsof writes, and stay the text they are.
+  assert.equal(named('a\\x1b[31m\\x41'), 'a\\x1b[31m\\x41');
   assert.equal(named('a\\xe2\\x80\\xaeb'), 'a?b', 'nor text that runs backwards');
   assert.equal(named('a\x1b[31m'), 'a?[31m', 'nor one lsof let through');
   // Only what lsof writes that way is read that way.

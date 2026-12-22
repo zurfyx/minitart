@@ -40,7 +40,7 @@ function setup(
     history,
     now: () => now,
     // A real turn of the event loop, so a VM waiting to boot does not starve the test.
-    sleep: () => new Promise((resolve) => setImmediate(resolve)),
+    sleep: options.deps?.sleep ?? (() => new Promise((resolve) => setImmediate(resolve))),
   });
   return {
     github,
@@ -481,6 +481,56 @@ test('a VM that `tart stop` could not stop is stopped again, and holds no drain 
   await settle();
   assert.deepEqual(jobVms(tart), []);
   assert.equal(manager.vmCount, 0, 'so the drain ends, and minitart can restart');
+});
+
+test('a stop that is tried again takes no job from a VM that got one meanwhile', async () => {
+  const wakes: (() => void)[] = [];
+  const { github, tart, manager, settle } = setup({
+    deps: { sleep: () => new Promise((resolve) => wakes.push(resolve)) },
+  });
+  const job = github.queue('octo/app', ['minitart-linux']);
+  await manager.tick();
+  await settle();
+  const [name] = tart.runners();
+  assert.ok(name);
+  // The repo is turned off as `tart` is missing, and the runner takes its job before the retry.
+  tart.failNext('stop', new Error('tart stop: spawn tart ENOENT'));
+  manager.updateSettings({ ...manager.settings, repos: [] });
+  await manager.tick();
+  await settle();
+  github.take(name);
+  tart.print(name, '2026-11-18 10:00:05Z: Running job: build');
+  for (const wake of wakes.splice(0)) wake();
+  await settle();
+  assert.deepEqual(tart.runners(), [name], 'the job goes on');
+  tart.print(name, '2026-11-18 10:00:09Z: Job build completed with result: Succeeded');
+  github.complete(job);
+  tart.exit(name, 0);
+  await settle();
+  assert.equal(manager.snapshot().done[0]?.conclusion, 'success');
+  assert.deepEqual(jobVms(tart), []);
+});
+
+test('a VM stopped while its runner is registered takes no job', async () => {
+  // The stop fails, and the time to try again never comes.
+  const { github, tart, manager, settle } = setup({ deps: { sleep: () => new Promise(() => {}) } });
+  github.queue('octo/app', ['minitart-linux']);
+  const register = github.registerRunner.bind(github);
+  let answer = () => {};
+  github.registerRunner = async (...args) => {
+    await new Promise<void>((resolve) => (answer = resolve));
+    return register(...args);
+  };
+  await manager.tick();
+  await settle();
+  tart.failNext('stop', new Error('tart stop: spawn tart ENOENT'));
+  manager.setDraining(true);
+  await manager.tick();
+  answer();
+  await settle();
+  assert.deepEqual(tart.runners(), []);
+  assert.deepEqual(jobVms(tart), []);
+  assert.equal(github.removed.length, 1, 'and its runner is taken off GitHub');
 });
 
 test('an idle VM is stopped only once GitHub has let go of its runner', async () => {
