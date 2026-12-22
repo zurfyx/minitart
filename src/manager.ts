@@ -1592,6 +1592,7 @@ export class Manager {
    */
   async #halt(vm: Vm): Promise<void> {
     const hadJob = vm.status === 'running';
+    let failed = 0;
     while (vm.status !== 'stopping') {
       if (vm.status === 'running' && !hadJob && !this.#stopping) {
         vm.stopReason = null;
@@ -1601,7 +1602,11 @@ export class Manager {
       try {
         await this.#deps.tart.stop(vm.name);
         return;
-      } catch {
+      } catch (error) {
+        // Not the first time: a VM that has just ended by itself cannot be stopped either.
+        if (++failed === 2) {
+          this.#say('warn', `Could not stop ${vm.name}: ${message(error)}; trying again`);
+        }
         await this.#sleep(STOP_AGAIN_MS);
       }
     }

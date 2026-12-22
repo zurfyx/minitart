@@ -27,8 +27,8 @@ Status: `PROPOSED`
 
 Softnet: `doctor` notes one that Homebrew has not pinned, and `doctor --fix` pins it. Tart is not
 pinned: replacing it costs no job (see "Tart replaced while VMs run"). `tart` is missing for
-a moment then, so minitart tries again, every five seconds, to stop a VM it could not stop before
-its runner ended.
+a moment then, so a stop that fails is tried again every five seconds, until the VM's runner has
+ended. A VM that took a job meanwhile keeps it, unless minitart itself is ending.
 
 ## Why
 
@@ -80,29 +80,31 @@ This was tried in December 2026 with copies of Tart 2.42.0 and 2.43.0, swapped i
 with that gap. The VMs were Linux, on the real Softnet 0.26.0, and minitart's manager ran them with
 a GitHub in memory:
 
-| Tart is replaced                       | What happens                                                                              |
-| -------------------------------------- | ----------------------------------------------------------------------------------------- |
-| while a job runs                       | The job goes on, with its disk and network, and ends as it should                         |
-| while a VM boots                       | It boots and takes its job                                                                |
-| as a VM is cloned, set up or started   | That start fails. The job is still queued, and gets a VM about 5 seconds later            |
-| as the runner is started in its VM     | The same, about 9 seconds later                                                           |
-| as a job ends                          | The job keeps its result. Its VM stays, and no VM starts, for up to a minute              |
-| as minitart starts, with a VM left     | The VM is deleted, and the first job starts, a minute later                               |
-| as minitart stops a VM that has no job | The stop was lost: the VM kept its slot, and a drain waited for it. Now it is tried again |
+| Tart is replaced                       | What happens                                                                   |
+| -------------------------------------- | ------------------------------------------------------------------------------ |
+| while a job runs                       | The job goes on, with its disk and network, and ends as it should              |
+| while a VM boots                       | It boots and takes its job                                                     |
+| as a VM is cloned, set up or started   | That start fails. The job is still queued, and gets a VM about 5 seconds later |
+| as the runner is started in its VM     | The same, about 9 seconds later                                                |
+| as a job ends                          | The job keeps its result. Its VM stays, and no VM starts, for up to a minute   |
+| as minitart starts, with a VM left     | The VM is deleted, and the first job starts, a minute later                    |
+| as minitart stops a VM that has no job | That stop fails, and one 5 seconds later works                                 |
 
 The new Tart ran commands in a VM that the old one had started, stopped it and deleted it. A failed
 start can cost up to a minute too: when the VM it left cannot be listed either, minitart looks
 again a minute later.
 
-The last row is where restarting by itself made things worse: the drain stops the VMs that have no
-job, and it can begin while the same `brew upgrade` replaces Tart.
+The last row matters most where minitart restarts by itself. The drain stops the VMs that have no
+job, and it can begin while the same `brew upgrade` replaces Tart. Without a second try, such a VM
+kept its slot and the drain waited for it.
 
 A Softnet that is missing, or has not got its permission, starts no VM: the start fails and the job
 waits. Once it runs, Softnet starts no program and reads none of its own files, by its source.
 
 One VM ran ten minutes of disk writes and downloads after the Tart it was started from was deleted.
 
-Not tried: a macOS VM, `brew upgrade` itself, GitHub's own runner, and Softnet's file deleted under
+Not tried: a macOS VM, a newer runner being sent in at that moment (by the code, the image's runner
+runs instead), `brew upgrade` itself, GitHub's own runner, and Softnet's file deleted under
 it, since a copy would need root.
 
 ### What was not chosen
