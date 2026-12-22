@@ -1,8 +1,8 @@
 // The moment every picture of the landing page shows: the demo (`pnpm demo`), photographed at
-// once on a desktop, in a window narrow enough for a phone to show a part of it (704px), and on a
-// phone, light and dark, with 6 jobs running and 2 waiting. The menu bar's menu is drawn from
-// the same moment, and the page follows the first of its jobs. Retake the pictures together,
-// and then write here what they show; landing.css has where the followed job is (.ring, .tag).
+// once on a desktop (1280 by 800) and on a phone, light and dark, with 6 jobs running and 2
+// waiting. The menu bar's menu is drawn from the same moment, and the page follows the first of
+// its jobs. Retake the pictures together, each as a PNG and an AVIF, and then write here what
+// they show; landing.css has where the followed job's row is (.ring).
 
 export interface Job {
   name: string;

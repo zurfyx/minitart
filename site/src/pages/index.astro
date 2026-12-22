@@ -79,31 +79,26 @@ const SELFTEST = [
 
       <section class="devices">
         <div class="desktop">
-          <div class="view">
-            <picture>
-              {/* A phone gets the part it can read, from a narrower window of the same moment. */}
-              <source
-                srcset="/dashboard-part-dark.png"
-                media="(max-width: 760px) and (prefers-color-scheme: dark)"
-                width="1266"
-                height="2148"
-              />
-              <source
-                srcset="/dashboard-part-light.png"
-                media="(max-width: 760px)"
-                width="1266"
-                height="2148"
-              />
-              <source srcset="/dashboard-dark.png" media="(prefers-color-scheme: dark)" />
-              <img
-                src="/dashboard-light.png"
-                width="1280"
-                height="800"
-                alt={`The minitart dashboard: ${HEADLINE_ALT}, and a timeline of the last hour of VMs.`}
-              />
-            </picture>
-            <span class="ring" aria-hidden="true"></span>
-            <span class="tag" aria-hidden="true">{FOLLOWED.name}</span>
+          {/* On a phone's page it slides: landing.css. scrolls.ts gives it to the keyboard then. */}
+          <div class="slide" data-scrolls="The dashboard on a desktop, which scrolls sideways">
+            <div class="view">
+              <picture>
+                <source
+                  srcset="/dashboard-dark.avif"
+                  type="image/avif"
+                  media="(prefers-color-scheme: dark)"
+                />
+                <source srcset="/dashboard-light.avif" type="image/avif" />
+                <source srcset="/dashboard-dark.png" media="(prefers-color-scheme: dark)" />
+                <img
+                  src="/dashboard-light.png"
+                  width="1280"
+                  height="800"
+                  alt={`The minitart dashboard: ${HEADLINE_ALT}, a timeline of the last hour of VMs, the Mac’s CPU, memory, network, disk and GPU, and the jobs and repos of the day.`}
+                />
+              </picture>
+              <span class="ring" aria-hidden="true"></span>
+            </div>
           </div>
         </div>
         <Phone />
@@ -264,5 +259,8 @@ const SELFTEST = [
 
     <Footer />
     <Analytics />
+    <script>
+      import '../scrolls.ts';
+    </script>
   </body>
 </html>

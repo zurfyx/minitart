@@ -1,10 +1,8 @@
 ---
-// The dashboard on a phone: the screenshot in a drawn handset, its lower end cut by the page.
+// The dashboard on a phone: the screenshot in a drawn handset. On a wide page its lower
+// end is cut where the desktop's picture ends; on a phone's page it is whole.
 import { HEADLINE_ALT } from '../moment.ts';
 import StatusIcons from './StatusIcons.astro';
-
-// As wide as landing.css makes it (--w).
-const SIZES = '(max-width: 480px) 113px, (max-width: 760px) 27vw, (max-width: 1299px) 200px, 268px';
 ---
 
 <div class="phone">
@@ -18,14 +16,14 @@ const SIZES = '(max-width: 480px) 113px, (max-width: 760px) 27vw, (max-width: 12
       <div class="screen">
         <picture>
           <source
-            srcset="/phone-small-dark.png 340w, /phone-dark.png 1170w"
-            sizes={SIZES}
+            srcset="/phone-dark.avif"
+            type="image/avif"
             media="(prefers-color-scheme: dark)"
           />
+          <source srcset="/phone-light.avif" type="image/avif" />
+          <source srcset="/phone-dark.png" media="(prefers-color-scheme: dark)" />
           <img
             src="/phone-light.png"
-            srcset="/phone-small-light.png 340w, /phone-light.png 1170w"
-            sizes={SIZES}
             width="390"
             height="797"
             alt={`The dashboard on a phone: ${HEADLINE_ALT}, and the last hour of VMs.`}

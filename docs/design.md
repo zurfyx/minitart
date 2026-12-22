@@ -157,19 +157,21 @@ follow `prefers-color-scheme`; the dark values are chosen, not inverted.
   photographed together from the demo, and `site/src/moment.ts` says what they show, for the
   menu, the alt texts and the job's name. The menu bar's menu is HTML, so that it is sharp and
   follows the theme; to a screen reader it is one image, and nothing in it takes the focus.
-- **Up to 760px the desktop's picture is the part of it that can be read there**: the headline
-  and the timeline, photographed in a narrower window, never the whole picture made small. A
-  phone stands in front of its corner. Up to 480px the window goes on past the edge of the page,
-  and the phone is in front of what comes after the timeline. The job's name is beside its bar,
-  since its row is below the picture.
+- **Up to 760px the desktop's picture slides sideways**, at a size that can be read: the same
+  picture as on a wide page, less its rail, in a window that goes on past the edge of the page.
+  That edge is the only sign that it slides: no dots, no arrows. The followed job's row is in it
+  before any swipe. The phone stands whole beside the caption, over no more than the window's
+  last, cut row, so it hides nothing wherever the picture is slid to.
 - **Up to 760px everything starts at the left edge**, and the line is one thread down it: from the
-  job's name, past each step, down the VM's wall, to where the machine ends. "Try the demo" is
-  the filled button there, and "Set it up" the button on a wider page: a phone installs nothing.
+  job's name, past each step, down the VM's wall, to where the machine ends.
+- **The hero has one filled button**: "Set it up", and up to 760px "Try the demo", since a phone
+  installs nothing.
+- **What scrolls sideways takes the focus**, under a name of its own, while it is wider than its
+  box and only then (`site/src/scrolls.ts`).
 - **A command is copied by an icon in its box's top corner**, in `--muted`, which turns into a tick
   for two seconds and says "Copied" to a screen reader. Its place is its own: no text goes under
   it. On touch it takes 44px of finger. Without JavaScript there is no button, and the command
-  is text to select. Up to 760px a command keeps to its line and scrolls in its box, by
-  keyboard too.
+  is text to select. Up to 760px a command keeps to its line and scrolls in its box.
 - **The page is 1168px wide**, and so is the header of every page. The docs keep a column of
   text no wider than it reads well. From 1300px the pictures reach past the page's edges.
 - **The line is drawn as it scrolls into view**, the one motion on the page that no change of

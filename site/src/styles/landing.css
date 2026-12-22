@@ -239,20 +239,22 @@ footer {
   justify-content: center;
 }
 
-/* Whoever is at a Mac sets it up; whoever is on a phone looks at the demo. One of the two links is
-   a button, by width (below, for a phone). */
+/* The hero's one filled button, by width: whoever is at a Mac sets it up; whoever is on a phone
+   looks at the demo. */
 @media (min-width: 761px) {
   .setup-link {
-    padding: 10px 20px;
-    border: 1px solid var(--rule-strong);
+    padding: 9px 19px;
+    border: 1px solid transparent;
     border-radius: var(--radius);
+    background: var(--accent);
+    color: var(--accent-ink);
     font-weight: 600;
     text-decoration: none;
   }
 
   .setup-link:hover {
-    background: var(--hover);
-    color: var(--ink);
+    color: var(--accent-ink);
+    filter: brightness(1.08);
   }
 }
 
@@ -370,23 +372,6 @@ footer {
 .clock .sign {
   width: auto;
   height: calc(var(--w) * 0.032);
-}
-
-/* The followed job's name beside its bar, where the picture is a phone's part of the dashboard,
-   which ends above the job's row. */
-.tag {
-  position: absolute;
-  top: 49.4%;
-  right: 10.6%;
-  display: none;
-  transform: translateY(-50%);
-  padding: 0 5px;
-  border: 1px solid var(--accent);
-  border-radius: 4px;
-  background: var(--rose);
-  color: var(--accent);
-  font: 600 11px/18px var(--font);
-  white-space: nowrap;
 }
 
 .caption {
@@ -1150,26 +1135,39 @@ dd {
     margin-top: 2px;
   }
 
-  .command code:focus-visible {
-    outline: none;
-  }
-
-  .command:has(code:focus-visible) {
+  /* What scrolls shows the focus on its box: inside it, the outline would be cut off. */
+  .command:has(code:focus-visible),
+  .desktop:has(.slide:focus-visible) {
     outline: 2px solid var(--accent);
     outline-offset: 3px;
   }
 
-  /* The part of a desktop's window that can be read here, down to its timeline, and a phone in
-     front of its corner. The job's row is below it: its name is beside its bar instead. */
-  .devices {
-    --w: 27vw;
+  @supports selector(:has(a)) {
+    .command code:focus-visible,
+    .slide:focus-visible {
+      outline: none;
+    }
+  }
 
-    grid-template-columns: minmax(0, 1fr) calc(var(--w) - 8px);
+  /* A desktop's window at a size that can be read here. It goes on past the edge of the page, and
+     what is in it slides under its bar, from the rail's right to the picture's. The phone stands
+     whole beside the caption, over no more than the window's last, cut row. */
+  .devices {
+    --w: 113px;
+    /* The picture at 0.8 of its size, less its rail and the space above its headline. */
+    --picture: 1024px;
+    --rail: 198px;
+    --above: 16px;
+
+    grid-template-columns: minmax(0, 1fr) var(--w);
+    column-gap: 20px;
+    margin-right: -24px;
   }
 
   .desktop {
-    align-self: end;
-    aspect-ratio: 422 / 610;
+    grid-column: 1 / -1;
+    border-right: 0;
+    border-radius: 12px 0 0 12px;
   }
 
   /* The window's bar, with its three buttons. */
@@ -1184,17 +1182,46 @@ dd {
       radial-gradient(circle at 44px, var(--rule-strong) 4px, transparent 4.5px), var(--code-bg);
   }
 
-  .ring {
-    display: none;
+  .slide {
+    overflow: auto hidden;
+    overscroll-behavior-x: contain;
+    scrollbar-width: thin;
+    scrollbar-color: var(--rule-strong) transparent;
   }
 
-  .tag {
-    display: block;
-    font-size: min(11px, 2vw);
+  .view {
+    width: var(--picture);
+    margin: calc(-1 * var(--above)) 0 0 calc(-1 * var(--rail));
+  }
+
+  .phone {
+    order: 1;
+    align-self: start;
+    height: auto;
+    margin: -34px 24px 0 0;
+    padding: 0;
+    overflow: visible;
+  }
+
+  .handset,
+  .glass {
+    border-bottom: 1px solid var(--rule-strong);
+  }
+
+  .handset {
+    padding-bottom: calc(var(--w) * 0.02);
+    border-radius: calc(var(--w) * 0.15);
+  }
+
+  .glass {
+    height: calc(var(--w) * 2.02);
+    border-radius: calc(var(--w) * 0.13);
   }
 
   .caption {
+    grid-column: 1;
     justify-self: start;
+    padding-top: 18px;
     text-align: left;
   }
 
@@ -1399,42 +1426,6 @@ dd {
 
   .setup li {
     padding: 14px 0 14px 28px;
-  }
-}
-
-/* No room for the two side by side: the window goes on past the edge of the page, and the phone
-   stands in front of what comes after the timeline. */
-@media (max-width: 480px) {
-  .devices {
-    --w: min(29vw, 113px);
-
-    grid-template-columns: minmax(0, 1fr);
-    margin-right: -24px;
-  }
-
-  .desktop,
-  .phone {
-    grid-area: 1 / 1;
-  }
-
-  .desktop {
-    aspect-ratio: auto;
-    border-right: 0;
-    border-radius: 12px 0 0;
-  }
-
-  .tag {
-    font-size: min(11px, 2.8vw);
-  }
-
-  /* As much of it as fits under the timeline. */
-  .phone {
-    height: calc(20px + (100vw - 24px) * 0.455);
-    margin: 0 4px 0 0;
-  }
-
-  .caption {
-    padding: 16px 24px 0 0;
   }
 }
 

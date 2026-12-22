@@ -1,7 +1,7 @@
 ---
 // A command to copy, a line each, with the copy button in the box's top corner. The button works
 // by script: without one the page hides it (index.astro's <noscript>), and until then its place
-// is kept, so nothing moves.
+// is kept, so nothing moves. A line longer than its box scrolls, by keyboard too (scrolls.ts).
 interface Props {
   lines: string[];
   /** What it is, for a screen reader: "Copy" is followed by it. */
@@ -14,7 +14,7 @@ const LONG = 26;
 ---
 
 <div class:list={['command', { small, prompt: lines.length > 1 }]}>
-  <code data-what={what}>
+  <code data-scrolls={what}>
     {
       lines.map((line) => (
         <span class="line">
@@ -69,16 +69,5 @@ const LONG = 26;
       }
     });
     button.dataset.state = 'ready';
-
-    // A line longer than its box scrolls, by keyboard too: then, and only then, it takes the focus.
-    new ResizeObserver(() => {
-      if (code.scrollWidth > code.clientWidth) {
-        code.tabIndex = 0;
-        code.setAttribute('role', 'group');
-        code.setAttribute('aria-label', code.dataset.what!);
-      } else {
-        for (const name of ['tabindex', 'role', 'aria-label']) code.removeAttribute(name);
-      }
-    }).observe(code);
   }
 </script>
