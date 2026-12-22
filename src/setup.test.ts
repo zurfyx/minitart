@@ -617,6 +617,7 @@ const firewallChecks = (rules: string | null, softnet: string | null = '0.26.0',
     hasApp: true,
     run: async (command) =>
       command === 'softnet' && softnet !== null ? `softnet ${softnet}\n` : null,
+    tartInstalled: () => true,
     softnet: () => ({ path: '/opt/homebrew/bin/softnet', uid: 0, mode: 0o104755 }),
     firewall: () => ({ rules, daemon }),
   });
