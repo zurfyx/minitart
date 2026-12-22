@@ -51,5 +51,6 @@ one address and its headers.
   posts that cannot be edited link to the rovira.sh ones, and so does the homepage of a GitHub
   App whose manifest named them. The Worker redirects any host but the site's own, so an
   address is added by adding a route, with no second list.
-- The screenshots on the landing page are taken from `pnpm demo` and committed: the
-  dashboard's in a browser, the menu bar's with the menu bar app watching the demo.
+- The screenshots on the landing page and in the README are taken from `pnpm demo` and
+  committed: the dashboard's in a browser, the README's menu bar with the menu bar app watching
+  the demo. The landing page draws the menu in HTML (`docs/design.md`).

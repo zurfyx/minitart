@@ -1,0 +1,1470 @@
+/*
+ * The landing page (D35), on the site's style.css. Raspberry marks one job and what is to be
+ * pressed: the job's row on the dashboard, its name, the line down to its machine, the machine.
+ * No colour of its own: tints are mixed from the tokens, and src/tokens.test.ts holds it to that.
+ */
+
+:root {
+  /* The rose tint (docs/design.md): the ground of what belongs to the followed job. */
+  --rose: color-mix(in srgb, var(--accent) 8%, var(--bg));
+  --lift: 0 16px 32px -20px var(--scrim);
+  /* The phone's camera, dark on either page. */
+  --island: color-mix(in srgb, var(--ink) 82%, var(--bg));
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --rose: color-mix(in srgb, var(--accent) 13%, var(--bg));
+    --island: var(--rule-strong);
+  }
+}
+
+h1,
+h2,
+h3,
+h4,
+p,
+ul,
+ol,
+dl,
+dd,
+pre {
+  margin: 0;
+}
+
+ul,
+ol {
+  padding: 0;
+  list-style: none;
+}
+
+p {
+  text-wrap: pretty;
+}
+
+b {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+pre {
+  color: var(--muted);
+  font: 15px/1.8 var(--mono);
+}
+
+h1 {
+  max-width: 21ch;
+  font-size: clamp(40px, 5.6vw, 68px);
+}
+
+h2 {
+  font-size: 28px;
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.025em;
+  text-wrap: balance;
+}
+
+h2 + p {
+  max-width: 64ch;
+  margin-top: 8px;
+}
+
+h3 {
+  line-height: 1.35;
+}
+
+section {
+  padding-top: 80px;
+  /* A link to a section shows its heading near the top, not the space above it. */
+  scroll-margin-top: -40px;
+}
+
+footer {
+  margin-top: 88px;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* A word of a command, which a hyphen or a slash in it does not break. */
+.word {
+  white-space: nowrap;
+}
+
+.dot {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+/* A command to copy (Command.astro), and its button in the top corner. The first line's middle is
+   the button's: a box of one line has it halfway down. */
+
+.command {
+  --size: 32px;
+
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 12px;
+  max-width: 100%;
+  padding: 6px 10px 6px 18px;
+  border: 1px solid var(--rule-strong);
+  border-radius: 10px;
+  background: var(--code-bg);
+}
+
+.command code {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 0;
+  background: none;
+  font-size: 17px;
+  line-height: 1.45;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.command .line {
+  display: block;
+}
+
+/* Two lines are a session, each at its prompt, which is neither read out nor copied. */
+.command.prompt .line::before {
+  content: '$ ';
+  content: '$ ' / '';
+  color: var(--muted);
+}
+
+.command button {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--size);
+  height: var(--size);
+  margin-top: 4px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.command button:hover {
+  background: color-mix(in srgb, var(--ink) 8%, transparent);
+  color: var(--ink);
+}
+
+/* A finger gets more to press than it sees. */
+@media (pointer: coarse) {
+  .command button::after {
+    content: '';
+    position: absolute;
+    inset: calc((var(--size) - 44px) / 2 - 1px);
+  }
+}
+
+.command svg {
+  grid-area: 1 / 1;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.command .tick,
+.command [data-state='copied'] .copy {
+  visibility: hidden;
+}
+
+.command [data-state='copied'] {
+  color: var(--ink);
+}
+
+.command [data-state='copied'] .tick {
+  visibility: visible;
+}
+
+/* Its place is kept until the script that makes it work has run. */
+.command button:not([data-state]) {
+  visibility: hidden;
+}
+
+.command.small {
+  --size: 28px;
+
+  padding: 3px 5px 3px 14px;
+  border-radius: 8px;
+}
+
+.command.small code {
+  padding: 6px 0;
+  font-size: 14px;
+}
+
+.command.small button {
+  margin-top: 2px;
+}
+
+/* What it is, and how to have it. */
+
+.hero {
+  display: grid;
+  justify-items: center;
+  gap: 24px;
+  padding: 56px 0 52px;
+  text-align: center;
+}
+
+.hero .lead {
+  max-width: 56ch;
+  margin: 0;
+  font-size: 19px;
+  text-wrap: balance;
+}
+
+.hero .actions {
+  justify-content: center;
+}
+
+/* The hero's one filled button, by width: whoever is at a Mac sets it up; whoever is on a phone
+   looks at the demo. */
+@media (min-width: 761px) {
+  .setup-link {
+    padding: 9px 19px;
+    border: 1px solid transparent;
+    border-radius: var(--radius);
+    background: var(--accent);
+    color: var(--accent-ink);
+    font-weight: 600;
+    text-decoration: none;
+  }
+
+  .setup-link:hover {
+    color: var(--accent-ink);
+    filter: brightness(1.08);
+  }
+}
+
+.actions {
+  gap: 12px 24px;
+  margin: 0;
+}
+
+.install {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  max-width: 100%;
+  margin-top: 4px;
+}
+
+.install p {
+  color: var(--muted);
+  font-size: 15px;
+}
+
+/* The dashboard on a desktop and on a phone. --w is the phone's width. */
+
+.devices {
+  --w: 200px;
+
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) calc(var(--w) - 14px);
+  padding: 0;
+}
+
+.slide {
+  align-self: start;
+}
+
+.desktop {
+  overflow: hidden;
+  border: 1px solid var(--rule-strong);
+  border-radius: 12px;
+}
+
+.view {
+  position: relative;
+}
+
+.desktop img,
+.phone img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+/* Round the followed job's row, where the picture has it (src/moment.ts). */
+.ring {
+  position: absolute;
+  top: 86.7%;
+  left: 19.9%;
+  width: 48.2%;
+  height: 8%;
+  border: 2px solid var(--accent);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--accent) 9%, transparent);
+}
+
+.phone {
+  position: relative;
+  z-index: 1;
+  align-self: end;
+  justify-self: end;
+  height: calc(var(--w) * 2.02);
+  margin: 0 -20px;
+  padding: 20px 20px 0;
+  overflow: hidden;
+}
+
+.handset {
+  width: var(--w);
+  padding: calc(var(--w) * 0.02) calc(var(--w) * 0.02) 0;
+  border: 1px solid color-mix(in srgb, var(--ink) 26%, var(--bg));
+  border-bottom: 0;
+  border-radius: calc(var(--w) * 0.15) calc(var(--w) * 0.15) 0 0;
+  background: var(--bg);
+  box-shadow: var(--lift);
+}
+
+.glass {
+  overflow: hidden;
+  border: 1px solid var(--rule-strong);
+  border-bottom: 0;
+  border-radius: calc(var(--w) * 0.13) calc(var(--w) * 0.13) 0 0;
+  background: var(--bg);
+}
+
+.clock {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  height: calc(var(--w) * 0.125);
+  padding: 0 calc(var(--w) * 0.07);
+  color: var(--ink);
+  font: 600 calc(var(--w) * 0.043) / 1 var(--font);
+}
+
+.clock span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+}
+
+.clock i {
+  width: calc(var(--w) * 0.27);
+  height: calc(var(--w) * 0.075);
+  border-radius: 999px;
+  background: var(--island);
+}
+
+.clock .sign {
+  width: auto;
+  height: calc(var(--w) * 0.032);
+}
+
+.caption {
+  grid-column: 1 / -1;
+  justify-self: center;
+  max-width: 60ch;
+  padding-top: 26px;
+  text-align: center;
+}
+
+.caption h2 {
+  font-size: 20px;
+}
+
+.caption p {
+  margin-top: 6px;
+  text-wrap: balance;
+}
+
+/* One job, down a line from its workflow to its machine's end. */
+
+.story {
+  display: grid;
+  justify-items: center;
+}
+
+.story h2 {
+  font-size: clamp(30px, 4vw, 44px);
+  text-align: center;
+}
+
+.story h3 {
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.story h3 + p {
+  margin-top: 6px;
+}
+
+.followed {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-top: 24px;
+  padding: 8px 18px;
+  border: 2px solid var(--accent);
+  border-radius: 10px;
+  background: var(--rose);
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.followed .dot {
+  background: var(--accent);
+}
+
+.followed span {
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.story ol {
+  /* How far a step is from the one above it: the length of the line between them. */
+  --thread: 56px;
+
+  display: grid;
+  justify-items: center;
+  width: 100%;
+}
+
+.story ol > li {
+  position: relative;
+  padding-top: var(--thread);
+}
+
+.story ol > li::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: calc(50% - 1px);
+  width: 2px;
+  height: var(--thread);
+  background: var(--accent);
+  transform-origin: top;
+}
+
+.asks {
+  display: grid;
+  grid-template-columns: 5fr 6fr;
+  width: min(100%, 820px);
+}
+
+.asks > * {
+  padding: 26px 28px;
+  border: 1px solid var(--rule-strong);
+}
+
+.asks pre {
+  align-content: center;
+  border-right: 0;
+  border-radius: 14px 0 0 14px;
+  background: var(--code-bg);
+}
+
+.asks pre b {
+  color: var(--accent);
+}
+
+.asks div {
+  border-radius: 0 14px 14px 0;
+}
+
+.runs {
+  width: 100%;
+  text-align: center;
+}
+
+.runs > h3 {
+  padding-top: 16px;
+}
+
+.runs > p {
+  max-width: 60ch;
+  margin: 6px auto 0;
+  text-wrap: balance;
+}
+
+.ends {
+  width: 380px;
+  text-align: center;
+}
+
+.story ol > .ends::before {
+  background: repeating-linear-gradient(var(--rule-strong) 0 6px, transparent 6px 12px);
+}
+
+.ends::after {
+  content: '';
+  position: absolute;
+  inset: var(--thread) 0 0;
+  border: 2px dashed var(--rule-strong);
+  border-radius: 18px;
+  pointer-events: none;
+}
+
+.ends h3 {
+  padding: 30px 20px 0;
+}
+
+.ends p {
+  padding: 0 26px 32px;
+}
+
+/* What the job reaches (Reach.astro): --run is the length of a line that leaves the VM. */
+
+.reach {
+  --run: 88px;
+
+  display: grid;
+  grid-template: 'near vm far' / 1fr 380px 1fr;
+  margin-top: 12px;
+  text-align: left;
+}
+
+.near {
+  grid-area: near;
+}
+
+.far {
+  grid-area: far;
+}
+
+.reach h4 {
+  height: 32px;
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.near h4 {
+  padding-right: calc(var(--run) + 12px);
+  text-align: right;
+}
+
+.far h4 {
+  padding-left: calc(var(--run) + 12px);
+}
+
+.reach li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 52px;
+  color: var(--muted);
+  font-size: 17px;
+  line-height: 1.25;
+}
+
+.far li {
+  flex-direction: row-reverse;
+}
+
+.place {
+  flex: 1;
+}
+
+.near .place {
+  text-align: right;
+}
+
+/* A line out of the VM: a short one that ends at a wall, or a whole one that arrives. */
+.reach li i {
+  position: relative;
+  flex: none;
+  width: var(--run);
+  height: 2px;
+}
+
+.reach li i::before,
+.reach li i::after {
+  content: '';
+  position: absolute;
+}
+
+.reach li i::before {
+  width: 22px;
+  height: 2px;
+  background: var(--rule-strong);
+}
+
+.reach li i::after {
+  top: -7px;
+  width: 2px;
+  height: 16px;
+  background: var(--muted);
+}
+
+.near li i::before {
+  right: 0;
+}
+
+.near li i::after {
+  right: 22px;
+}
+
+.far li i::before {
+  left: 0;
+}
+
+.far li i::after {
+  left: 22px;
+}
+
+.reach .reached {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.reach .reached i {
+  background: var(--accent);
+}
+
+.reach .reached i::before {
+  top: -4px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.near .reached i::before {
+  right: auto;
+  left: 0;
+}
+
+.far .reached i::before {
+  right: 0;
+  left: auto;
+}
+
+.reach .reached i::after {
+  content: none;
+}
+
+.vm {
+  display: flex;
+  grid-area: vm;
+  flex-direction: column;
+  margin-top: 32px;
+  padding: 24px 26px;
+  border: 2px solid var(--accent);
+  border-radius: 18px;
+  background: var(--rose);
+  color: var(--ink);
+}
+
+.vm small {
+  color: var(--muted);
+  font: 13px/1.5 var(--mono);
+}
+
+.vm b {
+  margin-bottom: 14px;
+  font-size: 24px;
+  letter-spacing: -0.02em;
+}
+
+.vm p {
+  margin-top: auto;
+  color: var(--body);
+  font-size: 16px;
+  line-height: 1.5;
+}
+
+/* Words on the left, what they are about on the right. */
+
+.split {
+  display: grid;
+  grid-template-columns: 5fr 7fr;
+  align-items: center;
+  gap: 28px 64px;
+}
+
+.split p + p {
+  margin-top: 12px;
+}
+
+.split .command {
+  margin-top: 16px;
+}
+
+.terminal {
+  padding: 20px 22px;
+  border-radius: 14px;
+  background: var(--code-bg);
+  color: var(--body);
+  font: 13px/1.55 var(--mono);
+}
+
+.terminal p {
+  color: var(--ink);
+}
+
+.terminal i {
+  color: var(--muted);
+  font-style: normal;
+}
+
+.terminal ul {
+  margin: 10px 0;
+}
+
+.terminal li {
+  display: flex;
+  gap: 10px;
+  padding: 3px 0;
+}
+
+.terminal b {
+  color: var(--ok);
+}
+
+.kinds,
+.switch dl {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+
+.kinds,
+.switch {
+  border: 1px solid var(--rule-strong);
+  border-radius: 14px;
+}
+
+.kinds {
+  margin-top: 24px;
+}
+
+.kinds > div {
+  min-width: 0;
+  padding: 26px 28px 28px;
+}
+
+.kinds > div + div,
+.switch dl div + div {
+  border-left: 1px solid var(--rule-strong);
+}
+
+.kinds h3 {
+  margin-top: 14px;
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.kinds p {
+  margin-top: 18px;
+  font-size: 16px;
+}
+
+.kinds .command {
+  margin-top: 10px;
+}
+
+.tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.tools li {
+  padding: 4px 11px;
+  border: 1px solid var(--rule-strong);
+  border-radius: 999px;
+  color: var(--ink);
+  font-size: 15px;
+}
+
+.switch {
+  overflow: hidden;
+}
+
+.switch pre {
+  padding: 18px 24px;
+  border-bottom: 1px solid var(--rule-strong);
+  background: var(--code-bg);
+  color: var(--ink);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.switch dl div {
+  padding: 16px 24px 20px;
+}
+
+dt {
+  color: var(--muted);
+  font-size: 16px;
+}
+
+dd {
+  margin-top: 6px;
+  color: var(--ink);
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+/* The menu bar app's menu (MenuBar.astro), in the page's own neutrals. */
+
+.menu-bar .command code {
+  font-size: 13px;
+}
+
+.menu-picture {
+  padding-bottom: 30px;
+  overflow: hidden;
+  border: 1px solid var(--rule-strong);
+  border-radius: 14px;
+  background: var(--code-bg);
+  color: var(--ink);
+  font: 13px/1.3 var(--font);
+  font-variant-numeric: tabular-nums;
+}
+
+.menu-picture .bar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 14px;
+  height: 32px;
+  padding: 0 16px;
+  border-bottom: 1px solid var(--rule);
+  background: var(--bg);
+  font-weight: 500;
+}
+
+.menu-picture svg {
+  display: block;
+  flex: none;
+}
+
+.menu-picture .mark {
+  display: grid;
+  place-items: center;
+  height: 24px;
+  padding: 0 9px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ink) 14%, transparent);
+}
+
+.menu {
+  width: max-content;
+  min-width: 392px;
+  margin: 6px 14px 0 auto;
+  padding: 6px;
+  border: 1px solid var(--rule-strong);
+  border-radius: 12px;
+  background: var(--bg);
+  box-shadow: var(--lift);
+  white-space: nowrap;
+}
+
+.menu li {
+  display: flex;
+  align-items: center;
+  min-height: 24px;
+  padding: 0 10px;
+  border-radius: 6px;
+}
+
+.menu .dot {
+  margin-right: 6px;
+}
+
+.menu .dot.hollow {
+  border: 1px solid currentColor;
+  background: none;
+}
+
+.menu .off {
+  color: var(--muted);
+}
+
+.menu .line {
+  min-height: 0;
+  height: 1px;
+  margin: 5px 10px;
+  padding: 0;
+  background: var(--rule);
+}
+
+.menu .picked {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+.menu .key {
+  margin-left: auto;
+  padding-left: 16px;
+  color: var(--muted);
+}
+
+.setup {
+  row-gap: 20px;
+}
+
+.setup > div {
+  align-self: end;
+}
+
+.setup .actions {
+  align-self: start;
+  margin: 0;
+}
+
+.setup ol {
+  grid-area: 1 / 2 / 3 / 3;
+  counter-reset: step;
+}
+
+.setup li {
+  position: relative;
+  padding: 18px 0 18px 36px;
+  border-top: 1px solid var(--rule);
+  counter-increment: step;
+}
+
+.setup li:last-child {
+  border-bottom: 1px solid var(--rule);
+}
+
+.setup li::before {
+  content: counter(step);
+  position: absolute;
+  left: 0;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.setup li p {
+  margin-top: 2px;
+}
+
+/* The line down the story is drawn as it scrolls into view. */
+@media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
+  }
+
+  @supports (animation-timeline: view()) {
+    .story ol > li::before {
+      animation: draw linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 45%;
+    }
+  }
+
+  @keyframes draw {
+    from {
+      transform: scaleY(0);
+    }
+  }
+}
+
+/* Wide enough for the pictures to reach past the page's own width. */
+@media (min-width: 1300px) {
+  .devices {
+    --w: 268px;
+
+    width: 1248px;
+    margin-left: calc(50% - 624px);
+  }
+}
+
+@media (max-width: 1160px) {
+  .reach {
+    --run: 64px;
+
+    grid-template-columns: 1fr 320px 1fr;
+  }
+
+  .reach li {
+    font-size: 16px;
+  }
+
+  .vm {
+    padding: 20px;
+  }
+
+  .ends {
+    width: 320px;
+  }
+
+  .ends h3 {
+    font-size: 21px;
+  }
+
+  .split {
+    column-gap: 40px;
+  }
+}
+
+@media (max-width: 940px) {
+  .devices {
+    --w: 170px;
+  }
+
+  .split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .setup ol {
+    grid-area: auto;
+  }
+}
+
+@media (max-width: 760px) {
+  h1 {
+    font-size: 40px;
+  }
+
+  h2 {
+    font-size: 26px;
+  }
+
+  section {
+    padding-top: 52px;
+    scroll-margin-top: -28px;
+  }
+
+  footer {
+    margin-top: 56px;
+  }
+
+  .hero {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: start;
+    gap: 18px;
+    padding: 24px 0 32px;
+    text-align: left;
+  }
+
+  .hero .lead {
+    font-size: 18px;
+    text-wrap: pretty;
+  }
+
+  .hero .actions {
+    justify-content: flex-start;
+    gap: 12px 20px;
+    font-size: 16px;
+    /* The keyboard follows the order seen, where a browser can. */
+    reading-flow: flex-visual;
+  }
+
+  .demo-link {
+    order: -1;
+    padding: 9px 15px;
+    /* Seen in forced colours, which take the fill. */
+    border: 1px solid transparent;
+    border-radius: var(--radius);
+    background: var(--accent);
+    color: var(--accent-ink);
+    font-weight: 600;
+    text-decoration: none;
+  }
+
+  .demo-link:hover {
+    color: var(--accent-ink);
+    filter: brightness(1.08);
+  }
+
+  .install {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: start;
+    gap: 8px;
+    width: 100%;
+  }
+
+  /* A command stays on its line, and scrolls beside its button when it is longer than the box. */
+  .command,
+  .command.small {
+    --size: 32px;
+
+    display: flex;
+    gap: 0;
+    padding: 4px 6px 4px 12px;
+    border-radius: 10px;
+  }
+
+  .install .command {
+    width: 100%;
+  }
+
+  .command code,
+  .command.small code {
+    padding: 8px 0;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+    font-size: clamp(12px, 3.35vw, 14px);
+    line-height: 1.6;
+    white-space: nowrap;
+    overflow-wrap: normal;
+    /* What goes on past the edge fades into it. */
+    mask-image: linear-gradient(to left, transparent, var(--ink) 12px);
+  }
+
+  /* The fade falls on nothing once the end is in view. */
+  .command .line {
+    width: max-content;
+    padding-right: 12px;
+  }
+
+  .command button,
+  .command.small button {
+    margin-top: 2px;
+  }
+
+  /* What scrolls shows the focus on its box: inside it, the outline would be cut off. */
+  .command:has(code:focus-visible) {
+    outline: 2px solid var(--accent);
+    outline-offset: 3px;
+  }
+
+  @supports selector(:has(a)) {
+    .command code:focus-visible {
+      outline: none;
+    }
+  }
+
+  /* The window that slides shows it on itself, within its edge: the page's would be cut off. */
+  .slide:focus-visible {
+    outline: none;
+  }
+
+  .slide:focus-visible .desktop {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+  }
+
+  /* A desktop's window at a size that can be read here, without its rail. It goes on past the edge
+     of the page, and slides whole, bar and all, until its other side is in view. The phone stands
+     beside the caption, over no more than the line the window's edge cuts. */
+  .devices {
+    --w: 113px;
+    /* The picture at 0.8 of its size, less its rail and the space above its headline. */
+    --picture: 1024px;
+    --rail: 198px;
+    --above: 16px;
+
+    grid-template-columns: minmax(0, 1fr) calc(var(--w) + 24px);
+    column-gap: 20px;
+    margin-right: -24px;
+  }
+
+  /* From one edge of the page to the other, with the page's margin at both ends of the window. */
+  .slide {
+    display: flex;
+    grid-column: 1 / -1;
+    margin-left: -24px;
+    padding: 0 24px;
+    overflow: auto hidden;
+    overscroll-behavior-x: contain;
+    scrollbar-width: thin;
+    scrollbar-color: var(--rule-strong) transparent;
+  }
+
+  .desktop {
+    flex: none;
+    width: calc(var(--picture) - var(--rail));
+  }
+
+  /* The window's bar, with its three buttons, over the space the picture has above its headline. */
+  .desktop::before {
+    content: '';
+    display: block;
+    position: relative;
+    z-index: 1;
+    height: 24px;
+    border-bottom: 1px solid var(--rule);
+    background:
+      radial-gradient(circle at 16px, var(--rule-strong) 4px, transparent 4.5px),
+      radial-gradient(circle at 30px, var(--rule-strong) 4px, transparent 4.5px),
+      radial-gradient(circle at 44px, var(--rule-strong) 4px, transparent 4.5px), var(--code-bg);
+  }
+
+  .view {
+    width: var(--picture);
+    margin: calc(-1 * var(--above)) 0 0 calc(-1 * var(--rail));
+  }
+
+  .phone {
+    order: 1;
+    align-self: start;
+    height: auto;
+    margin: -12px 24px 0 0;
+    padding: 0;
+    overflow: visible;
+  }
+
+  .handset,
+  .glass {
+    border-bottom: 1px solid var(--rule-strong);
+  }
+
+  .handset {
+    padding-bottom: calc(var(--w) * 0.02);
+    border-radius: calc(var(--w) * 0.15);
+  }
+
+  .glass {
+    height: calc(var(--w) * 2.02);
+    border-radius: calc(var(--w) * 0.13);
+  }
+
+  .caption {
+    grid-column: 1;
+    justify-self: start;
+    padding-top: 18px;
+    text-align: left;
+  }
+
+  /* One thread down the left edge: from the job's name, past each step, down the VM's wall, off
+     which goes what the job reaches, to where the machine and the line end. */
+  .story,
+  .story ol {
+    justify-items: start;
+  }
+
+  .story h2,
+  .runs,
+  .ends {
+    text-align: left;
+  }
+
+  .story h3 {
+    font-size: 22px;
+  }
+
+  .followed {
+    margin-top: 16px;
+    border-bottom-left-radius: 0;
+  }
+
+  .story ol {
+    --thread: 28px;
+  }
+
+  .story ol > li {
+    width: 100%;
+    padding-left: 22px;
+  }
+
+  .story ol > li::before {
+    left: 0;
+    height: 100%;
+  }
+
+  .asks {
+    grid-template-columns: 1fr;
+  }
+
+  .asks > * {
+    padding: 16px 18px;
+  }
+
+  .asks pre {
+    border-right: 1px solid var(--rule-strong);
+    border-bottom: 0;
+    border-radius: 14px 14px 0 0;
+    font-size: 14px;
+  }
+
+  .asks div {
+    border-radius: 0 0 14px 14px;
+  }
+
+  .runs > h3 {
+    padding-top: 0;
+  }
+
+  .runs > p {
+    margin-left: 0;
+    text-wrap: pretty;
+  }
+
+  .reach {
+    --run: 44px;
+
+    display: block;
+    margin: 18px 0 0 -22px;
+  }
+
+  .vm {
+    margin: 0;
+    padding: 18px 20px;
+    border-radius: 0 18px 18px 0;
+  }
+
+  .near,
+  .far {
+    padding-top: 12px;
+  }
+
+  .near h4,
+  .far h4 {
+    height: 28px;
+    padding: 0 0 0 calc(var(--run) + 12px);
+    text-align: left;
+  }
+
+  .reach li {
+    flex-direction: row-reverse;
+    height: auto;
+    min-height: 36px;
+    padding: 4px 0;
+  }
+
+  .near .place {
+    text-align: left;
+  }
+
+  /* Off the thread, not across it. */
+  .near li:not(.reached) i::before,
+  .far li:not(.reached) i::before {
+    right: auto;
+    left: 2px;
+    width: 20px;
+  }
+
+  .near li i::after {
+    right: auto;
+    left: 22px;
+  }
+
+  .near .reached i::before {
+    right: 0;
+    left: auto;
+  }
+
+  .ends::after {
+    content: none;
+  }
+
+  .ends h3,
+  .ends p {
+    padding: 0;
+  }
+
+  .split {
+    gap: 18px;
+  }
+
+  .terminal {
+    padding: 14px 16px;
+    font-size: 12px;
+  }
+
+  /* What each line should be is the ok before it. */
+  .terminal li i {
+    display: none;
+  }
+
+  .terminal li span,
+  .terminal > p {
+    text-wrap: balance;
+  }
+
+  .kinds {
+    margin-top: 18px;
+  }
+
+  .kinds,
+  .switch dl {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .kinds > div {
+    padding: 20px;
+  }
+
+  .kinds p {
+    margin-top: 14px;
+  }
+
+  .kinds > div + div,
+  .switch dl div + div {
+    border-top: 1px solid var(--rule-strong);
+    border-left: 0;
+  }
+
+  .switch pre {
+    padding: 14px 20px;
+    font-size: 14px;
+  }
+
+  .switch dl div {
+    padding: 14px 20px 16px;
+  }
+
+  .menu-picture {
+    padding-bottom: 24px;
+    /* The longest line of the menu fits the narrowest phone. */
+    font-size: min(11.2px, 3.05vw - 1px);
+  }
+
+  .menu {
+    min-width: 0;
+    max-width: calc(100% - 16px);
+    margin: 6px 8px 0 auto;
+    padding: 4px;
+  }
+
+  .menu li {
+    padding: 0 6px;
+  }
+
+  .menu .line {
+    margin: 5px 6px;
+  }
+
+  .setup li {
+    padding: 14px 0 14px 28px;
+  }
+}
+
+/* The narrowest phones. */
+@media (max-width: 350px) {
+  .asks pre {
+    font-size: 13px;
+  }
+
+  .menu-picture {
+    font-size: 2.6vw;
+  }
+}
+
+/* Forced colours take every background away, and the lines of the drawings are backgrounds. */
+@media (forced-colors: active) {
+  .reach .reached i,
+  .reach .reached i::before,
+  .reach li i::before,
+  .reach li i::after,
+  .story ol > li::before,
+  .dot:not(.hollow) {
+    background: CanvasText;
+  }
+}

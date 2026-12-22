@@ -1,5 +1,6 @@
 /*
- * minitart.dev (D15). One page; colours from tokens.css, the same as the dashboard's.
+ * minitart.dev (D15): what every page shares. The landing page adds src/styles/landing.css, the
+ * docs and the 404 src/styles/docs.css. Colours from tokens.css, the same as the dashboard's.
  */
 
 *,
@@ -17,7 +18,7 @@ html {
 
 body {
   margin: 0 auto;
-  max-width: 1040px;
+  max-width: 1168px;
   padding: 0 24px;
 }
 
@@ -80,10 +81,6 @@ code {
   color: var(--ink);
 }
 
-.hero {
-  padding: 72px 0 48px;
-}
-
 h1 {
   max-width: 16ch;
   margin: 0;
@@ -112,7 +109,9 @@ h1 {
 }
 
 .button {
-  padding: 10px 20px;
+  padding: 9px 19px;
+  /* Seen in forced colours, which take the fill. */
+  border: 1px solid transparent;
   border-radius: var(--radius);
   background: var(--accent);
   color: var(--accent-ink);
@@ -125,48 +124,6 @@ h1 {
   filter: brightness(1.08);
 }
 
-.status {
-  max-width: 70ch;
-  margin: 28px 0 0;
-  color: var(--muted);
-  font-size: 15px;
-}
-
-.shot {
-  margin: 0;
-}
-
-.shot img {
-  display: block;
-  width: 100%;
-  height: auto;
-  border: 1px solid var(--rule-strong);
-  border-radius: 10px;
-}
-
-.command {
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-
-.shot.menu {
-  margin-top: 24px;
-}
-
-.shot.menu img {
-  width: min(100%, 447px);
-}
-
-.shot figcaption {
-  margin-top: 12px;
-  color: var(--muted);
-  font-size: 14px;
-}
-
-section {
-  padding: 56px 0 0;
-}
-
 h2 {
   margin: 0 0 20px;
   color: var(--ink);
@@ -175,58 +132,11 @@ h2 {
   letter-spacing: -0.02em;
 }
 
-h3,
-dt {
+h3 {
   margin: 0;
   color: var(--ink);
   font-size: 17px;
   font-weight: 600;
-}
-
-section > p {
-  max-width: 70ch;
-  margin: 0 0 16px;
-}
-
-.steps {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 32px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  counter-reset: step;
-}
-
-.steps li {
-  padding-top: 16px;
-  border-top: 1px solid var(--rule-strong);
-  counter-increment: step;
-}
-
-.steps h3::before {
-  content: counter(step) '. ';
-  color: var(--accent);
-  font-variant-numeric: tabular-nums;
-}
-
-.steps p,
-.facts dd {
-  margin: 6px 0 0;
-  color: var(--body);
-  font-size: 16px;
-}
-
-.facts {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 0 48px;
-  margin: 0 0 28px;
-}
-
-.facts div {
-  padding: 18px 0;
-  border-top: 1px solid var(--rule);
 }
 
 footer {
@@ -242,25 +152,22 @@ footer a {
 }
 
 @media (max-width: 760px) {
-  html {
-    font-size: 16px;
+  .top {
+    padding: 18px 0;
   }
 
-  .hero {
-    padding: 40px 0 36px;
+  .top nav {
+    gap: 18px;
   }
 
   .lead {
     font-size: 18px;
   }
+}
 
-  .steps,
-  .facts {
-    grid-template-columns: 1fr;
-    gap: 0;
-  }
-
-  .steps li {
-    padding: 16px 0;
+@media (max-width: 350px) {
+  .top nav {
+    gap: 12px;
+    font-size: 14px;
   }
 }

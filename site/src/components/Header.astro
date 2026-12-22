@@ -1,16 +1,11 @@
 ---
-// The header of every page: the name, home, and the links beside it. The landing page's has
-// no Docs link: its "Set it up" leads there.
-interface Props {
-  docs?: boolean;
-}
-const { docs = false } = Astro.props;
+// The header of every page: the name, home, and the links beside it.
 ---
 
 <header class="top">
   <a class="name" href="/"><img src="/favicon.svg" alt="" width="22" height="22" /> minitart</a>
-  <nav>
-    {docs && <a href="/docs">Docs</a>}
+  <nav aria-label="Site">
+    <a href="/docs">Docs</a>
     <a href="/docs/security">Security</a>
     <a href="https://github.com/zurfyx/minitart">GitHub</a>
   </nav>
