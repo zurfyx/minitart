@@ -21,10 +21,10 @@ tested it (`docs/release.md`).
 
 **Upgraded with `minitart upgrade`**, in this order: running jobs finish and no new one
 starts (a drain); minitart, Tart and Softnet are upgraded together; `doctor --fix` puts back
-what the change undid as root, asking for the Mac's password once; minitart restarts.
-Softnet is kept pinned in Homebrew, so only this command replaces its binary. After a plain
-`brew upgrade`, minitart restarts by itself once its jobs are done
-([D36](D36-replaced-while-it-runs.md)).
+what the change undid as root and installs a newer firewall rule when there is one, asking
+for the Mac's password once; minitart restarts. Softnet is kept pinned in Homebrew, so only
+this command replaces its binary. After a plain `brew upgrade`, minitart restarts by itself
+once its jobs are done ([D36](D36-replaced-while-it-runs.md)).
 
 ## Why
 

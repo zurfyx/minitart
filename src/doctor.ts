@@ -53,11 +53,37 @@ function brewInstall(formula: 'tart' | 'softnet'): { argv: string[]; mayFail?: b
 
 /** Older versions have bugs minitart would hit: leaked sockets and a spinning `exec -i`. */
 export const MIN_TART = '2.42.0';
-/** Older versions drop packets. */
+/**
+ * Older versions drop packets. Since 0.24 Softnet also answers a VM's DHCP itself, so DHCP
+ * never reaches the Mac: the firewall rules let DNS alone through, and the ones from before
+ * that let DHCP in too are no worse (D21). Do not lower this below 0.24.
+ */
 export const MIN_SOFTNET = '0.24.1';
 const MIN_FREE_DISK_GB = 30;
-/** The first line firewall/install.sh writes. A change to the rules changes the version. */
-export const FIREWALL_VERSION = 'minitart firewall v1';
+/** The version of the rules firewall/install.sh writes. A change to the rules changes it. */
+const FIREWALL_RULES = 2;
+/** The first line firewall/install.sh writes. */
+export const FIREWALL_VERSION = `minitart firewall v${FIREWALL_RULES}`;
+/**
+ * The oldest rules that still close this Mac to its VMs. All that v1 lets in beyond v2 is DHCP,
+ * and nothing asks the Mac for that from behind a Softnet of MIN_SOFTNET or later, which
+ * answers it itself (D21). So `runChecks` does not count v1 beside a Softnet known to be older,
+ * and the network's own check stops every VM there too.
+ */
+const OLDEST_FIREWALL_RULES = 1;
+
+/** The version of the rules a file holds, from its first line; null when it does not say. */
+export function firewallVersion(rules: string | null): number | null {
+  const version = /^# minitart firewall v(\d+)\./.exec(rules ?? '')?.[1];
+  return version === undefined ? null : Number(version);
+}
+
+/** Whether these rules close this Mac to its VMs. A newer minitart's do. */
+function firewallCloses(firewall: { rules: string | null; daemon: boolean }): boolean {
+  const version = firewallVersion(firewall.rules);
+  return firewall.daemon && version !== null && version >= OLDEST_FIREWALL_RULES;
+}
+
 const FIREWALL_SCRIPT = lasting(fileURLToPath(new URL('../firewall/install.sh', import.meta.url)));
 
 export { atLeast };
@@ -84,6 +110,11 @@ export interface DoctorInput {
    * when it did not install it), or `null` when it is not installed.
    */
   softnet?: () => Softnet | null;
+  /**
+   * Whether minitart's service here runs on the shared network, whatever this command was told:
+   * `minitart upgrade` runs `doctor --fix` with no flags.
+   */
+  sharedService?: boolean;
   /** Whether the rules that close this Mac to its VMs are installed, and at which version. */
   firewall?: () => { rules: string | null; daemon: boolean };
   /**
@@ -194,6 +225,7 @@ export async function runChecks(input: DoctorInput): Promise<Check[]> {
       : {}),
   });
 
+  let softnetTooOld = false;
   if (input.network === 'shared') {
     checks.push({
       id: 'network',
@@ -207,6 +239,7 @@ export async function runChecks(input: DoctorInput): Promise<Check[]> {
     const setuid = softnet !== null && softnetIsSetuidRoot(softnet);
     const softnetVersion = softnet === null ? null : await run('softnet', ['--version']);
     const current = softnetVersion === null || atLeast(softnetVersion, MIN_SOFTNET);
+    softnetTooOld = !current;
     checks.push({
       id: 'network',
       ok: setuid && current,
@@ -257,22 +290,41 @@ export async function runChecks(input: DoctorInput): Promise<Check[]> {
     }
   }
 
-  // A VM can always reach the Mac at its own gateway, for DHCP and DNS. The firewall rules
-  // are what keep it to those two (D21).
+  // A VM can always reach the Mac at its own gateway, where macOS answers its DNS. The
+  // firewall rules are what close the rest of the Mac to it (D21).
   const firewall = (input.firewall ?? readFirewall)();
-  const closed = firewall.daemon && (firewall.rules?.includes(FIREWALL_VERSION) ?? false);
+  const rules = firewallVersion(firewall.rules) ?? 0;
+  const closed = firewallCloses(firewall) && (rules >= FIREWALL_RULES || !softnetTooOld);
+  const install = { fix: `sudo sh ${FIREWALL_SCRIPT}`, sudo: [['sh', FIREWALL_SCRIPT]] };
   checks.push({
     id: 'firewall',
     ok: closed,
     title: 'Firewall',
     detail: closed
-      ? 'A VM reaches this Mac for DHCP and DNS only'
+      ? rules === FIREWALL_RULES
+        ? 'A VM reaches this Mac for DNS only'
+        : rules < FIREWALL_RULES
+          ? 'A VM reaches this Mac for DHCP and DNS only'
+          : "A newer minitart's rules keep VMs off this Mac"
       : firewall.rules === null
         ? 'A job can reach what this Mac serves to every network (AirPlay, Handoff, sharing)'
         : 'The firewall rules are from an older minitart, or are not loaded at boot',
-    fix: closed ? null : `sudo sh ${FIREWALL_SCRIPT}`,
-    ...(closed ? {} : { sudo: [['sh', FIREWALL_SCRIPT]] }),
+    ...(closed ? { fix: null } : install),
   });
+  // Advice, as those rules close the Mac too. Not on the shared network, where it is the Mac
+  // that answers a VM's DHCP.
+  const shared = input.network === 'shared' || input.sharedService === true;
+  if (closed && rules < FIREWALL_RULES && !shared) {
+    checks.push({
+      id: 'firewall-rules',
+      ok: false,
+      optional: true,
+      title: 'Firewall rule',
+      detail:
+        "A newer firewall rule is out: it lets a VM reach this Mac for DNS only. Your own VMs on macOS's shared network are expected to get no address behind it",
+      ...install,
+    });
+  }
 
   for (const pool of ['linux', 'macos'] as const satisfies readonly Pool[]) {
     const name = input.settings[pool].image;
@@ -436,9 +488,26 @@ export function blockedBy(checks: readonly Check[], network: Network): string | 
 }
 
 /** Whether the firewall rule's files are in place, for commands that boot a VM by themselves. */
-export function firewallInstalled(): boolean {
-  const firewall = readFirewall();
-  return firewall.daemon && (firewall.rules?.includes(FIREWALL_VERSION) ?? false);
+export function firewallInstalled(firewall = readFirewall()): boolean {
+  return firewallCloses(firewall);
+}
+
+/** Whether the Mac is set up: what is only advice does not count against it. */
+export function allPass(checks: readonly Check[]): boolean {
+  return checks.every((check) => check.ok || check.optional);
+}
+
+/**
+ * The checks as `doctor --fix` acts on them. Without a terminal nobody can type the password (a
+ * script, an upgrade run by one): there, a fix that is only advice stays a note, and `sudo` is
+ * not asked for it.
+ */
+export function fixable(checks: readonly Check[], terminal: boolean): Check[] {
+  return checks.map((check) => {
+    const asked = { ...check };
+    if (check.optional && !terminal) delete asked.sudo;
+    return asked;
+  });
 }
 
 /**
