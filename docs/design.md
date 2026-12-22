@@ -148,8 +148,8 @@ follow `prefers-color-scheme`; the dark values are chosen, not inverted.
   and the page goes down a line from its workflow to its VM and to the VM's end
   ([D35](decisions/D35-the-site-publishes-the-docs.md)). The sections after it are for whoever
   wants to check, compare or install.
-- **Raspberry is that job, and what is to be pressed.** Its ring, its name, the line, its VM
-  and what the VM reaches are `--accent`. What the VM does not reach is `--muted`.
+- **Raspberry is that job, and a filled button.** Its ring, its name, the line, its VM and what
+  the VM reaches are `--accent`. What the VM does not reach is `--muted`.
 - **The rose tint** (`--rose`, in `site/src/styles/landing.css`) is the ground of what belongs
   to the job: 8% of `--accent` over `--bg`, 13% in the dark. Text on it stays `--ink`, `--body`
   or `--muted`.
@@ -157,10 +157,18 @@ follow `prefers-color-scheme`; the dark values are chosen, not inverted.
   photographed together from the demo, and `site/src/moment.ts` says what they show, for the
   menu, the alt texts and the job's name. The menu bar's menu is HTML, so that it is sharp and
   follows the theme; to a screen reader it is one image, and nothing in it takes the focus.
-- **A phone gets the phone's picture.** Under 760px the desktop's is neither shown nor
-  downloaded, and the job's name is beside its bar on the phone's timeline instead.
-- **A command has a copy button**, which says "Copied" where it is and to a screen reader.
-  Without JavaScript there is no button, and the command is text to select.
+- **A phone gets a part of the desktop's window it can read**, up to 600px: the headline and the
+  timeline, photographed in a narrower window, never the whole picture made small. The window
+  goes on past the edge of the page, and a phone stands in front of what comes after the
+  timeline. The job's name is beside its bar there, since its row is below the picture.
+- **Up to 760px everything starts at the left edge**, and the line is one thread down it: from the
+  job's name, past each step, down the VM's wall, to where the machine ends. "Try the demo" is
+  the filled button there, and "Set it up" the button on a wider page: a phone installs nothing.
+- **A command is copied by an icon in its box's top corner**, in `--muted`, which turns into a tick
+  for two seconds and says "Copied" to a screen reader. Its place is its own: no text goes under
+  it. On touch it takes 44px of finger. Without JavaScript there is no button, and the command
+  is text to select. Up to 760px a command keeps to its line and scrolls in its box, by
+  keyboard too.
 - **The page is 1168px wide**, and so is the header of every page. The docs keep a column of
   text no wider than it reads well. From 1300px the pictures reach past the page's edges.
 - **The line is drawn as it scrolls into view**, the one motion on the page that no change of

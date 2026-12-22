@@ -67,30 +67,44 @@ const SELFTEST = [
           When the job ends, the VM is deleted.
         </p>
         <div class="install">
-          <Command lines={INSTALL} what="the two install commands" />
+          <Command lines={INSTALL} what="the install commands" />
           <p>For Apple silicon Macs on macOS 26 or newer.</p>
         </div>
         <p class="actions">
-          <a class="button quiet" href="#set-it-up">Set it up</a>
-          <a href="https://demo.minitart.dev">Try the demo</a>
+          <a class="setup-link" href="#set-it-up">Set it up</a>
+          <a class="demo-link" href="https://demo.minitart.dev">Try the demo</a>
           <a href="https://github.com/zurfyx/minitart">Read the code</a>
         </p>
       </section>
 
       <section class="devices">
         <div class="desktop">
-          <picture>
-            <source srcset="/dashboard-dark.png" media="(prefers-color-scheme: dark)" />
-            {/* Lazy for a phone's sake: it hides this picture, and so never downloads it. */}
-            <img
-              src="/dashboard-light.png"
-              width="1280"
-              height="800"
-              loading="lazy"
-              alt={`The minitart dashboard: ${HEADLINE_ALT}, a timeline of the last hour of VMs, and the Mac’s CPU, memory, network, disk and GPU.`}
-            />
-          </picture>
-          <span class="ring" aria-hidden="true"></span>
+          <div class="view">
+            <picture>
+              {/* A phone gets the part it can read, from a narrower window of the same moment. */}
+              <source
+                srcset="/dashboard-part-dark.png"
+                media="(max-width: 600px) and (prefers-color-scheme: dark)"
+                width="1266"
+                height="2148"
+              />
+              <source
+                srcset="/dashboard-part-light.png"
+                media="(max-width: 600px)"
+                width="1266"
+                height="2148"
+              />
+              <source srcset="/dashboard-dark.png" media="(prefers-color-scheme: dark)" />
+              <img
+                src="/dashboard-light.png"
+                width="1280"
+                height="800"
+                alt={`The minitart dashboard: ${HEADLINE_ALT}, a timeline of the last hour of VMs, and how busy the Mac is.`}
+              />
+            </picture>
+            <span class="ring" aria-hidden="true"></span>
+            <span class="tag" aria-hidden="true">{FOLLOWED.name}</span>
+          </div>
         </div>
         <Phone />
         <div class="caption">
@@ -154,7 +168,7 @@ const SELFTEST = [
                 <li>
                   <b>ok</b>{' '}
                   <span>
-                    {what}: {saw} <i>(should be {want})</i>
+                    {what}: {saw}<i>{` (should be ${want})`}</i>
                   </span>
                 </li>
               ))
@@ -232,7 +246,7 @@ const SELFTEST = [
         <div>
           <h2>Set it up</h2>
           <p>{FIRST_START.lead}</p>
-          <Command lines={INSTALL} what="the two install commands" small />
+          <Command lines={INSTALL} what="the install commands" small />
         </div>
         <ol role="list">
           {

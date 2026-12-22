@@ -1,7 +1,10 @@
 ---
 // The dashboard on a phone: the screenshot in a drawn handset, its lower end cut by the page.
-import { FOLLOWED, HEADLINE_ALT } from '../moment.ts';
+import { HEADLINE_ALT } from '../moment.ts';
 import StatusIcons from './StatusIcons.astro';
+
+// As wide as landing.css makes it (--w).
+const SIZES = '(max-width: 600px) 113px, (max-width: 760px) 22vw, (max-width: 1299px) 200px, 268px';
 ---
 
 <div class="phone">
@@ -14,15 +17,20 @@ import StatusIcons from './StatusIcons.astro';
       </div>
       <div class="screen">
         <picture>
-          <source srcset="/phone-dark.png" media="(prefers-color-scheme: dark)" />
+          <source
+            srcset="/phone-small-dark.png 340w, /phone-dark.png 1170w"
+            sizes={SIZES}
+            media="(prefers-color-scheme: dark)"
+          />
           <img
             src="/phone-light.png"
+            srcset="/phone-small-light.png 340w, /phone-light.png 1170w"
+            sizes={SIZES}
             width="390"
             height="797"
             alt={`The dashboard on a phone: ${HEADLINE_ALT}, and the last hour of VMs.`}
           />
         </picture>
-        <span class="tag" aria-hidden="true">{FOLLOWED.name}</span>
       </div>
     </div>
   </div>

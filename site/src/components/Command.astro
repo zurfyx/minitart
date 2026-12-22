@@ -1,19 +1,20 @@
 ---
-// A command to copy, a line each. The button works by script: without one the page hides it
-// (index.astro's <noscript>), and until then its place is kept, so nothing moves.
+// A command to copy, a line each, with the copy button in the box's top corner. The button works
+// by script: without one the page hides it (index.astro's <noscript>), and until then its place
+// is kept, so nothing moves.
 interface Props {
   lines: string[];
-  /** What the button copies, for a screen reader: "Copy" is followed by it. */
+  /** What it is, for a screen reader: "Copy" is followed by it. */
   what: string;
   small?: boolean;
 }
 const { lines, what, small = false } = Astro.props;
-// A narrow page breaks a line between words. One too long for a phone may break inside.
+// Where a line wraps, it is between words. One too long for that may break inside.
 const LONG = 26;
 ---
 
 <div class:list={['command', { small, prompt: lines.length > 1 }]}>
-  <code>
+  <code data-what={what}>
     {
       lines.map((line) => (
         <span class="line">
@@ -27,39 +28,57 @@ const LONG = 26;
       ))
     }
   </code>
-  <button type="button" data-copy={lines.join('\n')}>
-    <span class="label">Copy</span><span class="visually-hidden">{` ${what}`}</span>
+  <button type="button" aria-label={`Copy ${what}`} data-copy={lines.join('\n')}>
+    <svg class="copy" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+      <rect x="5.75" y="5.75" width="8.5" height="8.5" rx="1.75"></rect>
+      <path d="M3.5 10.25h-.25a1.5 1.5 0 0 1-1.5-1.5v-5.5a1.5 1.5 0 0 1 1.5-1.5h5.5a1.5 1.5 0 0 1 1.5 1.5v.25"
+      ></path>
+    </svg>
+    <svg class="tick" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+      <path d="M2.75 8.5l3.5 3.5 7-7.5"></path>
+    </svg>
   </button>
 </div>
 
 <script>
-  // Says what happened to who cannot see the button's label change.
+  // Says what happened: the button only changes its icon.
   const status = document.createElement('p');
   status.className = 'visually-hidden';
   status.setAttribute('role', 'status');
   document.body.append(status);
+  const say = (sentence: string) => {
+    // Emptied first, so that copying twice is said twice.
+    status.textContent = '';
+    window.setTimeout(() => (status.textContent = sentence), 50);
+  };
 
   for (const button of document.querySelectorAll<HTMLButtonElement>('.command button')) {
-    const label = button.querySelector('.label')!;
+    const code = button.previousElementSibling as HTMLElement;
     let timer: number | undefined;
-    const say = (word: string, sentence: string) => {
-      label.textContent = word;
-      // Emptied first, so that copying twice is said twice.
-      status.textContent = '';
-      window.setTimeout(() => (status.textContent = sentence), 50);
-      window.clearTimeout(timer);
-      timer = window.setTimeout(() => (label.textContent = 'Copy'), 2500);
-    };
     button.addEventListener('click', async () => {
       try {
         await navigator.clipboard.writeText(button.dataset.copy!);
-        say('Copied', 'Copied');
+        button.dataset.state = 'copied';
+        window.clearTimeout(timer);
+        timer = window.setTimeout(() => (button.dataset.state = 'ready'), 2000);
+        say('Copied');
       } catch {
         // The browser refused: the command is selected instead, one key away from copied.
-        window.getSelection()?.selectAllChildren(button.previousElementSibling!);
-        say('Selected', 'Selected, ready to copy');
+        window.getSelection()?.selectAllChildren(code);
+        say('Selected, ready to copy');
       }
     });
-    button.dataset.ready = '';
+    button.dataset.state = 'ready';
+
+    // A line longer than its box scrolls, by keyboard too: then, and only then, it takes the focus.
+    new ResizeObserver(() => {
+      if (code.scrollWidth > code.clientWidth) {
+        code.tabIndex = 0;
+        code.setAttribute('role', 'group');
+        code.setAttribute('aria-label', code.dataset.what!);
+      } else {
+        for (const name of ['tabindex', 'role', 'aria-label']) code.removeAttribute(name);
+      }
+    }).observe(code);
   }
 </script>
