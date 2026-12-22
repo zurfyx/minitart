@@ -1151,7 +1151,7 @@ dd {
 
   /* A desktop's window at a size that can be read here. It goes on past the edge of the page, and
      what is in it slides under its bar, from the rail's right to the picture's. The phone stands
-     whole beside the caption, over no more than the window's last, cut row. */
+     whole beside the caption, over no more than the line the window's edge cuts. */
   .devices {
     --w: 113px;
     /* The picture at 0.8 of its size, less its rail and the space above its headline. */
@@ -1159,7 +1159,7 @@ dd {
     --rail: 198px;
     --above: 16px;
 
-    grid-template-columns: minmax(0, 1fr) var(--w);
+    grid-template-columns: minmax(0, 1fr) calc(var(--w) + 24px);
     column-gap: 20px;
     margin-right: -24px;
   }
@@ -1198,7 +1198,7 @@ dd {
     order: 1;
     align-self: start;
     height: auto;
-    margin: -34px 24px 0 0;
+    margin: -12px 24px 0 0;
     padding: 0;
     overflow: visible;
   }
