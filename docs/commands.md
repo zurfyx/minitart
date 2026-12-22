@@ -7,21 +7,22 @@ checkout runs the same commands as `node src/main.ts`, followed by the same word
 
 ## `minitart start`
 
-Run the manager and its dashboard.
+Set this Mac up if it is not, and keep minitart running.
 
 | Flag | What it does |
 | ---- | ------------ |
 | `--port <n>` | The dashboard's port (default 4141) |
+| `--foreground` | Run in this window until you stop it, and set nothing up |
 | `--unsafe-shared-network` | Let VMs reach your LAN (for trying minitart out only) |
 | `--demo` | Made-up jobs and VMs, to look at the dashboard |
 
 ## `minitart doctor`
 
-Check that this Mac is set up.
+Check this Mac, and say what is wrong.
 
 | Flag | What it does |
 | ---- | ------------ |
-| `--fix` | Run the fixes that need the Mac's password, asking for it |
+| `--fix` | Put right what is wrong, asking for the Mac's password when needed |
 
 ## `minitart upgrade`
 

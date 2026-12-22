@@ -35,6 +35,10 @@ final class HeadlineTests: XCTestCase {
       let said = headline(makeState(fields))
       XCTAssertEqual(said.lead, expected["lead"] as? String, one["case"] as! String)
       XCTAssertEqual(said.point, expected["point"] as? String, one["case"] as! String)
+      // What Health counts is what the mark asks for. The jobs here have waited no time at all.
+      if let toDo = one["toDo"] as? Int {
+        XCTAssertEqual(needsOwner(makeState(fields), now: Date(timeIntervalSince1970: 0)), toDo > 0, one["case"] as! String)
+      }
     }
   }
 }
@@ -83,6 +87,23 @@ final class LabelTests: XCTestCase {
     let state = makeState(["health": health])
     XCTAssertTrue(needsOwner(state))
     XCTAssertEqual(missingSteps(state), ["Firewall"], "only what doctor --fix can put right")
+  }
+
+  func testAMacNeverSetUpIsOfferedTheSetupAndOneThatBrokeTheRepair() {
+    let check = { (id: String, ok: Bool, by: String?) -> [String: Any] in
+      var check: [String: Any] = ["id": id, "ok": ok, "title": id.capitalized, "detail": "x", "sudo": [["true"]]]
+      if let by { check["by"] = by }
+      return check
+    }
+    let offer = { (health: [[String: Any]]) in setupOffer(makeState(["health": health])) }
+    XCTAssertEqual(offer([check("network", false, "minitart start"), check("firewall", false, "minitart start")]), .finish)
+    XCTAssertEqual(offer([check("network", false, "minitart doctor --fix")]), .repair(["Network"]))
+    // A minitart older than this names no command: its `start` sets nothing up.
+    XCTAssertEqual(offer([check("network", false, nil)]), .repair(["Network"]))
+    XCTAssertNil(offer([check("network", true, nil)]))
+    XCTAssertEqual(SetupOffer.finish.command, "minitart start")
+    // What the dashboard answers is never run: only one of the two commands is.
+    XCTAssertEqual(offer([check("network", false, "rm -rf /")])?.command, "minitart doctor --fix")
   }
 
   func testARunnerGitHubStopsGivingJobsAsksForTheOwner() {

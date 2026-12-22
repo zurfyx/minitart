@@ -76,6 +76,9 @@ public struct State: Decodable, Sendable {
     /// Present when `minitart doctor --fix` can put it right: commands, some with the password.
     public var sudo: [[String]]?
     public var commands: [Present]?
+    /// The minitart command that does it: `minitart start` on a Mac never set up. Absent from
+    /// a minitart whose `start` does not set the Mac up.
+    public var by: String?
 
     public var fixable: Bool { sudo != nil || commands != nil }
   }

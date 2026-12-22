@@ -109,7 +109,8 @@ is kept.
 | `src/api.ts`                                                                 | What the dashboard's API answers, apart from HTTP, for the server and the demo (D28)                                            |
 | `src/tailnet.ts`                                                             | The tailnet names Tailscale forwards to the dashboard                                                                           |
 | `src/settings.ts`                                                            | Defaults from the machine; validation of what the dashboard saves                                                               |
-| `src/doctor.ts`                                                              | Is this Mac set up the way the security model assumes                                                                           |
+| `src/doctor.ts`                                                              | Is this Mac set up the way the security model assumes, and the commands that make it so                                         |
+| `src/first-start.ts`                                                         | `minitart start` typed in a terminal: the setup, one question, and the hand-over to the service (D37)                           |
 | `src/memory.ts`                                                              | What macOS has to spare for a new VM                                                                                            |
 | `src/selftest.ts`                                                            | Boots a VM and checks what it can reach                                                                                         |
 | `src/image.ts`                                                               | Builds the image job VMs are cloned from: the base (`images/*.sh`), GitHub's part (`images/github/*.sh`), and what it has       |
@@ -120,7 +121,7 @@ is kept.
 | `src/version.ts`                                                             | The version a release wrote, or `0.0.0-dev` for a checkout                                                                      |
 | `src/site.ts`                                                                | The website's address (D15), for the usage text, the App's manifest and the demo's banner                                       |
 | `src/testing/`                                                               | A GitHub and a Tart in memory, for the tests and `--demo`                                                                       |
-| `firewall/`                                                                  | The pf rule that lets a VM reach the Mac for DHCP and DNS only                                                                  |
+| `firewall/`                                                                  | The pf rule that lets a VM reach the Mac for DNS only                                                                           |
 | `src/resources.ts`                                                           | CPU, memory, network, disk (its space, and what the Mac reads and writes, D33) and GPU over the last hour, for the charts       |
 | `src/samples.ts`                                                             | Each minute of the charts, its average and peak, kept in `history.db` (D27)                                                     |
 | `src/history-view.ts`                                                        | The History view's range: steps that fit it, VMs up in each (D27)                                                               |

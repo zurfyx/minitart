@@ -6,7 +6,7 @@ import { existsSync, lstatSync, readFileSync, realpathSync, statfsSync, statSync
 import { homedir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { Pool, Settings } from './settings.ts';
+import { IMAGES, type Pool, type Settings } from './settings.ts';
 import type { TailnetName } from './tailnet.ts';
 import type { Network } from './tart.ts';
 import { atLeast, deadlineClause, SOON_MS, type Deadline } from './runner-deadline.ts';
@@ -33,7 +33,17 @@ export interface Check {
    * not stop the rest.
    */
   commands?: { argv: string[]; mayFail?: boolean }[];
+  /**
+   * The minitart command that does it for the owner: START on a Mac that was never set up,
+   * REPAIR where something broke since. The menu bar app reads it too.
+   */
+  by?: string;
 }
+
+/** What sets a Mac up the first time (D37). */
+export const START = 'minitart start';
+/** What puts right a Mac that was set up. */
+export const REPAIR = 'minitart doctor --fix';
 
 /**
  * Installing Tart or Softnet from their tap. Homebrew refuses a formula from a tap it has
@@ -53,11 +63,37 @@ function brewInstall(formula: 'tart' | 'softnet'): { argv: string[]; mayFail?: b
 
 /** Older versions have bugs minitart would hit: leaked sockets and a spinning `exec -i`. */
 export const MIN_TART = '2.42.0';
-/** Older versions drop packets. */
+/**
+ * Older versions drop packets. Since 0.24 Softnet also answers a VM's DHCP itself, so DHCP
+ * never reaches the Mac: the firewall rules let DNS alone through, and the ones from before
+ * that let DHCP in too are no worse (D21). Do not lower this below 0.24.
+ */
 export const MIN_SOFTNET = '0.24.1';
 const MIN_FREE_DISK_GB = 30;
-/** The first line firewall/install.sh writes. A change to the rules changes the version. */
-export const FIREWALL_VERSION = 'minitart firewall v1';
+/** The version of the rules firewall/install.sh writes. A change to the rules changes it. */
+const FIREWALL_RULES = 2;
+/** The first line firewall/install.sh writes. */
+export const FIREWALL_VERSION = `minitart firewall v${FIREWALL_RULES}`;
+/**
+ * The oldest rules that still close this Mac to its VMs. All that v1 lets in beyond v2 is DHCP,
+ * and nothing asks the Mac for that from behind a Softnet of MIN_SOFTNET or later, which
+ * answers it itself (D21). So `runChecks` does not count v1 beside a Softnet known to be older,
+ * and the network's own check stops every VM there too.
+ */
+const OLDEST_FIREWALL_RULES = 1;
+
+/** The version of the rules a file holds, from its first line; null when it does not say. */
+export function firewallVersion(rules: string | null): number | null {
+  const version = /^# minitart firewall v(\d+)\./.exec(rules ?? '')?.[1];
+  return version === undefined ? null : Number(version);
+}
+
+/** Whether these rules close this Mac to its VMs. A newer minitart's do. */
+function firewallCloses(firewall: { rules: string | null; daemon: boolean }): boolean {
+  const version = firewallVersion(firewall.rules);
+  return firewall.daemon && version !== null && version >= OLDEST_FIREWALL_RULES;
+}
+
 const FIREWALL_SCRIPT = lasting(fileURLToPath(new URL('../firewall/install.sh', import.meta.url)));
 
 export { atLeast };
@@ -75,6 +111,11 @@ export interface DoctorInput {
   /** Names of the VMs and images Tart has, or `null` when Tart could not be asked. */
   images: ReadonlySet<string> | null;
   hasApp: boolean;
+  /**
+   * The kinds no image was ever built for, by minitart's own record. Absent when that is not
+   * known: an image that is missing is then taken for one that is gone.
+   */
+  neverBuilt?: ReadonlySet<Pool>;
   /** Runs a command and resolves with its output, or `null` when it fails. */
   run?: (command: string, args: string[]) => Promise<string | null>;
   /** Whether a program of this name is on the PATH. */
@@ -84,6 +125,11 @@ export interface DoctorInput {
    * when it did not install it), or `null` when it is not installed.
    */
   softnet?: () => Softnet | null;
+  /**
+   * Whether minitart's service here runs on the shared network, whatever this command was told:
+   * `minitart upgrade` runs `doctor --fix` with no flags.
+   */
+  sharedService?: boolean;
   /** Whether the rules that close this Mac to its VMs are installed, and at which version. */
   firewall?: () => { rules: string | null; daemon: boolean };
   /**
@@ -194,6 +240,7 @@ export async function runChecks(input: DoctorInput): Promise<Check[]> {
       : {}),
   });
 
+  let softnetTooOld = false;
   if (input.network === 'shared') {
     checks.push({
       id: 'network',
@@ -207,6 +254,7 @@ export async function runChecks(input: DoctorInput): Promise<Check[]> {
     const setuid = softnet !== null && softnetIsSetuidRoot(softnet);
     const softnetVersion = softnet === null ? null : await run('softnet', ['--version']);
     const current = softnetVersion === null || atLeast(softnetVersion, MIN_SOFTNET);
+    softnetTooOld = !current;
     checks.push({
       id: 'network',
       ok: setuid && current,
@@ -257,32 +305,67 @@ export async function runChecks(input: DoctorInput): Promise<Check[]> {
     }
   }
 
-  // A VM can always reach the Mac at its own gateway, for DHCP and DNS. The firewall rules
-  // are what keep it to those two (D21).
+  // A VM can always reach the Mac at its own gateway, where macOS answers its DNS. The
+  // firewall rules are what close the rest of the Mac to it (D21).
   const firewall = (input.firewall ?? readFirewall)();
-  const closed = firewall.daemon && (firewall.rules?.includes(FIREWALL_VERSION) ?? false);
+  const rules = firewallVersion(firewall.rules) ?? 0;
+  const closed = firewallCloses(firewall) && (rules >= FIREWALL_RULES || !softnetTooOld);
+  const install = { fix: `sudo sh ${FIREWALL_SCRIPT}`, sudo: [['sh', FIREWALL_SCRIPT]] };
   checks.push({
     id: 'firewall',
     ok: closed,
     title: 'Firewall',
     detail: closed
-      ? 'A VM reaches this Mac for DHCP and DNS only'
+      ? rules === FIREWALL_RULES
+        ? 'A VM reaches this Mac for DNS only'
+        : rules < FIREWALL_RULES
+          ? 'A VM reaches this Mac for DHCP and DNS only'
+          : "A newer minitart's rules keep VMs off this Mac"
       : firewall.rules === null
         ? 'A job can reach what this Mac serves to every network (AirPlay, Handoff, sharing)'
         : 'The firewall rules are from an older minitart, or are not loaded at boot',
-    fix: closed ? null : `sudo sh ${FIREWALL_SCRIPT}`,
-    ...(closed ? {} : { sudo: [['sh', FIREWALL_SCRIPT]] }),
+    ...(closed ? { fix: null } : install),
   });
+  // Advice, as those rules close the Mac too. Not on the shared network, where it is the Mac
+  // that answers a VM's DHCP.
+  const shared = input.network === 'shared' || input.sharedService === true;
+  if (closed && rules < FIREWALL_RULES && !shared) {
+    checks.push({
+      id: 'firewall-rules',
+      ok: false,
+      optional: true,
+      title: 'Firewall rule',
+      detail:
+        "A newer firewall rule is out: it lets a VM reach this Mac for DNS only. Your own VMs on macOS's shared network are expected to get no address behind it",
+      ...install,
+    });
+  }
 
   for (const pool of ['linux', 'macos'] as const satisfies readonly Pool[]) {
     const name = input.settings[pool].image;
     const off = input.settings[pool].max === 0;
     const present = input.images?.has(name) ?? false;
+    // The setup builds the Linux image. The macOS one is a long download, for macOS jobs alone:
+    // until there is one (`withQueue`), not having built it is no fault. One that is gone is, and
+    // so is one the owner named that is not there.
+    const later =
+      pool === 'macos' &&
+      !present &&
+      !off &&
+      name === IMAGES[pool] &&
+      input.neverBuilt?.has(pool) === true;
     checks.push({
       id: `image-${pool}`,
       ok: present || off,
+      ...(later ? { optional: true } : {}),
       title: pool === 'linux' ? 'Linux image' : 'macOS image',
-      detail: off ? 'Turned off' : present ? name : `${name} has not been built`,
+      detail: off
+        ? 'Turned off'
+        : present
+          ? name
+          : later
+            ? 'Not built: only macOS jobs need it'
+            : `${name} has not been built`,
       fix: present || off ? null : `minitart image build ${pool}`,
     });
     const runner = runnerCheck(pool, input.runners, input.now ?? Date.now());
@@ -379,6 +462,15 @@ export async function runChecks(input: DoctorInput): Promise<Check[]> {
       fix: free >= MIN_FREE_DISK_GB ? null : 'Free some space: tart prune, or delete old images',
     });
   }
+  // The firewall's daemon outlasts upgrades. A first setup adds it only once Tart and Softnet are
+  // in order (first-start.ts), and only once its rules are loaded: with none, no setup was ever
+  // finished.
+  const by = firewall.daemon ? REPAIR : START;
+  for (const check of checks) {
+    if (check.ok || check.optional) continue;
+    const does = check.sudo !== undefined || check.commands !== undefined;
+    if (does || (by === START && check.id === 'image-linux')) check.by = by;
+  }
   return checks;
 }
 
@@ -413,6 +505,15 @@ function onPath(name: string): boolean {
   return (process.env['PATH'] ?? '').split(delimiter).some((dir) => existsSync(join(dir, name)));
 }
 
+/** The checks as they stand while jobs of these kinds wait: an image one waits for is needed. */
+export function withQueue(checks: Check[], queued: ReadonlySet<Pool>): Check[] {
+  if (!queued.has('macos')) return checks;
+  return checks.map((check) => {
+    if (check.id !== 'image-macos' || check.ok || !check.optional) return check;
+    return { ...check, optional: false, detail: 'Not built, and a macOS job waits for it' };
+  });
+}
+
 /**
  * Why no VM may be started, from the checks: `null` when the Mac is set up to isolate one.
  * A VM that would not be isolated is not started at all (D04, D21); the owner who asked for
@@ -425,24 +526,53 @@ export function blockedBy(checks: readonly Check[], network: Network): string | 
     // Not knowing is not the same as being closed.
     if (found === undefined) return 'This Mac has not been checked yet';
     if (found.ok) continue;
+    if (found.by === START) {
+      return `This Mac is not set up yet (${found.title}). Run in Terminal: ${START}`;
+    }
     // `doctor --fix` when it can do it; the command itself when it cannot.
-    const how =
-      found.sudo !== undefined || found.commands !== undefined || found.fix === null
-        ? 'minitart doctor --fix'
-        : found.fix;
-    return `${found.title}: ${found.detail}. Run: ${how}`;
+    return `${found.title}: ${found.detail}. Run: ${found.by ?? found.fix ?? REPAIR}`;
   }
   return null;
 }
 
-/** Whether the firewall rule's files are in place, for commands that boot a VM by themselves. */
-export function firewallInstalled(): boolean {
-  const firewall = readFirewall();
-  return firewall.daemon && (firewall.rules?.includes(FIREWALL_VERSION) ?? false);
+/**
+ * What installs the firewall rule, or null when its files are in place: for commands that boot
+ * a VM by themselves.
+ */
+export function firewallMissing(firewall = readFirewall()): string | null {
+  if (firewallCloses(firewall)) return null;
+  return firewall.daemon ? REPAIR : START;
+}
+
+/** Whether the Mac is set up: what is only advice does not count against it. */
+export function allPass(checks: readonly Check[]): boolean {
+  return checks.every((check) => check.ok || check.optional);
 }
 
 /**
- * `doctor --fix`: installs what is missing, then runs the fixes that need root, checking
+ * The checks as `doctor --fix` acts on them. Without a terminal nobody can type the password (a
+ * script, an upgrade run by one): there, a fix that is only advice stays a note, and `sudo` is
+ * not asked for it.
+ */
+export function fixable(checks: readonly Check[], terminal: boolean): Check[] {
+  return checks.map((check) => {
+    const asked = { ...check };
+    if (check.optional && !terminal) delete asked.sudo;
+    return asked;
+  });
+}
+
+/** How `minitart start` has `applyFixes` run: only what was agreed to, in its own words. */
+export interface ApplyOptions {
+  /** Given the checks as they are now, too. */
+  allowed?: (check: Check, kind: 'commands' | 'sudo', checks: readonly Check[]) => boolean;
+  announce?: (check: Check, kind: 'commands' | 'sudo') => string;
+  /** A command that needed root failed, whatever the check says after it. */
+  failed?: (check: Check) => void;
+}
+
+/**
+ * `doctor --fix`, and the setup of `minitart start`: installs what is missing, then runs the fixes that need root, checking
  * again after each so that a fix one check's commands already made is not made twice.
  * `run` runs a command with the terminal attached and resolves with its exit code, or
  * `null` when the program itself was not found.
@@ -451,7 +581,9 @@ export async function applyFixes(
   check: () => Promise<Check[]>,
   run: (argv: string[]) => number | null,
   print: (line: string) => void,
+  options: ApplyOptions = {},
 ): Promise<Check[]> {
+  const announce = options.announce ?? ((check: Check) => `Fixing ${check.title}: ${check.detail}`);
   let checks = await check();
   const attempt = (argv: string[]): boolean => {
     print(`  ${argv.join(' ')}`);
@@ -461,12 +593,18 @@ export async function applyFixes(
   };
   const tried = new Set<string>();
   const next = (kind: 'commands' | 'sudo') =>
-    checks.find((c) => !c.ok && c[kind] !== undefined && !tried.has(`${kind} ${c.id}`));
+    checks.find(
+      (c) =>
+        !c.ok &&
+        c[kind] !== undefined &&
+        !tried.has(`${kind} ${c.id}`) &&
+        (options.allowed?.(c, kind, checks) ?? true),
+    );
 
   // What is missing is installed first: the checks that follow are about what it brought.
   for (let broken = next('commands'); broken; broken = next('commands')) {
     tried.add(`commands ${broken.id}`);
-    print(`Fixing ${broken.title}: ${broken.detail}`);
+    print(announce(broken, 'commands'));
     for (const { argv, mayFail } of broken.commands ?? []) {
       if (!attempt(argv) && !mayFail) break;
     }
@@ -475,9 +613,12 @@ export async function applyFixes(
   // Then what needs root; sudo asks for the password itself.
   for (let broken = next('sudo'); broken; broken = next('sudo')) {
     tried.add(`sudo ${broken.id}`);
-    print(`Fixing ${broken.title}: ${broken.detail}`);
+    print(announce(broken, 'sudo'));
     for (const argv of broken.sudo ?? []) {
-      if (!attempt(['sudo', ...argv])) break;
+      if (!attempt(['sudo', ...argv])) {
+        options.failed?.(broken);
+        break;
+      }
     }
     checks = await check();
   }

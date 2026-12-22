@@ -9,9 +9,11 @@ formula copies the source tree and adds a `minitart` command that runs it with N
 is still no build ([D07](D07-typescript-run-as-it-is.md)). `brew services` keeps it running.
 A checkout run with `node src/main.ts` stays a supported way to run it.
 
-Tart and Softnet are not dependencies of the formula. `minitart doctor --fix` installs them
-from their own tap when they are missing, so the install is two lines and nothing in them
-can be forgotten: `brew install zurfyx/tap/minitart`, then `minitart doctor --fix`.
+Tart and Softnet are not dependencies of the formula. The first `minitart start` installs them
+from their own tap, with the rest of the setup, after saying so and asking
+([D37](D37-the-first-start-sets-the-mac-up.md)). So the install is two lines and nothing in
+them can be forgotten: `brew install zurfyx/tap/minitart`, then `minitart start`. `minitart
+doctor --fix` runs the same commands, to repair a Mac that was set up.
 
 **Released by itself.** The source says version `0.0.0` and nobody edits it. Every push to
 `main` that changes what ships becomes the next patch release: checked again, packed into an
@@ -21,10 +23,10 @@ tested it (`docs/release.md`).
 
 **Upgraded with `minitart upgrade`**, in this order: running jobs finish and no new one
 starts (a drain); minitart, Tart and Softnet are upgraded together; `doctor --fix` puts back
-what the change undid as root, asking for the Mac's password once; minitart restarts.
-Softnet is kept pinned in Homebrew, so only this command replaces its binary. After a plain
-`brew upgrade`, minitart restarts by itself once its jobs are done
-([D36](D36-replaced-while-it-runs.md)).
+what the change undid as root and installs a newer firewall rule when there is one, asking
+for the Mac's password once; minitart restarts. Softnet is kept pinned in Homebrew, so only
+this command replaces its binary. After a plain `brew upgrade`, minitart restarts by itself
+once its jobs are done ([D36](D36-replaced-while-it-runs.md)).
 
 ## Why
 
@@ -38,7 +40,7 @@ would mean the build step D07 avoids.
 
 Tart and Softnet stay out of the formula's dependencies for three reasons. Homebrew stops an
 install that needs a formula from a tap it has not been told to trust, so one command would
-not have been enough anyway, and it would have ended in an error instead of a next step.
+not be enough anyway, and it would end in an error instead of a next step.
 Softnet needs a newer macOS than the tap's CI runs on. And a dependency Homebrew upgrades on
 its own is exactly what loses Softnet its permission.
 

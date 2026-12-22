@@ -22,12 +22,13 @@ class Minitart < Formula
 
   def caveats
     <<~EOS
-      One command sets the rest up:
-        minitart doctor --fix
+      Start it:
+        minitart start
 
-      It installs Tart and Softnet from their tap if they are missing, and does
-      the parts that need your password. `minitart doctor` alone only looks.
-      The whole setup, step by step: #{opt_pkgshare}/docs/setup.md
+      The first time, it lists what it changes on this Mac, and asks first. Then
+      it starts the service for you, and opens the dashboard: you do not need the
+      `brew services start` that Homebrew names below.
+      More: #{opt_pkgshare}/docs/setup.md
 
       To upgrade, run `minitart upgrade`: it waits for running jobs, and upgrades
       Tart and Softnet with it. After a plain `brew upgrade`, minitart restarts

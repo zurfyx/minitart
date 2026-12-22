@@ -3,7 +3,7 @@
 // logged-in session.
 
 import { execFile } from 'node:child_process';
-import { mkdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, userInfo } from 'node:os';
 import { delimiter, dirname, isAbsolute, join } from 'node:path';
 
@@ -26,6 +26,39 @@ export function plistPath(home = homedir()): string {
 const escape = (text: string) =>
   text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
 
+/** The folders a service has to be told of: launchd passes on nothing of the shell's. */
+export function foldersElsewhere(
+  env: NodeJS.ProcessEnv = process.env,
+  user = homedir(),
+): { home?: string; tartHome?: string } {
+  const moved = (value: string | undefined, usual: string) =>
+    value && value !== join(user, usual) ? value : null;
+  const home = moved(env['MINITART_HOME'], '.minitart');
+  const tartHome = moved(env['TART_HOME'], '.tart');
+  return { ...(home ? { home } : {}), ...(tartHome ? { tartHome } : {}) };
+}
+
+/**
+ * Where an earlier LaunchAgent was told minitart's and Tart's files are, for this process to
+ * look there too: the shell that restarts it may not know.
+ */
+export function keepFolders(plist: string | null, env: NodeJS.ProcessEnv = process.env): void {
+  for (const key of ['MINITART_HOME', 'TART_HOME']) {
+    const kept = new RegExp(`<key>${key}</key>\\s*<string>([^<]+)</string>`).exec(plist ?? '')?.[1];
+    if (kept === undefined || env[key] !== undefined) continue;
+    env[key] = kept.replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&amp;', '&');
+  }
+}
+
+/** The LaunchAgent of `minitart service install`, as written, or null when there is none. */
+export function ownPlist(): string | null {
+  try {
+    return readFileSync(plistPath(), 'utf8');
+  } catch {
+    return null;
+  }
+}
+
 export function plist(options: {
   node: string;
   main: string;
@@ -34,10 +67,14 @@ export function plist(options: {
   path: string;
   /** Where minitart keeps its files, when that is not ~/.minitart. */
   home?: string;
+  /** Where Tart keeps its VMs and images, when that is not ~/.tart. */
+  tartHome?: string;
 }): string {
   const args = [options.node, options.main, 'start', ...options.args]
     .map((arg) => `    <string>${escape(arg)}</string>`)
     .join('\n');
+  const folder = (key: string, path: string | undefined) =>
+    path === undefined ? '' : `\n    <key>${key}</key>\n    <string>${escape(path)}</string>`;
   return `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -51,11 +88,7 @@ ${args}
   <key>EnvironmentVariables</key>
   <dict>
     <key>PATH</key>
-    <string>${escape(options.path)}</string>${
-      options.home === undefined
-        ? ''
-        : `\n    <key>MINITART_HOME</key>\n    <string>${escape(options.home)}</string>`
-    }
+    <string>${escape(options.path)}</string>${folder('MINITART_HOME', options.home)}${folder('TART_HOME', options.tartHome)}
   </dict>
   <key>RunAtLoad</key>
   <true/>
@@ -135,7 +168,7 @@ export async function installService(options: {
       args: options.args,
       log: options.log,
       path: [...new Set([dirname(node), ...SYSTEM_PATH])].join(':'),
-      ...(process.env['MINITART_HOME'] ? { home: process.env['MINITART_HOME'] } : {}),
+      ...foldersElsewhere(),
     }),
   );
   await launchctl(['bootout', `${domain}/${LABEL}`]);

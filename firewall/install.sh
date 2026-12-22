@@ -1,5 +1,5 @@
 #!/bin/sh
-# Lets a VM reach this Mac for DHCP and DNS, and for nothing else (D21).
+# Lets a VM reach this Mac for DNS, and for nothing else (D21).
 #
 #   sudo sh firewall/install.sh
 #
@@ -12,6 +12,10 @@
 #   /Library/LaunchDaemons/sh.rovira.minitart.firewall.plist  loads them at every boot
 # The rules go in an anchor under "com.apple/*", which macOS's own /etc/pf.conf already
 # evaluates, so that file is not touched and a macOS update does not undo this.
+#
+# On macOS's own shared network the Mac answers DHCP, and this drops the question: a VM of your
+# own there is expected to get no address. docs/setup.md, "A VM of your
+# own gets no address", says how to go back.
 #
 # Undo it with: sudo sh firewall/uninstall.sh
 set -eu
@@ -32,15 +36,15 @@ trap 'rm -f "$NEW"' EXIT
 # than twenty-eight VMs at once (src/settings.ts counts against this list); thirty-two
 # names leave room. A rule for an interface that does not exist yet waits for it.
 {
-  echo "# minitart firewall v1. Written by firewall/install.sh; do not edit, run it again."
-  echo "# A VM reaches this Mac for DHCP and DNS, and for nothing else."
+  echo "# minitart firewall v2. Written by firewall/install.sh; do not edit, run it again."
+  echo "# A VM reaches this Mac for DNS, and for nothing else."
   n=100
   while [ "$n" -le 131 ]; do
     # What the Mac starts toward a VM is its own business, and its answers come back.
     echo "pass  out quick on bridge$n keep state"
-    # DHCP, which is asked for by broadcast, and DNS.
-    echo "pass  in quick on bridge$n proto udp from any to { (bridge$n), 255.255.255.255 } port { 53, 67 }"
-    echo "pass  in quick on bridge$n proto tcp from any to (bridge$n) port 53"
+    # DNS, which macOS answers at the VM's gateway. DHCP never reaches the Mac: Softnet
+    # answers it itself (0.24 and later, which doctor requires).
+    echo "pass  in quick on bridge$n proto { udp tcp } from any to (bridge$n) port 53"
     # Everything else addressed to the Mac on this network: to it, to all, to groups.
     echo "block in quick on bridge$n from any to { (bridge$n), (bridge$n:broadcast), 255.255.255.255, 224.0.0.0/4, ff00::/8 }"
     n=$((n + 1))
@@ -54,8 +58,27 @@ if ! /sbin/pfctl -n -a "$NAME" -f "$NEW" 2>/dev/null; then
   exit 1
 fi
 
+# The daemon's file comes last, once the rules are loaded: it is what minitart takes for a rule
+# that works. Whatever stops this halfway, minitart then starts no VM.
+rm -f "$DAEMON"
 install -m 644 -o root -g wheel "$NEW" "$ANCHOR"
-cat > "$DAEMON" <<PLIST
+
+# Loaded now, before launchd is told, so the two never load the same anchor at once. pfctl
+# always warns on stderr that -f could flush the system's rules; with -a it touches only
+# this anchor, so the warning is dropped and the exit status is what counts.
+/sbin/pfctl -E 2>/dev/null || true
+if ! /sbin/pfctl -a "$NAME" -f "$ANCHOR" 2>/dev/null; then
+  echo "pf did not load the rules:" >&2
+  /sbin/pfctl -a "$NAME" -f "$ANCHOR" >&2 || true
+  exit 1
+fi
+RULES=$(/sbin/pfctl -a "$NAME" -sr 2>/dev/null | wc -l | tr -d ' ')
+if [ "$RULES" -eq 0 ]; then
+  echo "pf shows no rules in $NAME. Nothing is being blocked." >&2
+  exit 1
+fi
+
+cat > "$NEW" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -73,25 +96,9 @@ cat > "$DAEMON" <<PLIST
 </dict>
 </plist>
 PLIST
-chmod 644 "$DAEMON"
-chown root:wheel "$DAEMON"
-
-# Loaded now, before launchd is told, so the two never load the same anchor at once. pfctl
-# always warns on stderr that -f could flush the system's rules; with -a it touches only
-# this anchor, so the warning is dropped and the exit status is what counts.
-/sbin/pfctl -E 2>/dev/null || true
-if ! /sbin/pfctl -a "$NAME" -f "$ANCHOR" 2>/dev/null; then
-  echo "pf did not load the rules:" >&2
-  /sbin/pfctl -a "$NAME" -f "$ANCHOR" >&2 || true
-  exit 1
-fi
+install -m 644 -o root -g wheel "$NEW" "$DAEMON"
 launchctl bootout system/sh.rovira.minitart.firewall 2>/dev/null || true
 launchctl bootstrap system "$DAEMON"
 
-RULES=$(/sbin/pfctl -a "$NAME" -sr 2>/dev/null | wc -l | tr -d ' ')
-if [ "$RULES" -eq 0 ]; then
-  echo "The files are in place, but pf shows no rules in $NAME. Nothing is being blocked." >&2
-  exit 1
-fi
 echo "Installed: $RULES rules loaded in $NAME."
-echo "Check it from inside a VM: node src/main.ts selftest"
+echo "Your own VMs on macOS's shared network are expected to get no address behind it: https://minitart.dev/docs/setup#a-vm-of-your-own-gets-no-address"
