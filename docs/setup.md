@@ -75,8 +75,9 @@ minitart's first rule also let DHCP through, which nothing uses with today's Sof
 run behind it as before. `doctor` and Health show a note that a newer rule is out, and
 `minitart doctor --fix` installs it, as does `minitart upgrade`. A VM of your own on Tart's
 default network asks the Mac for its address by DHCP, and behind the newer rule should be
-expected to get none. Restart a minitart from before the newer rule once it is installed, as
-`minitart upgrade` does: it does not know that rule, and starts no VM behind it.
+expected to get none (where minitart's own service runs with `--unsafe-shared-network`, the
+first rule is left in place). Restart a minitart from before the newer rule once that is
+installed, as `minitart upgrade` does: it does not know the rule, and starts no VM behind it.
 
 It writes two files (`/etc/pf.anchors/minitart` and a LaunchDaemon that loads it at boot)
 and touches nothing else. Read it first if you like: it is short. Its neighbour,

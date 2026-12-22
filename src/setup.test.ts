@@ -714,6 +714,24 @@ test('doctor: v1 counts only beside a Softnet that answers DHCP itself', async (
     });
     assert.equal(shared.find((c) => c.id === 'firewall')?.ok, true);
     assert.ok(!shared.some((c) => c.id === 'firewall-rules'));
+    // It is only the note that goes: rules that do not count still start no VM on Softnet.
+    for (const firewall of [
+      { rules: null, daemon: true },
+      { rules: rulesOf(0), daemon: true },
+      { rules: rulesOf(1), daemon: false },
+    ]) {
+      const open = await runChecks({
+        ...on,
+        settings,
+        images: new Set(),
+        hasApp: true,
+        run: async () => null,
+        softnet: () => ({ path: '/opt/homebrew/bin/softnet', uid: 0, mode: 0o104755 }),
+        firewall: () => firewall,
+      });
+      assert.equal(open.find((c) => c.id === 'firewall')?.ok, false);
+      assert.notEqual(blockedBy(open, 'softnet'), null);
+    }
     // Softnet's permission is still put back after an upgrade there.
     if (on.network === 'softnet') {
       assert.equal(shared.find((c) => c.id === 'network')?.sudo?.length, 2);
