@@ -214,9 +214,10 @@ minitart image build linux
 `node src/main.ts service install`. To run minitart in a Terminal window instead, until you
 stop it, `minitart start --foreground`.
 
-Check: `minitart doctor` shows no `FIX` for Tart, Network, Firewall, Linux image or Sleep. The
-log of Homebrew's service is `/opt/homebrew/var/log/minitart.log`; the other's is
-`~/.minitart/logs/manager.log`.
+Check: `minitart doctor` shows `ok  Network: Softnet: jobs reach the internet and nothing private`
+and `ok  Firewall: A VM reaches this Mac for DNS only`, and no `FIX` for Tart, Linux image or
+Sleep. Step 4 tests the first two for real. The log of Homebrew's service is
+`/opt/homebrew/var/log/minitart.log`; the other's is `~/.minitart/logs/manager.log`.
 
 ## A VM of your own gets no address
 

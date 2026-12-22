@@ -508,6 +508,8 @@ export class Progress {
   }
 
   step(line: string): void {
+    // What fails is the step under way: a download's percentages before it say nothing of why.
+    this.#last = [];
     this.#write(`\r\x1b[K  ${line.replace(CONTROL, '')}\n`);
   }
 

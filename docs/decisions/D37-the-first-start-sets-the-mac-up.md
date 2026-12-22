@@ -47,8 +47,10 @@ removes an older one first. The checks look for that file, so a script that fail
 stopped halfway does not pass for a closed network.
 
 **Set up, or broken since.** That file outlasts upgrades, and a setup writes it only after the
-rest of the network is in order. So a Mac without it was never set up, and is told
-`minitart start`. A Mac with it that fails a check is told `minitart doctor --fix`.
+rest of the network is in order. So a Mac without it was never set up, or had the script stop halfway, and is told
+`minitart start`, which carries on. A Mac with it that fails a check is told
+`minitart doctor --fix`. A newer rule is only a note on a Mac whose rule already closes it
+([D21](D21-what-a-job-reaches-on-the-mac-itself.md)), so `minitart start` does not ask for it.
 
 ## Why
 

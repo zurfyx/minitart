@@ -204,6 +204,7 @@ test('the first start says what it changes, asks once, sets the Mac up, and hand
     /trust Tart's and Softnet's formulae, from openai\/tools, and to pin Softnet/,
     /Softnet run as root/,
     /firewall rule/,
+    /VMs of your own on macOS's shared network may get no address/,
     /Stop this Mac from sleeping/,
     /builds the image for Linux jobs, from Ubuntu \(a 3 GB download\)/,
     /in the background, now and from every login/,
@@ -503,7 +504,14 @@ test('what a VM prints cannot drive the terminal, and is shown when the build fa
   // eslint-disable-next-line no-control-regex
   assert.ok(!/[\x00-\x1f]/.test(others));
   assert.ok(others.length < 80);
+  progress.detail('pulling disk... 98%');
+  progress.step('Booting');
+  progress.detail('Error: no room');
+  progress.detail('x'.repeat(100));
+  written = '';
   progress.end(true);
+  assert.match(written, /Error: no room/);
+  assert.doesNotMatch(written, /98%/);
   assert.ok(written.endsWith(`    ${'x'.repeat(100)}\n`));
 });
 
