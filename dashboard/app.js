@@ -18,6 +18,7 @@ import {
   GB,
   headline,
   imageTools,
+  toDo,
   lanes,
   peakWrites,
   perSecond,
@@ -336,7 +337,7 @@ function render() {
           'span',
           { class: 'main' },
           check.detail,
-          check.fix ? h('code', { class: 'fix' }, check.fix) : null,
+          check.fix ? h('code', { class: 'fix' }, check.by ?? check.fix) : null,
         ),
       ),
     ),
@@ -390,10 +391,10 @@ function drawCounts() {
       ? `${served} ${served === 1 ? 'repo' : 'repos'}`
       : '';
   github.classList.toggle('warn', Boolean(troubled));
-  const fix = state.health.filter((check) => !check.ok && !check.optional).length;
+  const undone = toDo(state);
   const health = $('count-health');
-  health.textContent = fix ? `! ${fix} to fix` : '';
-  health.classList.toggle('warn', fix > 0);
+  health.textContent = undone ? `! ${undone} to do` : '';
+  health.classList.toggle('warn', undone > 0);
 }
 
 /**

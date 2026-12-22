@@ -77,7 +77,7 @@ inverted.
   (`#settings`). A link, the back button and an installed app's reload land where they were;
   `#mac`, from before This Mac was split, opens Health.
 - **The views are a rail on the left**, each with a line icon, and beside some a count worth
-  a glance: the jobs running, the repos served, and `! trouble` or `! 2 to fix` in `--warn`
+  a glance: the jobs running, the repos served, and `! trouble` or `! 2 to do` in `--warn`
   when something is wrong. The view open has a wash of the accent behind it that glides from
   the last one, and its icon in the accent; hover is a plain `--hover`, so the two are never
   confused. Below the views, whether the page is live, and Drain.

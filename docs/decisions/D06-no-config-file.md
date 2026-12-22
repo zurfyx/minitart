@@ -18,7 +18,8 @@ There is no file the owner writes. Each thing that could be configuration has on
 - **How often GitHub is asked, how long an idle VM waits, whether public repos are served**:
   sensible defaults, changed in the dashboard.
 - **The dashboard's port**: a flag to `minitart start` (or `MINITART_PORT`);
-  `service install --port` keeps it, and `brew services` uses 4141.
+  typed in a terminal, that keeps it for the service too
+  ([D37](D37-the-first-start-sets-the-mac-up.md)). `brew services` uses 4141.
 
 What the dashboard changes is saved in `~/.minitart/settings.json`: plain, indented JSON,
 one file, so it can be backed up, compared and read by other tools. It is validated on every

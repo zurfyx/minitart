@@ -40,7 +40,7 @@ struct MenuContent: View {
       Button("Install minitart…") { model.installMinitart() }
     case .notRunning:
       Text("minitart is installed, and not running.")
-      Button("Start minitart") { model.startService() }
+      Button("Start minitart in Terminal…") { model.startMinitart() }
     case .unreachable:
       Text("minitart is starting, or its dashboard does not answer.")
       Button("Open Dashboard") { model.openDashboard() }
@@ -61,16 +61,16 @@ struct MenuContent: View {
 
   @ViewBuilder
   private func running(_ state: MinitartCore.State) -> some View {
-    if state.app == nil && state.repos.isEmpty {
+    // A Mac that is not set up comes first, as in the headline.
+    if state.blocked == nil && state.app == nil && state.repos.isEmpty {
       // The dashboard's "below" is the dashboard's: here it is a button.
       Text("Not connected to GitHub yet.")
       Button("Create the GitHub App in the Dashboard…") { model.openDashboard() }
     } else {
       Text(headline(state).sentence)
     }
-    let missing = missingSteps(state)
-    if !missing.isEmpty {
-      Button("Finish setup in Terminal (\(missing.joined(separator: ", ")))…") { model.finishSetup() }
+    if let offer = setupOffer(state) {
+      Button(offer.label) { model.run(offer) }
     }
     let lines = jobLines(state)
     if !lines.isEmpty || waitingLine(state) != nil { Divider() }

@@ -45,16 +45,23 @@ no VM is started and the dashboard says why. The one exception is the flag
 warning on start and the dashboard shows it on every page load.
 
 Softnet needs root to create its network interface, so its binary is setuid root. That takes
-`sudo`, and again after every Softnet upgrade. When `doctor --fix` installs Softnet it pins
+`sudo`, and again after every Softnet upgrade. When the setup installs Softnet it pins
 it, so a routine `brew upgrade` leaves it alone; `minitart upgrade` replaces it on purpose
 and runs `doctor --fix` again. A Softnet that was already there is not pinned: `doctor` notes
 it, and `doctor --fix` or the first `minitart upgrade` pins it. From a checkout it is upgraded
 by hand. Whichever way it went, `doctor` says when the bit is missing.
 
-`minitart doctor --fix` runs these as root, asking for the Mac's password: make Softnet
+The first `minitart start` in a terminal sets this up, and `minitart doctor --fix` repairs it.
+Both run these as root, asking for the Mac's password: make Softnet
 setuid root; install the firewall rule below (its pf anchor, and a LaunchDaemon that loads
-it at boot); and `pmset -a sleep 0`. It runs the firewall script from minitart's Homebrew
-folder, which your account can write to.
+it at boot); and `pmset -a sleep 0`. They run the firewall script from minitart's Homebrew
+folder, which your account can write to. Where Tart or Softnet is missing, they first tell
+Homebrew to trust those two formulae of `openai/tools`, and install them.
+
+`minitart start` lists all of it and asks before it runs any of it, and runs nothing it did not
+list. It shows each command as it runs. Without a terminal, as a service runs it, it asks
+nothing and runs none of it. A setup that stops halfway starts no VM: the firewall script writes
+the file that marks it as done only after pf has loaded the rules.
 
 ### The gateway
 
@@ -169,9 +176,10 @@ enters a VM.
 - Requests under any other `Host` are refused, so a web page cannot read the dashboard by
   pointing a name of its own at `127.0.0.1`. Changes also need a same-origin `Origin`.
 - **The menu bar app** talks only to the dashboard at `127.0.0.1`. It reads `/api/state` and
-  posts `/api/drain`. Its other actions are commands you could type: start minitart's
-  service, or open Terminal on `minitart doctor --fix`, `minitart upgrade`, or
-  `brew install zurfyx/tap/minitart && minitart doctor --fix`, where you type the password.
+  posts `/api/drain`. Its other actions are commands you could type. It opens Terminal on
+  `minitart start`, `minitart doctor --fix`, `minitart upgrade`, or
+  `brew install zurfyx/tap/minitart && minitart start`, where you type the password. For a
+  minitart older than the app, it starts the service itself.
   It holds no key and listens on nothing. The `Origin` check stops web pages, not programs:
   a process running as you can do anything the dashboard can, as it could already by reading
   `~/.minitart`.
@@ -209,7 +217,7 @@ enters a VM.
   which changes only through reviewed pull requests. The tap bot's key and the app's
   Developer ID and notarization keys live in GitHub environments only protected branches
   reach; none of them is on your Mac. Someone who could push to `main` or to the tap could
-  ship code that runs as you, and as root at the next `doctor --fix`.
+  ship code that runs as you, and as root at the next setup or `doctor --fix`.
 - **What your workflows do with their own secrets.**
 
 ## Reporting a problem

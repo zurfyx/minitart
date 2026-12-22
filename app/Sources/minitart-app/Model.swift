@@ -1,7 +1,7 @@
 // Watches the minitart on this Mac (D26): its dashboard every few seconds, and when that does
 // not answer, whether minitart is installed and its service loaded. Every action goes through
-// what minitart already offers: its dashboard, `brew services`, and `minitart doctor --fix`
-// in Terminal for the steps that need the Mac's password.
+// what minitart already offers: its dashboard, and in Terminal `minitart start`, which sets the
+// Mac up and starts minitart, or `minitart doctor --fix`. The Mac's password is typed there.
 
 import AppKit
 import Foundation
@@ -86,9 +86,20 @@ final class Model: ObservableObject {
     }.resume()
   }
 
-  /// Starts minitart's own service if it has one (`minitart service install`), with the
-  /// flags it was installed with; otherwise Homebrew's.
-  func startService() {
+  /// `minitart start` in Terminal: it sets the Mac up if it is not, and starts the service.
+  func startMinitart() {
+    Task.detached {
+      let setsUp = Installation.startSetsUp()
+      await MainActor.run {
+        if setsUp { Terminal.run(SetupOffer.finish.command, named: "minitart start") } else { self.startService() }
+      }
+    }
+  }
+
+  /// For a minitart older than this app, whose `minitart start` would run in the Terminal
+  /// window and end with it. Starts minitart's own service if it has one (`minitart service
+  /// install`), with the flags it was installed with; otherwise Homebrew's.
+  private func startService() {
     let own = FileManager.default.homeDirectoryForCurrentUser
       .appendingPathComponent("Library/LaunchAgents/sh.rovira.minitart.plist").path
     let done: @Sendable () -> Void = { Task { @MainActor in self.refresh() } }
@@ -100,10 +111,10 @@ final class Model: ObservableObject {
   }
 
   /// The steps that need the Mac's password run in Terminal, where the owner types it.
-  func finishSetup() { Terminal.run("minitart doctor --fix", named: "minitart setup") }
+  func run(_ offer: SetupOffer) { Terminal.run(offer.command, named: "minitart setup") }
 
   func installMinitart() {
-    Terminal.run("brew install zurfyx/tap/minitart && minitart doctor --fix", named: "minitart install")
+    Terminal.run("brew install zurfyx/tap/minitart && minitart start", named: "minitart install")
   }
 
   func copy(_ text: String) {
@@ -137,6 +148,20 @@ enum Installation {
 
   static func brew() -> String {
     ["/opt/homebrew/bin/brew", "/usr/local/bin/brew"].first { FileManager.default.isExecutableFile(atPath: $0) } ?? "/opt/homebrew/bin/brew"
+  }
+
+  /// Whether this minitart's `start` sets the Mac up: the ones that do have `--foreground`.
+  static func startSetsUp() -> Bool {
+    guard let minitart = minitart() else { return false }
+    let process = Process()
+    let output = Pipe()
+    process.executableURL = URL(fileURLWithPath: minitart)
+    process.arguments = ["--help"]
+    process.standardOutput = output
+    process.standardError = FileHandle.nullDevice
+    guard (try? process.run()) != nil else { return false }
+    let help = String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+    return help.contains("--foreground")
   }
 
   /// Whether minitart's service is loaded in this login session: Homebrew's, or the one

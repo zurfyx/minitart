@@ -80,6 +80,11 @@ export function headline(state) {
   };
 }
 
+/** How many of the checks need the owner: a note does not. */
+export function toDo(state) {
+  return state.health.filter((check) => !check.ok && !check.optional).length;
+}
+
 /** The figures beside the headline. */
 export function stats(state) {
   const running = state.vms.filter((vm) => vm.status === 'running');

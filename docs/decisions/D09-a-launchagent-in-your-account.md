@@ -5,8 +5,10 @@ Status: `DECIDED`
 ## Decision
 
 The manager runs as a LaunchAgent: Homebrew's (`brew services start minitart`), or, from a
-checkout, the one `minitart service install` writes (`sh.rovira.minitart`). Either starts it
-at login and restarts it if it stops. It runs as the user who installed it, in that user's
+checkout, the one `minitart service install` writes (`sh.rovira.minitart`). `minitart start`,
+typed in a terminal, starts the one that suits
+([D37](D37-the-first-start-sets-the-mac-up.md)). Either starts minitart at login and restarts
+it if it stops. It runs as the user who installed it, in that user's
 session. minitart creates no user; its one system daemon only loads the firewall rule at
 boot ([D21](D21-what-a-job-reaches-on-the-mac-itself.md)).
 

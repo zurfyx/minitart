@@ -18,7 +18,7 @@
     "minitart": "src/main.ts"
   },
   "scripts": {
-    "start": "node src/main.ts start",
+    "start": "node src/main.ts start --foreground",
     "demo": "node --watch-path=dashboard src/main.ts start --demo",
     "demo:build": "node --disable-warning=ExperimentalWarning scripts/build-demo.mjs demo/dist",
     "doctor": "node src/main.ts doctor",

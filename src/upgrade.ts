@@ -5,6 +5,8 @@
 // change undid as root is put back (`doctor --fix`: a new Softnet binary has lost its
 // permission). Then minitart starts again.
 
+import type { Pool } from './settings.ts';
+
 /** How this copy of minitart got onto the Mac. */
 export type Install =
   | { kind: 'brew'; prefix: string }
@@ -167,6 +169,21 @@ export class Running {
       return ((await response.json()) as { vms: unknown[] }).vms.length;
     } catch {
       return null;
+    }
+  }
+
+  /** The kinds its jobs wait for a VM of: none when nothing answers. */
+  async queued(): Promise<Set<Pool>> {
+    try {
+      const response = await fetch(`${this.#origin}/api/state`, {
+        signal: AbortSignal.timeout(5000),
+      });
+      const { queued } = (await response.json()) as { queued: { pool?: unknown }[] };
+      return new Set(
+        (['linux', 'macos'] as const).filter((pool) => queued.some((job) => job.pool === pool)),
+      );
+    } catch {
+      return new Set();
     }
   }
 

@@ -35,7 +35,8 @@ export const FLAGS: Flag[] = [
     about: 'let VMs reach your LAN (for trying minitart out only)',
   },
   { name: 'demo', about: 'made-up jobs and VMs, to look at the dashboard' },
-  { name: 'fix', about: "run the fixes that need the Mac's password, asking for it" },
+  { name: 'foreground', about: 'run in this window until you stop it, and set nothing up' },
+  { name: 'fix', about: "put right what is wrong, asking for the Mac's password when needed" },
   { name: 'now', about: 'do not wait for running jobs; they fail and can be re-run' },
   { name: 'from', value: '<image>', about: 'the image to start from' },
 ];
@@ -43,10 +44,10 @@ export const FLAGS: Flag[] = [
 export const COMMANDS: Command[] = [
   {
     words: ['start'],
-    about: 'run the manager and its dashboard',
-    flags: ['port', 'unsafe-shared-network', 'demo'],
+    about: 'set this Mac up if it is not, and keep minitart running',
+    flags: ['port', 'foreground', 'unsafe-shared-network', 'demo'],
   },
-  { words: ['doctor'], about: 'check that this Mac is set up', flags: ['fix'] },
+  { words: ['doctor'], about: 'check this Mac, and say what is wrong', flags: ['fix'] },
   {
     words: ['upgrade'],
     about: 'a new minitart: jobs finish, the software changes, it restarts',

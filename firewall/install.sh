@@ -14,7 +14,8 @@
 # evaluates, so that file is not touched and a macOS update does not undo this.
 #
 # On macOS's own shared network the Mac answers DHCP, and this drops the question: a VM of your
-# own there is expected to get no address. docs/setup.md, step 2, says how to go back.
+# own there is expected to get no address. docs/setup.md, "A VM of your
+# own gets no address", says how to go back.
 #
 # Undo it with: sudo sh firewall/uninstall.sh
 set -eu
@@ -57,8 +58,27 @@ if ! /sbin/pfctl -n -a "$NAME" -f "$NEW" 2>/dev/null; then
   exit 1
 fi
 
+# The daemon's file comes last, once the rules are loaded: it is what minitart takes for a rule
+# that works. Whatever stops this halfway, minitart then starts no VM.
+rm -f "$DAEMON"
 install -m 644 -o root -g wheel "$NEW" "$ANCHOR"
-cat > "$DAEMON" <<PLIST
+
+# Loaded now, before launchd is told, so the two never load the same anchor at once. pfctl
+# always warns on stderr that -f could flush the system's rules; with -a it touches only
+# this anchor, so the warning is dropped and the exit status is what counts.
+/sbin/pfctl -E 2>/dev/null || true
+if ! /sbin/pfctl -a "$NAME" -f "$ANCHOR" 2>/dev/null; then
+  echo "pf did not load the rules:" >&2
+  /sbin/pfctl -a "$NAME" -f "$ANCHOR" >&2 || true
+  exit 1
+fi
+RULES=$(/sbin/pfctl -a "$NAME" -sr 2>/dev/null | wc -l | tr -d ' ')
+if [ "$RULES" -eq 0 ]; then
+  echo "pf shows no rules in $NAME. Nothing is being blocked." >&2
+  exit 1
+fi
+
+cat > "$NEW" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -76,26 +96,9 @@ cat > "$DAEMON" <<PLIST
 </dict>
 </plist>
 PLIST
-chmod 644 "$DAEMON"
-chown root:wheel "$DAEMON"
-
-# Loaded now, before launchd is told, so the two never load the same anchor at once. pfctl
-# always warns on stderr that -f could flush the system's rules; with -a it touches only
-# this anchor, so the warning is dropped and the exit status is what counts.
-/sbin/pfctl -E 2>/dev/null || true
-if ! /sbin/pfctl -a "$NAME" -f "$ANCHOR" 2>/dev/null; then
-  echo "pf did not load the rules:" >&2
-  /sbin/pfctl -a "$NAME" -f "$ANCHOR" >&2 || true
-  exit 1
-fi
+install -m 644 -o root -g wheel "$NEW" "$DAEMON"
 launchctl bootout system/sh.rovira.minitart.firewall 2>/dev/null || true
 launchctl bootstrap system "$DAEMON"
 
-RULES=$(/sbin/pfctl -a "$NAME" -sr 2>/dev/null | wc -l | tr -d ' ')
-if [ "$RULES" -eq 0 ]; then
-  echo "The files are in place, but pf shows no rules in $NAME. Nothing is being blocked." >&2
-  exit 1
-fi
 echo "Installed: $RULES rules loaded in $NAME."
 echo "Your own VMs on macOS's shared network are expected to get no address behind it: https://minitart.dev/docs/setup#a-vm-of-your-own-gets-no-address"
-echo "Check it from inside a VM: node src/main.ts selftest"

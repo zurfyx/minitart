@@ -63,69 +63,57 @@ go back.
 ## Set it up
 
 You need an Apple silicon Mac on macOS 26 or newer, and Homebrew, which brings Node (from a
-checkout you need Node 24 or newer). The short version is below;
-[docs/setup.md](docs/setup.md) is the full one, step by step, with how to tell each step
-worked and which three need you in person.
+checkout you need Node 24 or newer).
 
-### 1. Install: pick one
-
-**The command line and the dashboard.** Everything minitart is, run from Terminal and
-watched in the browser:
+### 1. Install and start
 
 ```bash
 brew install zurfyx/tap/minitart
+minitart start
 ```
 
-**The same, with a menu bar app.** One command installs minitart and a Mac app for it that
-lives in the menu bar:
+On the first line, Homebrew asks whether to trust minitart's formula and whether to go on:
+press `y`. The first `minitart start` lists what it changes on the Mac and asks before it changes
+anything:
 
-```bash
-brew install --cask zurfyx/tap/minitart-app
-```
+- it installs [Tart](https://tart.run) and Softnet, the network filter, from their own tap;
+- it lets Softnet run as root;
+- it adds a firewall rule that keeps VMs off the Mac's own services;
+- it stops the Mac from sleeping.
 
-Its mark says how things are: a prompt when idle, the number of jobs running, an exclamation
-mark when minitart needs you, and a pause sign while it drains. Its menu says what the
-dashboard's headline says, lists the jobs running, opens the dashboard, drains and resumes,
-and offers to start minitart, finish the setup or upgrade it when one is due. It opens at
-login; its Settings menu turns that off.
+The last three need the Mac's password, once. Then it builds the image for Linux jobs, from
+Ubuntu (a 3 GB download), and keeps minitart running in the background, from every login. A
+step that fails is named, and `minitart start` again carries on from there.
+
+**With a menu bar app.** `brew install --cask zurfyx/tap/minitart-app` installs minitart and a
+Mac app for it. Choose **Start minitart in Terminal** in its menu: it runs the same
+`minitart start`.
+
+The app's mark says how things are: a prompt when idle, the number of jobs running, an
+exclamation mark when minitart needs you, and a pause sign while it drains. Its menu says what
+the dashboard's headline says, lists the jobs running, opens the dashboard, drains and
+resumes, and offers to start minitart, finish the setup or upgrade it when one is due. It
+opens at login; its Settings menu turns that off.
 
 <picture>
   <source srcset="site/public/menu-bar-dark.png" media="(prefers-color-scheme: dark)" />
   <img src="site/public/menu-bar.png" width="447" alt="minitart's menu bar app open: the mark with 6 on its screen, the headline, the jobs running with how long each has run, what waits, Open Dashboard, Drain, Settings and Quit" />
 </picture>
 
-### 2. Get the Mac ready
+### 2. Connect GitHub
 
-The same either way, in Terminal:
+The dashboard opens by itself, at <http://127.0.0.1:4141>. Click **Create the GitHub App**,
+and on GitHub choose "Only select repositories" and pick yours. Back in the dashboard, under
+**GitHub**, click **Serve** on each. Jobs with a minitart label start running.
+
+### 3. For macOS jobs
 
 ```bash
-minitart doctor --fix        # installs Tart and Softnet, and does what needs your password
-minitart image build linux   # about a minute
 minitart image build macos   # downloads tens of gigabytes the first time
-minitart selftest            # boots a VM and checks what it can reach
 ```
 
-`doctor --fix` installs what is missing and asks for your password once, for three things:
-letting Softnet (the network filter) run as root, a firewall rule that keeps VMs off the
-Mac's own services, and stopping the Mac from sleeping. `minitart doctor` alone only looks,
-and prints the command for each. The menu bar app's **Finish setup in Terminal** runs the
-same `doctor --fix`.
-
-### 3. Start it
-
-```bash
-brew services start minitart     # starts at login, restarts if it stops
-```
-
-With the menu bar app, **Start minitart** in its menu does the same. `minitart start` runs
-it in the foreground instead, until you stop it.
-
-### 4. Connect GitHub
-
-Open <http://127.0.0.1:4141> on the Mac (or **Open Dashboard** in the menu), click **Create
-the GitHub App**, and on GitHub choose "Only select repositories" and pick yours. Back in
-the dashboard, under **GitHub**, click **Serve** on each. Jobs with a minitart label start
-running.
+To see for yourself what a job can reach, run `minitart selftest`. [docs/setup.md](docs/setup.md)
+has each step in full, and how to do the setup by hand.
 
 ### Keeping it up
 

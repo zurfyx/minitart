@@ -816,6 +816,11 @@ export class Manager {
     this.#changed();
   }
 
+  /** The kinds that jobs wait for a VM of. */
+  queuedPools(): Set<Pool> {
+    return new Set(this.#waiting([...this.#jobs.values()].flat()).map((job) => job.pool));
+  }
+
   snapshot(): Snapshot {
     const jobs = [...this.#jobs.values()].flat();
     const limits = this.#limits();
