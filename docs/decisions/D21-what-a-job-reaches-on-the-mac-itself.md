@@ -73,7 +73,8 @@ replace.
   answers it, and v2 does not let the question in: a VM started there, by hand or with
   `--unsafe-shared-network`, should be expected to get no address on `bridge100` to
   `bridge131`. This follows from the rules and has not been tried. v1 let it through, so
-  minitart on the shared network does not offer v2 in its place, nor does its upgrade.
+  where minitart runs on the shared network, `doctor` and the upgrade leave v1 in place. With
+  no rule that counts installed, `doctor --fix` installs v2 there too.
 - `minitart upgrade` runs `doctor --fix`, so it asks for the password for the newer rule too.
   Declined, or run without a terminal, the rule stays a note and the upgrade goes on. In a
   terminal nobody is at, `sudo` waits until it gives up, and only then does minitart restart.

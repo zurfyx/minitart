@@ -678,7 +678,7 @@ test('doctor: rules that are missing, garbled, below v1 or not loaded at boot st
     const checks = await firewallChecks(rules);
     const [closed, ...notes] = checks.filter((c) => c.id.startsWith('firewall'));
     assert.deepEqual([closed?.ok, closed?.optional, notes], [false, undefined, []], `${rules}`);
-    assert.ok(!allPass(checks));
+    assert.ok(!allPass(checks.filter((c) => c.id === 'firewall')));
     assert.ok(!firewallInstalled({ rules, daemon: true }));
     assert.match(blockedBy(checks, 'softnet') ?? '', /^Firewall: .*Run: minitart doctor --fix$/);
   }
@@ -700,16 +700,25 @@ test('doctor: v1 counts only beside a Softnet that answers DHCP itself', async (
   assert.match(blockedBy(checks, 'softnet') ?? '', /^Network: Softnet is older/);
   // One that did not say its version is taken as current, by this check as by the network's.
   assert.equal(blockedBy(await firewallChecks(rulesOf(1), null), 'softnet'), null);
-  // On the shared network the Mac answers a VM's DHCP: the rule without it is not offered.
-  const shared = await runChecks({
-    network: 'shared',
-    settings,
-    images: new Set(),
-    hasApp: true,
-    run: async () => null,
-    firewall: () => ({ rules: rulesOf(1), daemon: true }),
-  });
-  assert.ok(!shared.some((c) => c.id === 'firewall-rules'));
+  // On the shared network the Mac answers a VM's DHCP: the rule without it is not offered, nor
+  // by a doctor that was given no flag, as `minitart upgrade` runs it, beside such a service.
+  for (const on of [{ network: 'shared' }, { network: 'softnet', sharedService: true }] as const) {
+    const shared = await runChecks({
+      ...on,
+      settings,
+      images: new Set(),
+      hasApp: true,
+      run: async () => null,
+      softnet: () => ({ path: '/opt/homebrew/bin/softnet', uid: 501, mode: 0o100755 }),
+      firewall: () => ({ rules: rulesOf(1), daemon: true }),
+    });
+    assert.equal(shared.find((c) => c.id === 'firewall')?.ok, true);
+    assert.ok(!shared.some((c) => c.id === 'firewall-rules'));
+    // Softnet's permission is still put back after an upgrade there.
+    if (on.network === 'softnet') {
+      assert.equal(shared.find((c) => c.id === 'network')?.sudo?.length, 2);
+    }
+  }
 });
 
 test('doctor --fix installs the newer rule over v1, but never waits for a password nobody can type', async () => {

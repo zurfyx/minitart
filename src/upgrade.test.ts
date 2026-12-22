@@ -349,18 +349,3 @@ test('an upgrade drains a minitart that restarted between two looks, and --now a
   assert.equal(await running.drainNow({ patient: true, sleep: comesBack }), true);
   assert.equal(mac.draining, true);
 });
-
-test('an upgrade tells doctor of the shared network, where a newer firewall rule is not put in', () => {
-  const doctor = (serviceArgs: string[]) =>
-    upgradeSteps(
-      { kind: 'brew', prefix: '/opt/homebrew' },
-      { node: 'node', service: 'own', serviceArgs },
-    ).find((step) => step.command.includes('doctor'))?.command;
-  assert.deepEqual(doctor(['--port', '4242', '--unsafe-shared-network']), [
-    '/opt/homebrew/bin/minitart',
-    'doctor',
-    '--fix',
-    '--unsafe-shared-network',
-  ]);
-  assert.deepEqual(doctor(['--port', '4242']), ['/opt/homebrew/bin/minitart', 'doctor', '--fix']);
-});

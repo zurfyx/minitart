@@ -110,6 +110,11 @@ export interface DoctorInput {
    * when it did not install it), or `null` when it is not installed.
    */
   softnet?: () => Softnet | null;
+  /**
+   * Whether minitart's service here runs on the shared network, whatever this command was told:
+   * `minitart upgrade` runs `doctor --fix` with no flags.
+   */
+  sharedService?: boolean;
   /** Whether the rules that close this Mac to its VMs are installed, and at which version. */
   firewall?: () => { rules: string | null; daemon: boolean };
   /**
@@ -308,7 +313,8 @@ export async function runChecks(input: DoctorInput): Promise<Check[]> {
   });
   // Advice, as those rules close the Mac too. Not on the shared network, where it is the Mac
   // that answers a VM's DHCP.
-  if (closed && rules < FIREWALL_RULES && input.network === 'softnet') {
+  const shared = input.network === 'shared' || input.sharedService === true;
+  if (closed && rules < FIREWALL_RULES && !shared) {
     checks.push({
       id: 'firewall-rules',
       ok: false,

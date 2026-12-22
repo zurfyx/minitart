@@ -766,6 +766,9 @@ async function main(): Promise<number> {
         (await readDeadlines(runnerDates, have, repo ? github : null, repo ?? null)) ?? {};
       return runChecks({
         network,
+        sharedService:
+          existsSync(plistPath()) &&
+          serviceArgs(readFileSync(plistPath(), 'utf8')).includes('--unsafe-shared-network'),
         settings,
         images: await images(new TartCli(), settings),
         hasApp: app !== null,
