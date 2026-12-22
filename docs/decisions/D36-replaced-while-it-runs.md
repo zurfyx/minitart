@@ -7,8 +7,9 @@ Status: `PROPOSED`
 `minitart upgrade` stays the way to upgrade ([D16](D16-how-minitart-is-installed.md)). A plain
 `brew upgrade` is made safe:
 
-- **The dashboard is read into memory at start.** A page and the API behind it are always of
-  one version, whatever happens to the files.
+- **The dashboard is read into memory at start**, so a page is served whatever happens to the
+  files, and is of the version whose API it asks. A page left open across a restart loads
+  itself again when the version changes.
 - **minitart looks at what is installed every half a minute**, through Homebrew's
   `opt/minitart` link. Another version, found twice in a row, that answers `--version`, is
   what it restarts as: it drains, and ends once no VM is left. Homebrew's service then starts
@@ -85,12 +86,14 @@ the second, and falls back to the first.
 
 `brew upgrade` can end with "The following dependents of upgraded formulae are outdated but
 will not be upgraded because they are not bottled: minitart". What sets it off is Node, or a
-library that minitart depends on through Node, among what is upgraded. Homebrew looks for installed formulae that depend, at
-any depth, on one it upgrades, and lists those that are outdated and have no bottle
+library that minitart depends on through Node, among what is upgraded. Homebrew looks for
+installed formulae that depend, at any depth, on one it upgrades, and lists those that are
+outdated and have no bottle
 ([`upgrade/dependents.rb`](https://github.com/Homebrew/brew/blob/main/Library/Homebrew/upgrade/dependents.rb),
-since [brew#12487](https://github.com/Homebrew/brew/pull/12487)). The list is made before
-anything is installed, and is not compared with what the same command upgrades. So it can
-name minitart in the very run that upgrades it. It is harmless.
+since [brew#12487](https://github.com/Homebrew/brew/pull/12487)). It says so only when another
+dependent is outdated too, one that has a bottle. The list is made before anything is
+installed, and is not compared with what the same command upgrades. So it can name minitart in
+the very run that upgrades it. It is harmless.
 
 A bottle would end it. `brew tap-new` sets a tap up to build bottles
 ([docs](https://docs.brew.sh/How-to-Create-and-Maintain-a-Tap)), and they save building
@@ -111,6 +114,8 @@ would need one built and uploaded. So there is none.
   seconds, as after any upgrade. The old one is gone by then.
 - A plain `brew upgrade` leaves a pinned Softnet alone. One that is not pinned loses its
   permission: no new VM starts, and the headline says to run `minitart doctor --fix`.
+- `minitart upgrade` may be run while minitart restarts by itself. Where a service keeps
+  minitart, it asks for the drain for up to a minute, and again of the one that comes back.
 - `minitart upgrade --now` drains too, without waiting: no job starts on a half-done upgrade,
   and minitart does not restart in the middle of it.
 - Homebrew's Node may be replaced under the process as well. It goes on with what it has

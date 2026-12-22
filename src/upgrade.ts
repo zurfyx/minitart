@@ -180,20 +180,30 @@ export class Running {
     }
   }
 
-  /** Drains, and resolves once no VM is left. `false` when no minitart is running. */
+  /**
+   * Drains, and resolves once no VM is left. `false` when no minitart is running. `patient`
+   * when a service keeps one: not answering, it may be restarting (D36), so it is asked for a
+   * minute, and asked again to drain, since the one that comes back is not drained.
+   */
   async drained(
     print: (line: string) => void,
-    sleep = (ms: number) => new Promise((r) => setTimeout(r, ms)),
+    options: { patient?: boolean; sleep?: (ms: number) => Promise<unknown> } = {},
   ): Promise<boolean> {
-    if (!(await this.drain(true, 'upgrade'))) return false;
+    const sleep = options.sleep ?? ((ms: number) => new Promise((r) => setTimeout(r, ms)));
     let said = -1;
     let silent = 0;
+    let answered = false;
+    let asked = false;
     for (;;) {
-      const vms = await this.vms();
+      asked ||= await this.drain(true, 'upgrade');
+      const vms = asked ? await this.vms() : null;
       if (vms === 0) return true;
       if (vms === null) {
         // One answer missed is not a minitart that has gone: its jobs may still be running.
-        if (++silent >= 3) return false;
+        answered ||= asked;
+        asked = false;
+        if (options.patient && silent === 2) print('minitart does not answer: trying for a minute');
+        if (++silent >= (options.patient ? 30 : answered ? 3 : 1)) return false;
         await sleep(2000);
         continue;
       }

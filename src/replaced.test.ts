@@ -200,6 +200,10 @@ test('a drain that somebody else asked for is theirs, before or after its own', 
     await after.checks(3);
     assert.deepEqual(after.restarts, []);
     assert.deepEqual(after.manager.drain, { by });
+    // Theirs over, the restart goes ahead, as it does after a drain from before.
+    after.manager.setDraining(false, by);
+    await after.checks(1);
+    assert.deepEqual(after.restarts, ['1.0.1']);
   }
   // The owner's own drain over, the restart goes ahead.
   const { manager, brew, restarts, checks } = world();
@@ -217,15 +221,65 @@ test('the owner who resumes is not drained again, until yet another version is i
   brew.version = '1.0.1';
   await checks(2);
   manager.setDraining(false, 'dashboard');
+  assert.equal(said()?.fix, 'minitart upgrade', 'said at once, not at the next check');
   await checks(3);
   assert.equal(manager.drain, null);
   assert.equal(said()?.fix, 'minitart upgrade');
+  // Not even after a check that found it would not start (Homebrew replacing Node, say).
+  brew.starts = false;
+  await checks(1);
+  brew.starts = true;
+  await checks(2);
+  assert.equal(manager.drain, null);
   await end();
   await checks(1);
   assert.deepEqual(restarts, []);
   brew.version = '1.0.2';
   await checks(2);
   assert.deepEqual(restarts, ['1.0.2']);
+});
+
+test('a resume, or an upgrade, while the new version is being tried is heeded', async () => {
+  const { manager, brew, restarts, replaced, job } = world();
+  const end = await job();
+  brew.version = '1.0.1';
+  await replaced.check();
+  await replaced.check();
+  await end();
+  // The check has begun, and waits for `--version`, when the owner resumes.
+  const checking = replaced.check();
+  manager.setDraining(false, 'cli');
+  await checking;
+  assert.equal(manager.drain, null);
+  assert.deepEqual(restarts, []);
+
+  const other = world();
+  other.brew.version = '1.0.1';
+  await other.checks(1);
+  const second = other.replaced.check();
+  other.manager.setDraining(true, 'upgrade');
+  await second;
+  assert.deepEqual(other.manager.drain, { by: 'upgrade' });
+  assert.deepEqual(other.restarts, []);
+});
+
+test('its drain ends when what is installed goes back to a version the owner resumed over', async () => {
+  const { manager, brew, restarts, said, checks, job } = world();
+  const end = await job();
+  brew.version = '1.0.1';
+  await checks(2);
+  manager.setDraining(false, 'dashboard');
+  await checks(1);
+  brew.version = '1.0.2';
+  await checks(2);
+  assert.deepEqual(manager.drain, { by: 'replaced' });
+  brew.version = '1.0.1';
+  await checks(2);
+  assert.equal(manager.drain, null);
+  assert.equal(said()?.fix, 'minitart upgrade');
+  await end();
+  await checks(2);
+  assert.deepEqual(restarts, []);
 });
 
 test('started again as the old version after ending for a new one, it does not try again', async () => {
@@ -244,10 +298,19 @@ test('started again as the old version after ending for a new one, it does not t
   assert.equal(second.said()?.fix, 'minitart upgrade');
 });
 
-test('Health says it in place of the newer version being out', () => {
-  const { replaced } = world();
-  const version = { id: 'version', ok: false, title: 'Version', detail: 'x', fix: null };
-  assert.deepEqual(replaced.health([version]), [version]);
+test('Health says it in place of the newer version being out', async () => {
+  for (const restarts of [true, false]) {
+    const { replaced, brew, checks, job } = world({ restarts });
+    await job();
+    const version = { id: 'version', ok: false, title: 'Version', detail: 'x', fix: null };
+    assert.deepEqual(replaced.health([version]), [version]);
+    brew.version = '1.0.1';
+    await checks(2);
+    assert.deepEqual(
+      replaced.health([version]).map((check) => check.id),
+      ['replaced'],
+    );
+  }
 });
 
 test('only a process that launchd runs as Homebrew’s service counts as one', () => {

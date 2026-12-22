@@ -805,7 +805,9 @@ async function main(): Promise<number> {
       console.log('Not waiting for running jobs: they fail on GitHub and can be re-run.');
       // Still drained: no job starts on a half-done upgrade, and the restart is this command's.
       await running.drain(true, 'upgrade');
-    } else if (await running.drained((line) => console.log(line))) {
+    } else if (
+      await running.drained((line) => console.log(line), { patient: service !== 'none' })
+    ) {
       console.log('No job is running.');
     } else {
       console.log('No minitart is answering, so there is nothing to wait for.');
@@ -827,7 +829,7 @@ async function main(): Promise<number> {
       }
       // minitart is still draining, on purpose: nothing new starts on a half-done upgrade.
       throw new Error(
-        `That step failed (${status === null ? 'the program was not found' : `exit ${status}`}). Put it right and run \`minitart upgrade\` again, or \`minitart resume\` to carry on with the version that is running.`,
+        `That step failed (${status === null ? 'the program was not found' : `exit ${status}`}). Put it right and run \`minitart upgrade\` again, or \`minitart resume\` to start jobs again without it.`,
       );
     }
     if (service === 'none') {

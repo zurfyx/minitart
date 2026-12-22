@@ -106,23 +106,35 @@ export class Replaced {
       this.#seen = version;
       return;
     }
+    // The owner resumed what this drained: they want this minitart to go on.
+    const byHand = () => {
+      if (this.#drainedFor === version && manager.drain === null) this.#leave = version;
+      return !installed.restarts || this.#leave === version;
+    };
+    // A drain somebody else asked for is theirs: a restart would end it, and `minitart
+    // upgrade` restarts minitart itself, once Softnet has its permission back.
+    const held = () => {
+      if (manager.drain === null || manager.drain.by === 'replaced') return false;
+      this.#drainedFor = null;
+      this.#said = { version, how: 'held' };
+      return true;
+    };
+    if (byHand()) {
+      // Whether it starts was asked once, and nothing more is to be done.
+      if (this.#said?.version === version && this.#said.how === 'by hand') return;
+    } else if (held()) return;
     if (!(await installed.starts(version))) {
       this.#standDown();
       this.#said = { version, how: 'broken' };
       return;
     }
-    // The owner resumed what this drained: they want this minitart to go on.
-    if (this.#drainedFor === version && manager.drain === null) this.#leave = version;
-    if (!installed.restarts || this.#leave === version) {
+    // Asked again: the owner, or an upgrade, may have come in meanwhile.
+    if (byHand()) {
+      this.#standDown();
       this.#said = { version, how: 'by hand' };
       return;
     }
-    // A drain somebody else asked for is theirs: a restart would end it, and `minitart
-    // upgrade` restarts minitart itself, once Softnet has its permission back.
-    if (manager.drain !== null && manager.drain.by !== 'replaced') {
-      this.#said = { version, how: 'held' };
-      return;
-    }
+    if (held()) return;
     this.#said = { version, how: 'restarting' };
     this.#drainedFor = version;
     if (manager.drain === null) manager.setDraining(true, 'replaced');
@@ -137,17 +149,23 @@ export class Replaced {
     }
   }
 
+  /** How things stand now: a drain can end, or change hands, between two checks. */
+  get #how() {
+    const { drain } = this.#deps.manager;
+    if (this.#said?.how !== 'restarting' || drain?.by === 'replaced') return this.#said?.how;
+    return drain === null ? 'by hand' : 'held';
+  }
+
   /** The version minitart is about to restart as, for the headline. */
   get restartsAs(): string | null {
-    return this.#said?.how === 'restarting' && this.#deps.manager.drain?.by === 'replaced'
-      ? this.#said.version
-      : null;
+    return this.#how === 'restarting' ? (this.#said?.version ?? null) : null;
   }
 
   /** The checks as Health shows them, with what this found. */
   health(checks: Check[]): Check[] {
-    if (this.#said === null) return checks;
-    const { version, how } = this.#said;
+    const how = this.#how;
+    if (this.#said === null || how === undefined) return checks;
+    const { version } = this.#said;
     const both = `minitart ${version} is installed, and ${this.#deps.running} is still running`;
     const say = {
       restarting: { detail: `${both}. It restarts when the running jobs end`, fix: null },

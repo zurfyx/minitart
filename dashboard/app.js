@@ -2226,7 +2226,10 @@ function connect() {
   };
   const events = new EventSource('/api/events');
   events.onmessage = (event) => {
-    state = JSON.parse(event.data);
+    const next = JSON.parse(event.data);
+    // minitart restarted as another version: this page is the old one's (D36).
+    if (state && state.version !== next.version) return location.reload();
+    state = next;
     live('watching', 'Live');
     render();
   };

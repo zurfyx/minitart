@@ -241,8 +241,9 @@ export async function runChecks(input: DoctorInput): Promise<Check[]> {
           }
         : {}),
     });
-    // The pin is what keeps a plain `brew upgrade` off the binary that has the permission.
-    if (setuid && current && softnet.pinned === false) {
+    // The pin is what keeps a plain `brew upgrade` off the binary that has the permission. Not
+    // for one too old: a pin would keep it so.
+    if (current && softnet?.pinned === false) {
       checks.push({
         id: 'softnet-pin',
         ok: false,

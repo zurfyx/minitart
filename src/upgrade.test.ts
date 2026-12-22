@@ -234,9 +234,8 @@ test('an upgrade waits for the running job, through the running minitart', async
   const said: string[] = [];
   let polls = 0;
   const running = new Running(port);
-  const drained = await running.drained(
-    (line) => said.push(line),
-    async () => {
+  const drained = await running.drained((line) => said.push(line), {
+    sleep: async () => {
       // The job ends while the upgrade waits.
       if (++polls === 2) {
         tart.print(name, '2026-11-18 10:00:09Z: Job long completed with result: Succeeded');
@@ -245,7 +244,7 @@ test('an upgrade waits for the running job, through the running minitart', async
         await settle();
       }
     },
-  );
+  });
   assert.equal(drained, true);
   assert.deepEqual(said, ['Waiting for 1 VM to finish its job']);
   assert.equal(manager.snapshot().draining, true, 'still draining: the restart is what ends it');
@@ -293,13 +292,33 @@ test('an upgrade waits for the running job, through the running minitart', async
     }
     return real();
   };
-  assert.equal(
-    await flaky.drained(
-      () => {},
-      async () => {},
-    ),
-    true,
-  );
+  assert.equal(await flaky.drained(() => {}, { sleep: async () => {} }), true);
   assert.equal(manager.snapshot().done[0]?.job.name, 'second');
   await manager.stop();
+});
+
+test('an upgrade waits for a minitart that is restarting, and drains the one that comes back', async () => {
+  // Ended for a new version as the upgrade began (D36): it answers, goes, and is back undrained.
+  const mac = { up: true, draining: false, vms: 1, turn: 0 };
+  const running = new Running(1);
+  running.drain = async () => {
+    if (mac.up) mac.draining = true;
+    return mac.up;
+  };
+  running.vms = async () => (mac.up ? mac.vms : null);
+  const turn = async () => {
+    mac.turn++;
+    if (mac.turn === 1) Object.assign(mac, { up: false, draining: false });
+    if (mac.turn === 12) Object.assign(mac, { up: true, vms: 2 });
+    if (mac.turn === 14) mac.vms = 0;
+  };
+  assert.equal(await running.drained(() => {}, { patient: true, sleep: turn }), true);
+  assert.equal(mac.draining, true, 'the new one is drained too');
+  assert.equal(mac.turn, 14, 'and its jobs were waited for');
+
+  // Not up yet when first asked; and one that never comes is given up on.
+  Object.assign(mac, { up: false, draining: false, vms: 0, turn: 5 });
+  assert.equal(await running.drained(() => {}, { patient: true, sleep: turn }), true);
+  mac.up = false;
+  assert.equal(await running.drained(() => {}, { patient: true, sleep: async () => {} }), false);
 });

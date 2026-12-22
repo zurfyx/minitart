@@ -684,7 +684,37 @@ test('doctor: a Softnet that a plain `brew upgrade` would replace is a note, and
   assert.deepEqual(note?.commands, [{ argv: ['brew', 'pin', 'softnet'] }]);
   assert.equal(await check({ pinned: true }), undefined);
   assert.equal(await check({}), undefined, 'one Homebrew did not install');
-  assert.equal(await check({ pinned: false }, 0o100755), undefined, 'the permission comes first');
+
+  // One `doctor --fix` puts right all that an unpinned upgrade undid: the permission and the pin.
+  const mac = { setuid: false, pinned: false };
+  const ran: string[] = [];
+  const left = await applyFixes(
+    () =>
+      runChecks({
+        network: 'softnet',
+        settings,
+        images: new Set(),
+        hasApp: true,
+        run: async () => null,
+        softnet: () => ({
+          path: '/opt/homebrew/bin/softnet',
+          uid: 0,
+          mode: mac.setuid ? 0o104755 : 0o100755,
+          pinned: mac.pinned,
+        }),
+        firewall: () => ({ rules: `# ${FIREWALL_VERSION}.`, daemon: true }),
+      }),
+    (argv) => {
+      ran.push(argv.join(' '));
+      if (argv.includes('pin')) mac.pinned = true;
+      if (argv.includes('chmod')) mac.setuid = true;
+      return 0;
+    },
+    () => {},
+  );
+  assert.ok(ran.includes('brew pin softnet') && ran.some((line) => line.includes('chmod u+s')));
+  assert.ok(!left.some((one) => one.id === 'softnet-pin'));
+  assert.equal(left.find((one) => one.id === 'network')?.ok, true);
 
   // Homebrew's own record of the pin is what is read.
   const prefix = mkdtempSync(join(tmpdir(), 'minitart-pin-'));
