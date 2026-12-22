@@ -263,6 +263,39 @@ test('a resume, or an upgrade, while the new version is being tried is heeded', 
   assert.deepEqual(other.restarts, []);
 });
 
+test('a resume is heeded whatever the check after it finds', async () => {
+  // Homebrew is moving the link; or the new version fails the try the resume came in during.
+  for (const during of [false, true]) {
+    const { manager, brew, restarts, checks, job, replaced } = world();
+    await job();
+    brew.version = '1.0.1';
+    await checks(2);
+    if (during) {
+      brew.starts = false;
+      const checking = replaced.check();
+      manager.setDraining(false, 'dashboard');
+      await checking;
+      brew.starts = true;
+    } else {
+      manager.setDraining(false, 'dashboard');
+      brew.version = null;
+      await checks(1);
+      brew.version = '1.0.1';
+    }
+    await checks(4);
+    assert.equal(manager.drain, null);
+    assert.deepEqual(restarts, []);
+  }
+});
+
+test('two checks at once are one', async () => {
+  const { brew, restarts, replaced } = world();
+  brew.version = '1.0.1';
+  await replaced.check();
+  await Promise.all([replaced.check(), replaced.check()]);
+  assert.deepEqual(restarts, ['1.0.1']);
+});
+
 test('its drain ends when what is installed goes back to a version the owner resumed over', async () => {
   const { manager, brew, restarts, said, checks, job } = world();
   const end = await job();

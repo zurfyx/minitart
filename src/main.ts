@@ -804,7 +804,7 @@ async function main(): Promise<number> {
     if (values.now) {
       console.log('Not waiting for running jobs: they fail on GitHub and can be re-run.');
       // Still drained: no job starts on a half-done upgrade, and the restart is this command's.
-      await running.drain(true, 'upgrade');
+      await running.drainNow({ patient: service !== 'none' });
     } else if (
       await running.drained((line) => console.log(line), { patient: service !== 'none' })
     ) {

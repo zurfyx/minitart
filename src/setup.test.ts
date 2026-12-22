@@ -667,14 +667,18 @@ test('doctor: a fix that is only a command can be run for the owner, and a newer
 });
 
 test('doctor: a Softnet that a plain `brew upgrade` would replace is a note, and --fix pins it', async () => {
-  const check = async (pinned: { pinned?: boolean }, mode = 0o104755) =>
+  const check = async (
+    pinned: { pinned?: boolean },
+    mode = 0o104755,
+    version: string | null = null,
+  ) =>
     (
       await runChecks({
         network: 'softnet',
         settings,
         images: new Set(),
         hasApp: true,
-        run: async () => null,
+        run: async (command) => (command === 'softnet' ? version : null),
         softnet: () => ({ path: '/opt/homebrew/bin/softnet', uid: 0, mode, ...pinned }),
         firewall: () => ({ rules: `# ${FIREWALL_VERSION}.`, daemon: true }),
       })
@@ -683,6 +687,11 @@ test('doctor: a Softnet that a plain `brew upgrade` would replace is a note, and
   assert.deepEqual([note?.ok, note?.optional, note?.fix], [false, true, 'brew pin softnet']);
   assert.deepEqual(note?.commands, [{ argv: ['brew', 'pin', 'softnet'] }]);
   assert.equal(await check({ pinned: true }), undefined);
+  assert.equal(
+    await check({ pinned: false }, 0o104755, 'softnet 0.24.0'),
+    undefined,
+    'one that is too old is to be upgraded, which a pin would stop',
+  );
   assert.equal(await check({}), undefined, 'one Homebrew did not install');
 
   // One `doctor --fix` puts right all that an unpinned upgrade undid: the permission and the pin.

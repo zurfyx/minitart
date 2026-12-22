@@ -143,6 +143,10 @@ export class Replaced {
 
   /** Ends the drain this began, when there is no longer anything to restart into. */
   #standDown(): void {
+    // Already ended, and not by this: the owner resumed, and is not drained again for it.
+    if (this.#drainedFor !== null && this.#deps.manager.drain === null) {
+      this.#leave = this.#drainedFor;
+    }
     this.#drainedFor = null;
     if (this.#deps.manager.drain?.by === 'replaced') {
       this.#deps.manager.setDraining(false, 'replaced');

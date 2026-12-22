@@ -144,6 +144,11 @@ export function upgradeSteps(
   ];
 }
 
+type Sleep = (ms: number) => Promise<unknown>;
+const pause: Sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+/** How often a minitart that a service keeps is asked, two seconds apart, before it is given up on. */
+const PATIENT_TRIES = 30;
+
 /** Talks to the minitart that is running on this Mac, if one is. */
 export class Running {
   readonly #origin: string;
@@ -181,29 +186,37 @@ export class Running {
   }
 
   /**
-   * Drains, and resolves once no VM is left. `false` when no minitart is running. `patient`
-   * when a service keeps one: not answering, it may be restarting (D36), so it is asked for a
-   * minute, and asked again to drain, since the one that comes back is not drained.
+   * Asks for the upgrade's drain, and does not wait for it: `upgrade --now`. Where a service
+   * keeps minitart (`patient`), one that does not answer may be restarting (D36), so it is
+   * asked for a minute.
    */
+  async drainNow(options: { patient?: boolean; sleep?: Sleep } = {}): Promise<boolean> {
+    for (let left = options.patient ? PATIENT_TRIES : 1; ;) {
+      if (await this.drain(true, 'upgrade')) return true;
+      if (--left === 0) return false;
+      await (options.sleep ?? pause)(2000);
+    }
+  }
+
+  /** Drains, and resolves once no VM is left. `false` when no minitart is running. */
   async drained(
     print: (line: string) => void,
-    options: { patient?: boolean; sleep?: (ms: number) => Promise<unknown> } = {},
+    options: { patient?: boolean; sleep?: Sleep } = {},
   ): Promise<boolean> {
-    const sleep = options.sleep ?? ((ms: number) => new Promise((r) => setTimeout(r, ms)));
+    const sleep = options.sleep ?? pause;
     let said = -1;
     let silent = 0;
     let answered = false;
-    let asked = false;
     for (;;) {
-      asked ||= await this.drain(true, 'upgrade');
+      // Asked every time: a minitart that restarted meanwhile came back undrained.
+      const asked = await this.drain(true, 'upgrade');
+      answered ||= asked;
       const vms = asked ? await this.vms() : null;
       if (vms === 0) return true;
       if (vms === null) {
         // One answer missed is not a minitart that has gone: its jobs may still be running.
-        answered ||= asked;
-        asked = false;
         if (options.patient && silent === 2) print('minitart does not answer: trying for a minute');
-        if (++silent >= (options.patient ? 30 : answered ? 3 : 1)) return false;
+        if (++silent >= (options.patient ? PATIENT_TRIES : answered ? 3 : 1)) return false;
         await sleep(2000);
         continue;
       }

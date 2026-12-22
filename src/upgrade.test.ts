@@ -322,3 +322,30 @@ test('an upgrade waits for a minitart that is restarting, and drains the one tha
   mac.up = false;
   assert.equal(await running.drained(() => {}, { patient: true, sleep: async () => {} }), false);
 });
+
+test('an upgrade drains a minitart that restarted between two looks, and --now asks until heard', async () => {
+  const mac = { draining: false, vms: 1, up: true };
+  const running = new Running(1);
+  running.drain = async () => {
+    if (mac.up) mac.draining = true;
+    return mac.up;
+  };
+  running.vms = async () => mac.vms;
+  let turns = 0;
+  const sleep = async () => {
+    // Back within one pause, undrained, and never seen gone.
+    if (++turns === 1) mac.draining = false;
+    if (turns === 2) mac.vms = 0;
+  };
+  assert.equal(await running.drained(() => {}, { sleep }), true);
+  assert.equal(mac.draining, true);
+
+  Object.assign(mac, { draining: false, up: false });
+  assert.equal(await running.drainNow(), false, 'no service: nothing to wait for');
+  let tries = 0;
+  const comesBack = async () => {
+    if (++tries === 5) mac.up = true;
+  };
+  assert.equal(await running.drainNow({ patient: true, sleep: comesBack }), true);
+  assert.equal(mac.draining, true);
+});

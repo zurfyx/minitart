@@ -16,8 +16,8 @@ Status: `PROPOSED`
   the new version. The stop is kept as `replaced`, with the version (D30).
 - **The headline, Health and the menu bar say so** while it waits.
 - **It does not end where that would be wrong**, and Health says what to run instead:
-  - nothing would start it again: it was started in a terminal, or by the LaunchAgent of
-    `minitart service install`;
+  - nothing is known to start the new version: it was started in a terminal, or by the
+    LaunchAgent of `minitart service install`, which may name the old version's folder;
   - the new version does not start;
   - its last run ended for this same version, and the old one came back;
   - `history.db` could not be opened, so that could not be known.
