@@ -31,6 +31,7 @@ import {
   type BuiltImage,
   type ImageTools,
 } from './image.ts';
+import { brewInstalled, Replaced, underBrewService, type Installed } from './replaced.ts';
 import { RunnerStore, runnersRun, sendRunner } from './runner-store.ts';
 import {
   readDeadlines,
@@ -39,7 +40,13 @@ import {
   type Deadline,
 } from './runner-deadline.ts';
 import { Manager, type ImageIdentity, type LogLine, type VmView } from './manager.ts';
-import { KEEP_MS, MemoryHistory, openHistory, type History } from './history.ts';
+import {
+  KEEP_MS,
+  MemoryHistory,
+  openHistory,
+  type History,
+  type MinitartEvent,
+} from './history.ts';
 import { readMemory, type Memory } from './memory.ts';
 import { GPU_EVERY_MS, liveResources, STEP_MS, type Resources } from './resources.ts';
 import { asPoint, Minutes } from './samples.ts';
@@ -49,7 +56,14 @@ import { installService, LABEL, plistPath, uninstallService } from './service.ts
 import { defaultSettings, mergeSettings, type Pool, type Settings } from './settings.ts';
 import { readTailnet, type TailnetName } from './tailnet.ts';
 import { TartCli, type Network, type Tart } from './tart.ts';
-import { BREW_SERVICE_LABELS, installKind, Running, serviceArgs, upgradeSteps } from './upgrade.ts';
+import {
+  BREW_SERVICE_LABELS,
+  installKind,
+  lasting,
+  Running,
+  serviceArgs,
+  upgradeSteps,
+} from './upgrade.ts';
 import { VERSION } from './version.ts';
 
 /** What `--help` prints: made from src/cli.ts, as docs/commands.md is. */
@@ -247,6 +261,8 @@ interface Host {
     pool: Pool,
     imageRunner: string | null,
   ) => Promise<{ version: string; ok: boolean } | null>;
+  /** The minitart Homebrew has in place now, when this one is Homebrew's (D36). */
+  installed?: Installed;
   /** The name the page shows, when not the Mac's own. */
   machineName?: string;
   /** What to say once the dashboard listens, if anything. */
@@ -299,6 +315,7 @@ function thisMac(options: {
 
   // The jobs that ran, a year of them (D24).
   let history: History;
+  let kept = true;
   try {
     history = openHistory(home.dir, options.note);
   } catch (error) {
@@ -307,8 +324,10 @@ function thisMac(options: {
       `Could not open history.db (${(error as Error).message}): jobs are kept in memory until it is moved aside`,
     );
     history = new MemoryHistory();
+    kept = false;
   }
 
+  const install = installKind(fileURLToPath(import.meta.url));
   let health: Check[] = [];
   let checking = false;
   let latestVersion: string | null = null;
@@ -352,7 +371,7 @@ function thisMac(options: {
         runners: { have, latest: runnerDates.latest, deadlines },
         versions: { running: VERSION, latest: latestVersion },
         tailnet: running.tailnet(),
-        fromBrew: installKind(fileURLToPath(import.meta.url)).kind === 'brew',
+        fromBrew: install.kind === 'brew',
       });
     } finally {
       checking = false;
@@ -408,6 +427,11 @@ function thisMac(options: {
     runnerDelivered: (pool, ok) => {
       delivered[pool] = ok;
     },
+    // A restart by itself is written to the history, which is what keeps it from being tried
+    // for ever: with no history kept, there is none.
+    ...(install.kind === 'brew'
+      ? { installed: brewInstalled(install.prefix, kept && underBrewService()) }
+      : {}),
     blocked: () => blockedBy(health, network),
     image: (pool, name) => builtImage(home, pool, name),
     tools: (names) => builtTools(home, names),
@@ -541,7 +565,29 @@ async function start(flags: { port: number; network: Network; demo: boolean }): 
     tailnet = await readTailnet(flags.port);
   };
   await readNames();
-  const everyHalfMinute = setInterval(() => void readNames(), 30_000);
+  // Homebrew may put another minitart in place of this one while it runs (D36).
+  let lastStop: MinitartEvent | null = null;
+  try {
+    lastStop = history.lastEvent(['stopped']);
+  } catch (error) {
+    console.error(error);
+  }
+  const replaced = host.installed
+    ? new Replaced({
+        running: VERSION,
+        installed: host.installed,
+        manager,
+        lastStop,
+        restart: (version) => {
+          console.log(`minitart: ${version} is installed, so this one, ${VERSION}, ends for it`);
+          shutdown(undefined, version);
+        },
+      })
+    : null;
+  const everyHalfMinute = setInterval(() => {
+    void readNames();
+    replaced?.check().catch((error: unknown) => console.error(error));
+  }, 30_000);
   // What macOS has to spare is read as often as the queue is.
   await host.readMemory();
   const everyFewSeconds = setInterval(() => void host.readMemory(), 5000);
@@ -589,7 +635,8 @@ async function start(flags: { port: number; network: Network; demo: boolean }): 
     github: host.github,
     app: host.app,
     saveApp: host.saveApp,
-    health: host.health,
+    health: () => replaced?.health(host.health()) ?? host.health(),
+    restartsAs: () => replaced?.restartsAs ?? null,
     githubUsage: host.githubUsage,
     imageTools: host.tools,
     resources: () => charts.view(),
@@ -618,7 +665,7 @@ async function start(flags: { port: number; network: Network; demo: boolean }): 
   // An error nothing caught ends minitart as before, and is kept first (D30).
   process.on('uncaughtExceptionMonitor', (error) => manager.crashed(error));
   let stopping = false;
-  const shutdown = (signal: NodeJS.Signals) => {
+  const shutdown = (signal?: NodeJS.Signals, replacedBy?: string) => {
     if (stopping) return;
     stopping = true;
     console.log('minitart: stopping, and deleting every VM');
@@ -637,10 +684,10 @@ async function start(flags: { port: number; network: Network; demo: boolean }): 
     host.stop();
     server.close();
     server.closeAllConnections();
-    void manager.stop(signal).then(() => process.exit(0));
+    void manager.stop(signal, replacedBy).then(() => process.exit(0));
   };
-  process.on('SIGINT', shutdown);
-  process.on('SIGTERM', shutdown);
+  process.on('SIGINT', () => shutdown('SIGINT'));
+  process.on('SIGTERM', () => shutdown('SIGTERM'));
   try {
     await manager.start();
   } catch (error) {
@@ -756,7 +803,11 @@ async function main(): Promise<number> {
     );
     if (values.now) {
       console.log('Not waiting for running jobs: they fail on GitHub and can be re-run.');
-    } else if (await running.drained((line) => console.log(line))) {
+      // Still drained: no job starts on a half-done upgrade, and the restart is this command's.
+      await running.drainNow({ patient: service !== 'none' });
+    } else if (
+      await running.drained((line) => console.log(line), { patient: service !== 'none' })
+    ) {
       console.log('No job is running.');
     } else {
       console.log('No minitart is answering, so there is nothing to wait for.');
@@ -778,7 +829,7 @@ async function main(): Promise<number> {
       }
       // minitart is still draining, on purpose: nothing new starts on a half-done upgrade.
       throw new Error(
-        `That step failed (${status === null ? 'the program was not found' : `exit ${status}`}). Put it right and run \`minitart upgrade\` again, or \`minitart resume\` to carry on with the version that is running.`,
+        `That step failed (${status === null ? 'the program was not found' : `exit ${status}`}). Put it right and run \`minitart upgrade\` again, or \`minitart resume\` to start jobs again without it.`,
       );
     }
     if (service === 'none') {
@@ -880,7 +931,7 @@ async function main(): Promise<number> {
     const args = ['--port', String(port)];
     if (network === 'shared') args.push('--unsafe-shared-network');
     const path = await installService({
-      main: fileURLToPath(import.meta.url),
+      main: lasting(fileURLToPath(import.meta.url)),
       args,
       log: home.path('logs', 'manager.log'),
     });

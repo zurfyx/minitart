@@ -29,8 +29,10 @@ class Minitart < Formula
       the parts that need your password. `minitart doctor` alone only looks.
       The whole setup, step by step: #{opt_pkgshare}/docs/setup.md
 
-      To upgrade, run `minitart upgrade` rather than `brew upgrade`: it waits
-      for running jobs, and puts Softnet's permission back afterwards.
+      To upgrade, run `minitart upgrade`: it waits for running jobs, and upgrades
+      Tart and Softnet with it. After a plain `brew upgrade`, minitart restarts
+      by itself once its running jobs end. Do not run `brew services restart`
+      while jobs run: it does not wait for them.
     EOS
   end
 

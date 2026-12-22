@@ -38,7 +38,7 @@ shows the two formulae it trusts before it does.
 
 It also pins Softnet, so that a routine `brew upgrade` does not replace its binary, which
 would cost it the permission of step 2. `minitart upgrade` is what upgrades it (see
-"Later").
+"Later"). `doctor` notes a Softnet that is not pinned.
 
 Check: `minitart doctor` prints a list with no `FIX` for Tart, Network, Firewall or Sleep.
 What is left are the steps from 4 on.
@@ -234,12 +234,18 @@ Open at Login turns that off. `minitart upgrade` upgrades it with the rest
   the runner sent in. Only if minitart cannot get the newest runner for long do `doctor` and
   Health say the date GitHub set, as a note until a week before it and as a `FIX` from then
   on; a rebuild fixes it ([D31](decisions/D31-the-runner-has-a-date.md)).
-- **Upgrading.** `minitart upgrade`, not `brew upgrade`. It lets running jobs finish and
+- **Upgrading.** `minitart upgrade`. It lets running jobs finish and
   starts no new ones, upgrades minitart, Tart and Softnet together (and the menu bar app, if
   you have it), asks for the Mac's password once to give the new Softnet its permission back
   (`doctor --fix`), and restarts minitart if a service runs it. `doctor` and the dashboard
   say when a newer minitart is out. With `--now` it does not wait: running jobs fail on
   GitHub and can be re-run.
+- **After a plain `brew upgrade`.** The minitart that is running carries on. Within a minute
+  or so it starts no new jobs, and once the running ones end it restarts as the new version;
+  the dashboard and the menu bar say so. **Resume** keeps the old one running instead. Do not
+  run `brew services restart`, which Homebrew suggests: it does not wait for running jobs.
+  When minitart is not run by `brew services`, or the new version does not start, **Health**
+  says what to run ([D36](decisions/D36-replaced-while-it-runs.md)).
 - **The Mac is busy with something else.** minitart starts a VM only when the Mac has the
   memory for it at that moment; otherwise the job waits and the dashboard says so, and the
   memory tile on Now says how many more of each kind there is room for. Each kind has its own

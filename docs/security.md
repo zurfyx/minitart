@@ -47,9 +47,9 @@ warning on start and the dashboard shows it on every page load.
 Softnet needs root to create its network interface, so its binary is setuid root. That takes
 `sudo`, and again after every Softnet upgrade. When `doctor --fix` installs Softnet it pins
 it, so a routine `brew upgrade` leaves it alone; `minitart upgrade` replaces it on purpose
-and runs `doctor --fix` again. A Softnet that was already there is not pinned until the
-first `minitart upgrade`, and from a checkout it is upgraded by hand; either way `doctor`
-says when the bit is missing.
+and runs `doctor --fix` again. A Softnet that was already there is not pinned: `doctor` notes
+it, and `doctor --fix` or the first `minitart upgrade` pins it. From a checkout it is upgraded
+by hand. Whichever way it went, `doctor` says when the bit is missing.
 
 `minitart doctor --fix` runs these as root, asking for the Mac's password: make Softnet
 setuid root; install the firewall rule below (its pf anchor, and a LaunchDaemon that loads

@@ -2,7 +2,7 @@
 // the way the security model assumes (docs/security.md)?
 
 import { execFile } from 'node:child_process';
-import { existsSync, readFileSync, realpathSync, statfsSync, statSync } from 'node:fs';
+import { existsSync, lstatSync, readFileSync, realpathSync, statfsSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -10,6 +10,7 @@ import type { Pool, Settings } from './settings.ts';
 import type { TailnetName } from './tailnet.ts';
 import type { Network } from './tart.ts';
 import { atLeast, deadlineClause, SOON_MS, type Deadline } from './runner-deadline.ts';
+import { lasting } from './upgrade.ts';
 import { DEVELOPMENT } from './version.ts';
 
 export interface Check {
@@ -57,9 +58,16 @@ export const MIN_SOFTNET = '0.24.1';
 const MIN_FREE_DISK_GB = 30;
 /** The first line firewall/install.sh writes. A change to the rules changes the version. */
 export const FIREWALL_VERSION = 'minitart firewall v1';
-const FIREWALL_SCRIPT = fileURLToPath(new URL('../firewall/install.sh', import.meta.url));
+const FIREWALL_SCRIPT = lasting(fileURLToPath(new URL('../firewall/install.sh', import.meta.url)));
 
 export { atLeast };
+
+export interface Softnet {
+  path: string;
+  uid: number;
+  mode: number;
+  pinned?: boolean;
+}
 
 export interface DoctorInput {
   network: Network;
@@ -71,8 +79,11 @@ export interface DoctorInput {
   run?: (command: string, args: string[]) => Promise<string | null>;
   /** Whether a program of this name is on the PATH. */
   tartInstalled?: (name: string) => boolean;
-  /** The Softnet binary's real path, owner and mode, or `null` when it is not installed. */
-  softnet?: () => { path: string; uid: number; mode: number } | null;
+  /**
+   * The Softnet binary's real path, owner and mode, and whether Homebrew has it pinned (absent
+   * when it did not install it), or `null` when it is not installed.
+   */
+  softnet?: () => Softnet | null;
   /** Whether the rules that close this Mac to its VMs are installed, and at which version. */
   firewall?: () => { rules: string | null; daemon: boolean };
   /**
@@ -230,6 +241,20 @@ export async function runChecks(input: DoctorInput): Promise<Check[]> {
           }
         : {}),
     });
+    // The pin is what keeps a plain `brew upgrade` off the binary that has the permission. Not
+    // for one too old: a pin would keep it so.
+    if (current && softnet?.pinned === false) {
+      checks.push({
+        id: 'softnet-pin',
+        ok: false,
+        optional: true,
+        title: 'Softnet pin',
+        detail:
+          'Softnet is not pinned: a `brew upgrade` that replaces it stops new jobs until `minitart doctor --fix`',
+        fix: 'brew pin softnet',
+        commands: [{ argv: ['brew', 'pin', 'softnet'] }],
+      });
+    }
   }
 
   // A VM can always reach the Mac at its own gateway, for DHCP and DNS. The firewall rules
@@ -459,12 +484,21 @@ export async function applyFixes(
   return checks;
 }
 
-function findSoftnet(): { path: string; uid: number; mode: number } | null {
+/** Whether Homebrew keeps the Softnet at `path` from being upgraded; absent when not its own. */
+export function softnetPin(path: string): { pinned?: boolean } {
+  const prefix = /^(.*)\/Cellar\/softnet\//.exec(path)?.[1];
+  if (prefix === undefined) return {};
+  // Homebrew's record of a pin is a link of the formula's name.
+  const link = lstatSync(`${prefix}/var/homebrew/pinned/softnet`, { throwIfNoEntry: false });
+  return { pinned: link !== undefined };
+}
+
+function findSoftnet(): Softnet | null {
   for (const dir of (process.env['PATH'] ?? '').split(delimiter)) {
     try {
       const path = realpathSync(join(dir, 'softnet'));
       const stat = statSync(path);
-      return { path, uid: stat.uid, mode: stat.mode };
+      return { path, uid: stat.uid, mode: stat.mode, ...softnetPin(path) };
     } catch {
       // Not in this directory.
     }

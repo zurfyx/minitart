@@ -9,7 +9,7 @@ import { FakeGitHub, FakeTart, SERVED } from './testing/fakes.ts';
 const machine = { cpus: 15, memoryBytes: 64 * 1024 ** 3 };
 const DAY = 24 * 60 * 60_000;
 
-function setup() {
+function setup(more: { restartsAs?: () => string | null } = {}) {
   const now = Date.now();
   const history = new MemoryHistory();
   const manager = new Manager({
@@ -28,6 +28,7 @@ function setup() {
     history,
     machine,
     machineName: () => 'mac-mini.local',
+    ...more,
   });
   return { now, history, manager, api };
 }
@@ -135,12 +136,20 @@ test('the Jobs view is sent what it shows, not what is kept for analysis', async
   assert.equal('runId' in (sent ?? {}), false);
 });
 
+test('the state says which version minitart is about to restart as, for the headline (D36)', () => {
+  const said = (api: { state(): unknown }) => (api.state() as { restartsAs: unknown }).restartsAs;
+  assert.equal(said(setup().api), null);
+  assert.equal(said(setup({ restartsAs: () => '0.1.48' }).api), '0.1.48');
+});
+
 test('a drain says who asked for it, from a short list, or nothing', () => {
   const { history, manager, api } = setup();
   assert.equal(api.post('/api/drain', '{"draining":true,"by":"dashboard"}')?.status, 200);
   assert.equal(api.post('/api/drain', '{"draining":false}')?.status, 200);
   assert.equal(api.post('/api/drain', '{"draining":true,"by":"<b>me</b>"}')?.status, 400);
   assert.equal(api.post('/api/drain', '{"draining":true,"by":7}')?.status, 400);
+  // minitart's own word for it (D36), and nobody else's.
+  assert.equal(api.post('/api/drain', '{"draining":true,"by":"replaced"}')?.status, 400);
   assert.equal(api.post('/api/drain', 'null')?.status, 400);
   assert.equal(manager.snapshot().draining, false);
   assert.deepEqual(

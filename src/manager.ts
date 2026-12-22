@@ -242,6 +242,8 @@ export interface Snapshot {
 /** Who asked for a drain, or for its end, when they say (D30). */
 export const DRAIN_BY = ['dashboard', 'app', 'cli', 'upgrade'] as const;
 export type DrainBy = (typeof DRAIN_BY)[number];
+/** `replaced`: minitart itself, to restart as the version Homebrew put in its place (D36). */
+type Drainer = DrainBy | 'replaced';
 
 /** What an image was built with (images.json), as a job keeps it (D30). */
 export interface ImageIdentity {
@@ -455,7 +457,7 @@ export class Manager {
   /** When a VM of each kind last took a job. */
   readonly #tookJobAt: Record<Pool, number> = { linux: 0, macos: 0 };
   /** Who asked for the drain, when they said. */
-  #drainBy: DrainBy | null = null;
+  #drainBy: Drainer | null = null;
   /** When a poll first saw each of minitart's jobs queued, by job id (D30). */
   readonly #seen = new Map<number, number>();
   /** Why jobs waited, per minute, until the minute is kept with the charts' (D30). */
@@ -494,16 +496,19 @@ export class Manager {
   /**
    * Stops every VM. A job that was running fails on GitHub as "runner lost". `signal` is the
    * one that asked, if one did: while an upgrade drains minitart, it is the upgrade's.
+   * `replacedBy` is the version it stops for, when Homebrew put another in its place (D36).
    */
-  async stop(signal?: string): Promise<void> {
+  async stop(signal?: string, replacedBy?: string): Promise<void> {
     if (!this.#stopping) {
       const upgrade = this.#draining && this.#drainBy === 'upgrade';
       this.#saidStop(
-        upgrade
-          ? { reason: 'upgrade', ...(signal === undefined ? {} : { signal }) }
-          : signal === undefined
-            ? { reason: 'asked' }
-            : { reason: 'signal', signal },
+        replacedBy !== undefined
+          ? { reason: 'replaced', version: replacedBy }
+          : upgrade
+            ? { reason: 'upgrade', ...(signal === undefined ? {} : { signal }) }
+            : signal === undefined
+              ? { reason: 'asked' }
+              : { reason: 'signal', signal },
       );
     }
     this.#stopping = true;
@@ -1028,10 +1033,12 @@ export class Manager {
    * Draining: start no more VMs, and let the jobs that are running finish. What an upgrade
    * does before it restarts minitart, so that it costs no job. A restart ends it.
    */
-  setDraining(draining: boolean, by: DrainBy | null = null): void {
+  setDraining(draining: boolean, by: Drainer | null = null): void {
     // An upgrade that finds minitart drained already makes the drain its own: the restart
-    // that follows is the upgrade's.
-    if (draining && this.#draining && by === 'upgrade' && this.#drainBy !== 'upgrade') {
+    // that follows is the upgrade's. So does anybody who asks for a drain while minitart
+    // drains to restart by itself, which would end theirs (D36).
+    const takesOver = by === 'upgrade' || this.#drainBy === 'replaced';
+    if (draining && this.#draining && takesOver && by !== this.#drainBy) {
       this.#drainBy = by;
       this.#record('drain', { draining, by });
       return;
@@ -1042,6 +1049,11 @@ export class Manager {
     this.#record('drain', { draining, by });
     this.#say('info', draining ? 'Draining: no new job is started' : 'Resumed');
     this.#changed();
+  }
+
+  /** The drain that is on, and who asked for it when they said; null when none is. */
+  get drain(): { by: Drainer | null } | null {
+    return this.#draining ? { by: this.#drainBy } : null;
   }
 
   /** How many VMs there are: zero, while draining, means it is safe to restart. */

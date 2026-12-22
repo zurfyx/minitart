@@ -1,10 +1,13 @@
 import assert from 'node:assert/strict';
+import { cpSync, mkdtempSync, rmSync } from 'node:fs';
 import { createServer } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import type { AppCredentials } from './github/app.ts';
 import { Manager } from './manager.ts';
-import { createDashboardServer, isLoopback } from './server.ts';
+import { createDashboardServer, isLoopback, STATIC } from './server.ts';
 import { defaultSettings } from './settings.ts';
 import type { TailnetName } from './tailnet.ts';
 import { FakeGitHub, FakeTart, SERVED } from './testing/fakes.ts';
@@ -22,7 +25,12 @@ function freePort(): Promise<number> {
 }
 
 async function setup(
-  options: { local?: boolean; app?: AppCredentials | null; tailnet?: TailnetName[] } = {},
+  options: {
+    local?: boolean;
+    app?: AppCredentials | null;
+    tailnet?: TailnetName[];
+    dashboardDir?: string;
+  } = {},
 ) {
   const github = new FakeGitHub();
   github.repoList = [{ fullName: 'octo/app', private: true }];
@@ -72,7 +80,7 @@ async function setup(
     }),
     machine,
     port,
-    dashboardDir: fileURLToPath(new URL('../dashboard/', import.meta.url)),
+    dashboardDir: options.dashboardDir ?? fileURLToPath(new URL('../dashboard/', import.meta.url)),
     isLocal: () => options.local ?? true,
     tailnet: () => options.tailnet ?? [],
     fetch: async (url) => {
@@ -428,4 +436,18 @@ test('what Funnel brings in from the internet is refused, whatever the names say
     await get('Tailscale-Funnel-Request: ?1\r\n', `127.0.0.1:${port}`),
     /^HTTP\/1\.1 421/,
   );
+});
+
+test('the page is still served once its files are deleted, as a `brew upgrade` does (D36)', async () => {
+  const dashboardDir = mkdtempSync(join(tmpdir(), 'minitart-dashboard-'));
+  cpSync(fileURLToPath(new URL('../dashboard/', import.meta.url)), dashboardDir, {
+    recursive: true,
+  });
+  const { origin } = await setup({ dashboardDir });
+  rmSync(dashboardDir, { recursive: true });
+  for (const path of Object.keys(STATIC)) {
+    const response = await fetch(`${origin}${path}`);
+    assert.equal(response.status, 200, path);
+    assert.ok((await response.arrayBuffer()).byteLength > 0, path);
+  }
 });

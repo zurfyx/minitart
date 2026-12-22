@@ -4,7 +4,7 @@
 // (D20). There are no accounts: who may open the page is who can reach it.
 
 import { randomBytes, timingSafeEqual } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
+import { readFileSync } from 'node:fs';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { hostname } from 'node:os';
 import { join } from 'node:path';
@@ -63,6 +63,14 @@ export function isLoopback(address: string | undefined): boolean {
 
 export function createDashboardServer(deps: ServerDeps): Server {
   const fetchImpl = deps.fetch ?? fetch;
+  // Read once: Homebrew deletes these files when it upgrades minitart under this process, and
+  // a page from one version must not ask the API of another (D36).
+  const files = new Map(
+    Object.entries(STATIC).map(([path, [file, type]]) => [
+      path,
+      { type, body: readFileSync(join(deps.dashboardDir, file)) },
+    ]),
+  );
   const hosts = new Set(['127.0.0.1', 'localhost', '[::1]'].map((name) => `${name}:${deps.port}`));
   /** The pending "create the GitHub App" round trip: its secret and when it expires. */
   let setup: { state: string; expiresAt: number } | null = null;
@@ -90,11 +98,10 @@ export function createDashboardServer(deps: ServerDeps): Server {
     const path = url.pathname;
 
     if (request.method === 'GET') {
-      const file = STATIC[path];
+      const file = files.get(path);
       if (file) {
-        const body = await readFile(join(deps.dashboardDir, file[0]));
-        response.writeHead(200, { ...SECURITY_HEADERS, 'content-type': file[1] });
-        response.end(body);
+        response.writeHead(200, { ...SECURITY_HEADERS, 'content-type': file.type });
+        response.end(file.body);
         return;
       }
       if (path === '/api/events') return events(request, response);

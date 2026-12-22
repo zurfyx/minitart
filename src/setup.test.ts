@@ -1,11 +1,14 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, symlinkSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import {
   applyFixes,
   atLeast,
   blockedBy,
   FIREWALL_VERSION,
+  softnetPin,
   neverSleeps,
   runChecks,
   runnerCheck,
@@ -661,6 +664,75 @@ test('doctor: a fix that is only a command can be run for the owner, and a newer
   });
   assert.ok(!current.some((check) => check.id === 'version'));
   assert.ok(current.filter((check) => check.ok).every((check) => check.sudo === undefined));
+});
+
+test('doctor: a Softnet that a plain `brew upgrade` would replace is a note, and --fix pins it', async () => {
+  const check = async (
+    pinned: { pinned?: boolean },
+    mode = 0o104755,
+    version: string | null = null,
+  ) =>
+    (
+      await runChecks({
+        network: 'softnet',
+        settings,
+        images: new Set(),
+        hasApp: true,
+        run: async (command) => (command === 'softnet' ? version : null),
+        softnet: () => ({ path: '/opt/homebrew/bin/softnet', uid: 0, mode, ...pinned }),
+        firewall: () => ({ rules: `# ${FIREWALL_VERSION}.`, daemon: true }),
+      })
+    ).find((one) => one.id === 'softnet-pin');
+  const note = await check({ pinned: false });
+  assert.deepEqual([note?.ok, note?.optional, note?.fix], [false, true, 'brew pin softnet']);
+  assert.deepEqual(note?.commands, [{ argv: ['brew', 'pin', 'softnet'] }]);
+  assert.equal(await check({ pinned: true }), undefined);
+  assert.equal(
+    await check({ pinned: false }, 0o104755, 'softnet 0.24.0'),
+    undefined,
+    'one that is too old is to be upgraded, which a pin would stop',
+  );
+  assert.equal(await check({}), undefined, 'one Homebrew did not install');
+
+  // One `doctor --fix` puts right all that an unpinned upgrade undid: the permission and the pin.
+  const mac = { setuid: false, pinned: false };
+  const ran: string[] = [];
+  const left = await applyFixes(
+    () =>
+      runChecks({
+        network: 'softnet',
+        settings,
+        images: new Set(),
+        hasApp: true,
+        run: async () => null,
+        softnet: () => ({
+          path: '/opt/homebrew/bin/softnet',
+          uid: 0,
+          mode: mac.setuid ? 0o104755 : 0o100755,
+          pinned: mac.pinned,
+        }),
+        firewall: () => ({ rules: `# ${FIREWALL_VERSION}.`, daemon: true }),
+      }),
+    (argv) => {
+      ran.push(argv.join(' '));
+      if (argv.includes('pin')) mac.pinned = true;
+      if (argv.includes('chmod')) mac.setuid = true;
+      return 0;
+    },
+    () => {},
+  );
+  assert.ok(ran.includes('brew pin softnet') && ran.some((line) => line.includes('chmod u+s')));
+  assert.ok(!left.some((one) => one.id === 'softnet-pin'));
+  assert.equal(left.find((one) => one.id === 'network')?.ok, true);
+
+  // Homebrew's own record of the pin is what is read.
+  const prefix = mkdtempSync(join(tmpdir(), 'minitart-pin-'));
+  const softnet = `${prefix}/Cellar/softnet/0.26.0/bin/softnet`;
+  assert.deepEqual(softnetPin(softnet), { pinned: false });
+  mkdirSync(`${prefix}/var/homebrew/pinned`, { recursive: true });
+  symlinkSync('../../../Cellar/softnet/0.26.0', `${prefix}/var/homebrew/pinned/softnet`);
+  assert.deepEqual(softnetPin(softnet), { pinned: true });
+  assert.deepEqual(softnetPin('/Users/me/bin/softnet'), {});
 });
 
 test('doctor --fix can install the tools that are missing, so forgetting one costs nothing', async () => {
