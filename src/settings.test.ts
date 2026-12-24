@@ -133,6 +133,8 @@ test('untrusted input is refused, not coerced', () => {
     { pollSeconds: 0 },
     { allowPublicRepos: 'yes' },
     { repos: ['not a repo'] },
+    { repos: ['octo/app; touch x'] },
+    { repos: ['octo/app/../other'] },
     { repos: 'octo/app' },
     { pausedRepos: [] },
     { keepChartsDays: 0 },

@@ -45,6 +45,7 @@ import {
   probes,
   probeScript,
   reached,
+  selftest,
   wildcardListeners,
 } from './selftest.ts';
 import { defaultSettings, type Pool } from './settings.ts';
@@ -276,6 +277,29 @@ test("selftest: every address of this Mac is tried, a VM's network told apart fr
   };
   assert.deepEqual(hostAddresses(interfaces), ['192.168.1.20', '169.254.1.2']);
   assert.deepEqual(otherVmNetworks(interfaces), ['192.168.71.1', '192.168.72.1']);
+});
+
+test("selftest: its VM starts on a job VM's network, and is gone after, whatever happened", async () => {
+  const run = async (boots: boolean) => {
+    const tart = new FakeTart();
+    tart.addImage('minitart-base-linux');
+    if (!boots) tart.bootFailure = 'tart run: no';
+    const results = await selftest({
+      tart,
+      image: 'minitart-base-linux',
+      network: 'softnet',
+      host: { addresses: [], gateway: '192.168.1.1' },
+      print: () => {},
+    }).catch((error: Error) => error.message);
+    assert.deepEqual(tart.networks, ['softnet']);
+    assert.deepEqual([...tart.vms.keys()], ['minitart-base-linux']);
+    return results;
+  };
+  assert.equal(await run(false), 'the VM stopped while booting');
+  // The fake's guest says nothing, and a probe that did not run proves nothing.
+  const results = await run(true);
+  assert.ok(Array.isArray(results) && results.length > 0);
+  assert.ok(results.every((result) => !result.ok));
 });
 
 test('selftest: the internet must answer; the router and this Mac must not', () => {
