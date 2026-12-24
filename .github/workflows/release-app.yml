@@ -131,7 +131,7 @@ jobs:
             --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" \
             --title "minitart app $VERSION" \
-            --notes "The menu bar app (D26). Install: brew install --cask zurfyx/tap/minitart-app" \
+            --notes "The menu bar app (D26). Install: brew install zurfyx/tap/minitart zurfyx/tap/minitart-app" \
             --latest=false \
             "app/build/minitart-app-$VERSION.zip" "app/build/minitart-app-$VERSION.zip.sha256"
       - name: Forget the signing secrets
