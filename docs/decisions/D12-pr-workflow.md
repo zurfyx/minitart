@@ -6,9 +6,9 @@ Status: `DECIDED`
 
 - `main` is protected: changes land only through pull requests, administrators included.
 - Branch per unit of work: `feat/`, `fix/`, `docs/`, `chore/`.
-- Required status checks: `static`, `test` and `pr-checklist` (the CI job names; renaming a
-  job means updating the rule in the same change). Branches must be up to date before
-  merging.
+- Required status checks: `static`, `test`, `zizmor` and `pr-checklist` (the CI job names;
+  renaming a job means updating the rule in the same change). Branches must be up to date
+  before merging.
 - Squash merge only, so `main` is one commit per pull request.
 - **The owner reviews every pull request and merges it himself.** Green checks are a
   precondition, never the trigger: agents open pull requests and stop there.
