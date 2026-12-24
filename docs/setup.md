@@ -22,8 +22,8 @@ minitart start
 Homebrew asks whether to trust minitart's formula, as it does for any formula that is not its
 own, and whether to install it. Press `y`.
 
-For the menu bar app too, use `brew install --cask zurfyx/tap/minitart-app` instead of the
-first line ([step 8](#8-optional-minitart-in-the-menu-bar)).
+For the menu bar app too, use `brew install zurfyx/tap/minitart zurfyx/tap/minitart-app`
+instead of the first line ([step 8](#8-optional-minitart-in-the-menu-bar)).
 
 On a new Mac, `minitart start` lists what it changes and why, and asks once. A yes does what
 [By hand](#by-hand) describes, showing each command as it runs, and macOS asks for the
@@ -145,15 +145,18 @@ offline.
 ## 8. Optional: minitart in the menu bar
 
 ```sh
-brew install --cask zurfyx/tap/minitart-app
+brew install zurfyx/tap/minitart zurfyx/tap/minitart-app
 ```
 
-It installs minitart too, if it is not yet. The menu bar shows minitart's mark, a Mac mini
-with a screen: the number of jobs running on the screen, an exclamation mark when it needs
-you, and a pause sign when it is draining. Its menu has the dashboard's headline, the jobs
-running, Open Dashboard and Drain. When minitart is not running or not set up, it says so
-and offers to start it, or to finish the setup in Terminal. It opens at login; Settings →
-Open at Login turns that off. `minitart upgrade` upgrades it with the rest
+It installs minitart too, if it is not yet, and upgrades one that is out of date, as a plain
+`brew upgrade` would ([Later](#later)).
+
+The menu bar shows minitart's mark, a Mac mini with a screen: the number of jobs running on
+the screen, an exclamation mark when it needs you, and a pause sign when it is draining. Its
+menu has the dashboard's headline, the jobs running, Open Dashboard and Drain. When minitart
+is not running or not set up, it says so and offers to start it, or to finish the setup in
+Terminal. It opens at login; Settings → Open at Login turns that off. `minitart upgrade`
+upgrades it with the rest
 ([D26](decisions/D26-a-menu-bar-app.md)).
 
 ## By hand
