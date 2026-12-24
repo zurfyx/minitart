@@ -5,8 +5,10 @@ Status: `DECIDED`
 ## Decision
 
 minitart has a menu bar app, **minitart**, installed with
-`brew install --cask zurfyx/tap/minitart-app`. The cask depends on the `minitart` formula,
-so one install sets up both; the formula alone stays the headless install it always was.
+`brew install zurfyx/tap/minitart zurfyx/tap/minitart-app`. The cask depends on the `minitart`
+formula, so one install sets up both; the formula alone stays the headless install it always
+was. The command names both because Homebrew trusts only what a command names: given the cask
+alone, on a Mac that has not trusted the formula yet, it refuses to load it.
 
 The app is a window onto the minitart on the same Mac, and nothing more:
 

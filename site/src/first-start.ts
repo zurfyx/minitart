@@ -5,7 +5,7 @@
 export const INSTALL = ['brew install zurfyx/tap/minitart', 'minitart start'];
 
 /** The one line that installs the menu bar app, and minitart with it. */
-export const INSTALL_APP = ['brew install --cask zurfyx/tap/minitart-app'];
+export const INSTALL_APP = ['brew install zurfyx/tap/minitart zurfyx/tap/minitart-app'];
 
 export const FIRST_START = {
   lead: 'The second line sets the Mac up the first time you run it.',

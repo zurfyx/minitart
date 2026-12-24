@@ -37,9 +37,9 @@ how it keeps your Mac and your network out of a job's reach.
   app in the Dock or on a phone. A History view goes back over the Mac's CPU, memory,
   network, disk, what it writes to its disk, and GPU as far as they are kept, and a Usage view counts the minutes run, with
   other providers' list prices beside them for reference.
-- **In the menu bar, if you want it.** `brew install --cask zurfyx/tap/minitart-app` adds a
-  menu bar app that shows whether minitart is busy or needs you, and installs minitart with
-  it.
+- **In the menu bar, if you want it.** `brew install zurfyx/tap/minitart zurfyx/tap/minitart-app`
+  adds a menu bar app that shows whether minitart is busy or needs you, and installs minitart
+  with it.
 - **Small enough to read.** TypeScript that Node runs as it is; no build, no runtime
   dependencies.
 
@@ -85,9 +85,9 @@ The last three need the Mac's password, once. Then it builds the image for Linux
 Ubuntu (a 3 GB download), and keeps minitart running in the background, from every login. A
 step that fails is named, and `minitart start` again carries on from there.
 
-**With a menu bar app.** `brew install --cask zurfyx/tap/minitart-app` installs minitart and a
-Mac app for it. Choose **Start minitart in Terminal** in its menu: it runs the same
-`minitart start`.
+**With a menu bar app.** `brew install zurfyx/tap/minitart zurfyx/tap/minitart-app` installs
+minitart and a Mac app for it. Choose **Start minitart in Terminal** in its menu: it runs the
+same `minitart start`.
 
 The app's mark says how things are: a prompt when idle, the number of jobs running, an
 exclamation mark when minitart needs you, and a pause sign while it drains. Its menu says what
