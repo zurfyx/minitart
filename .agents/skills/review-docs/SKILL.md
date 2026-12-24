@@ -34,8 +34,8 @@ under review.
   site's address and analytics guards, and `AGENTS.md` and each skill under their ceilings.
 - `pnpm site:build`: every published page builds, every link and anchor on the site leads
   somewhere, and each heading keeps the id GitHub gives it.
-- `docs:lint`: em dashes and run-on sentences; and, as warnings, long sentences and table
-  cells, the words to avoid and the amendment words.
+- `docs:lint`: em dashes and run-on sentences. With `--minAlertLevel=warning`, also long
+  sentences and table cells, the words to avoid and the amendment words.
 
 ## Output
 

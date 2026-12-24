@@ -10,8 +10,9 @@ These rules hold for `README.md`, every page in `docs/` and the copy in `site/sr
 command a page shows to `src/cli.ts`. The rest needs a reader: `review-docs`.
 
 `pnpm docs:lint` runs Vale (`.vale.ini`, `.vale/styles/Minitart`), which `pnpm install` does
-not bring: run `pnpm docs:setup` once. Errors fail CI: an em dash, and a sentence over 80
-words. Warnings ask for a second look: a sentence over 40 words, a table cell over 25, the
+not bring: run `pnpm docs:setup` once. It shows errors only, and they fail CI: an em dash, and a
+sentence over 80 words. `pnpm docs:lint --minAlertLevel=warning` also shows what may be right and
+is worth a second look in what you wrote: a sentence over 40 words, a table cell over 25, the
 words to avoid and the amendment words. To quote a bad example, switch its rule off around
 it: `<!-- vale Minitart.EmDash = NO -->` before, the same with `YES` after, and a comment
 saying why.
@@ -64,4 +65,4 @@ saying why.
 - When behaviour changes, the page is rewritten to read as if written today: no
   "previously", "no longer" or "as of" for history. Git holds the history.
 - The same words describing what is true today are fine ("a VM that is no longer
-  needed"): the warning asks you to look, not to reword.
+  needed").
