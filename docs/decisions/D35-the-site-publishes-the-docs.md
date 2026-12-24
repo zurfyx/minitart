@@ -71,5 +71,6 @@ beside the code.
 - A page of `docs/` is written for GitHub and the site at once: relative links, headings
   GitHub can link to, images from `site/public/` so both can show them.
 - `pnpm docs:lint` runs Vale over `README.md` and `docs/`: an em dash or a run-on sentence
-  fails CI, and long sentences, long table cells, the words to avoid and the amendment words
-  of D14 are flagged. The rules are the `docs-voice` skill's, in `.vale/styles/Minitart`.
+  fails CI. Long sentences, long table cells, the words to avoid and the amendment words of D14
+  are shown only when asked for. The rules are the `docs-voice` skill's, in
+  `.vale/styles/Minitart`.
