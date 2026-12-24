@@ -1261,8 +1261,16 @@ export class Manager {
         if (line.trim() !== '') said = line.trim();
         print(line);
       };
-      void tart.boot(vm.name, this.#deps.network, bootPrint).then(() => {
+      void tart.boot(vm.name, this.#deps.network, bootPrint).then((signal) => {
         exited = true;
+        if (signal === null || vm.stopReason !== null) return;
+        // `tart stop` ends `tart run` without a signal, or with SIGKILL when it hangs. Any
+        // other signal, or one before minitart stops the VM, came from outside.
+        if (vm.status === 'stopping' && signal === 'SIGKILL') return;
+        said = `stopped by something else on this Mac (${signal})`;
+        print(`minitart: this VM was ${said}`);
+        // While booting, the failure to boot says it.
+        if (vm.status !== 'booting') this.#say('warn', `${vm.name} was ${said}`);
       });
       await this.#untilReady(vm, () => (exited ? said || 'no reason given' : null));
       if (vm.stopReason !== null) return;

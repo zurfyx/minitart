@@ -40,8 +40,15 @@ export interface Tart {
   clone(source: string, name: string): Promise<void>;
   rename(from: string, to: string): Promise<void>;
   configure(name: string, size: { cpu: number; memoryMb: number }): Promise<void>;
-  /** Starts the VM. The promise settles when the VM is no longer running. */
-  boot(name: string, network: Network, onLine: (line: string) => void): Promise<void>;
+  /**
+   * Starts the VM. The promise settles when the VM is no longer running, with the signal that
+   * ended `tart run`, if one did.
+   */
+  boot(
+    name: string,
+    network: Network,
+    onLine: (line: string) => void,
+  ): Promise<NodeJS.Signals | null>;
   /** Runs a command in the guest and resolves with its exit code. */
   exec(name: string, command: readonly string[], options?: ExecOptions): Promise<number>;
   stop(name: string): Promise<void>;
@@ -161,7 +168,11 @@ export class TartCli implements Tart {
     await this.#run(['set', name, '--cpu', String(size.cpu), '--memory', String(size.memoryMb)]);
   }
 
-  boot(name: string, network: Network, onLine: (line: string) => void): Promise<void> {
+  boot(
+    name: string,
+    network: Network,
+    onLine: (line: string) => void,
+  ): Promise<NodeJS.Signals | null> {
     const child = spawn(
       this.#bin,
       ['run', name, '--no-graphics', '--no-audio', '--no-clipboard', ...networkArgs(network)],
@@ -173,11 +184,11 @@ export class TartCli implements Tart {
     return new Promise((resolve) => {
       child.on('error', (error) => {
         onLine(`tart run: ${error.message}`);
-        resolve();
+        resolve(null);
       });
-      child.on('close', () => {
+      child.on('close', (_code, signal) => {
         lines.end();
-        resolve();
+        resolve(signal);
       });
     });
   }

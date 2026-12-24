@@ -759,6 +759,80 @@ test('a VM that stops instead of booting says what tart said', async () => {
   );
 });
 
+test('a VM ended by something else on the Mac says so, in Activity and in its log', async () => {
+  const printed: string[] = [];
+  const { github, tart, manager, settle } = setup({
+    deps: { vmLog: (_name, line) => printed.push(line) },
+  });
+  const job = github.queue('octo/app', ['minitart-linux'], 'test');
+  await manager.tick();
+  await settle();
+  const [name] = tart.runners();
+  assert.ok(name);
+  github.take(name);
+  tart.print(name, '2026-11-18 10:00:05Z: Running job: test');
+  tart.kill(name);
+  github.complete(job, 'failure');
+  await settle();
+  const words = 'stopped by something else on this Mac (SIGTERM)';
+  const said = manager.snapshot().log.filter((line) => line.text.includes('something else'));
+  assert.deepEqual(
+    said.map((line) => [line.level, line.text]),
+    [['warn', `${name} was ${words}`]],
+  );
+  assert.ok(printed.includes(`minitart: this VM was ${words}`));
+  assert.equal(manager.snapshot().done[0]?.conclusion, 'lost');
+});
+
+test('a VM ended by something else while it boots says so once, as why it did not boot', async () => {
+  const { github, tart, manager, settle } = setup();
+  github.queue('octo/app', ['minitart-linux'], 'test');
+  tart.agentDown = true;
+  await manager.tick();
+  await settle();
+  const [name] = jobVms(tart);
+  assert.ok(name);
+  tart.kill(name);
+  await settle();
+  const said = manager.snapshot().log.filter((line) => line.text.includes('something else'));
+  assert.deepEqual(
+    said.map((line) => line.text),
+    [`${name}: the VM stopped while booting: stopped by something else on this Mac (SIGTERM)`],
+  );
+});
+
+test('a VM minitart stops is never said to be stopped by something else', async () => {
+  // How `tart stop` ends `tart run`: by itself, or with SIGKILL when it hangs.
+  for (const signal of [null, 'SIGKILL'] as const) {
+    const { github, tart, manager, settle } = setup();
+    const job = github.queue('octo/app', ['minitart-linux'], 'test');
+    const stop = tart.stop.bind(tart);
+    tart.stop = async (name) => {
+      if (signal !== null) tart.kill(name, signal);
+      await stop(name);
+    };
+    await manager.tick();
+    await settle();
+    const [name] = tart.runners();
+    assert.ok(name);
+    github.take(name);
+    tart.print(name, 'Job test completed with result: Succeeded');
+    github.complete(job, 'success');
+    tart.exit(name, 0);
+    await settle();
+    assert.equal(manager.snapshot().done[0]?.conclusion, 'success');
+    // And one it stops itself, with its runner still waiting.
+    github.queue('octo/app', ['minitart-linux'], 'next');
+    await manager.tick();
+    await settle();
+    assert.equal(tart.runners().length, 1);
+    await manager.stop();
+    await settle();
+    assert.deepEqual(jobVms(tart), []);
+    assert.ok(!manager.snapshot().log.some((line) => line.text.includes('something else')));
+  }
+});
+
 test('a VM still up long after GitHub called its job done is stopped', async () => {
   const { github, tart, manager, settle, advance } = setup();
   const job = github.queue('octo/app', ['minitart-linux'], 'test');
