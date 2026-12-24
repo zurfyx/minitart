@@ -1240,6 +1240,7 @@ export class Manager {
     const { tart } = this.#deps;
     const print = (line: string) => this.#vmPrinted(vm, line);
     let cloned = false;
+    let stoppingAt: number | null = null;
     try {
       await tart.clone(this.#settings[vm.pool].image, vm.name);
       cloned = true;
@@ -1261,8 +1262,17 @@ export class Manager {
         if (line.trim() !== '') said = line.trim();
         print(line);
       };
-      void tart.boot(vm.name, this.#deps.network, bootPrint).then(() => {
+      void tart.boot(vm.name, this.#deps.network, bootPrint).then((signal) => {
         exited = true;
+        if (signal === null || vm.stopReason !== null) return;
+        // `tart stop` ends `tart run` without a signal, or with SIGKILL when it has hung for
+        // ten seconds. Any other signal, or a SIGKILL sooner than that, came from outside.
+        const hung = stoppingAt !== null && this.#now() - stoppingAt >= 5000;
+        if (signal === 'SIGKILL' && hung) return;
+        said = `stopped by something else on this Mac (${signal})`;
+        print(`minitart: this VM was ${said}`);
+        // While booting, the failure to boot says it.
+        if (vm.bootedAt !== undefined) this.#say('warn', `${vm.name} was ${said}`);
       });
       await this.#untilReady(vm, () => (exited ? said || 'no reason given' : null));
       if (vm.stopReason !== null) return;
@@ -1338,6 +1348,7 @@ export class Manager {
     } finally {
       this.#setStatus(vm, 'stopping');
       if (cloned) {
+        stoppingAt = this.#now();
         await tart.stop(vm.name).catch(() => {});
         await tart.remove(vm.name).then(
           () => {

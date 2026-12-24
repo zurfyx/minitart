@@ -38,3 +38,17 @@ test('tart gets every argument as it was given, never through a shell', async (t
   }
   assert.deepEqual(readdirSync(dir), ['tart'], 'nothing in a name was run');
 });
+
+test('booting a VM says which signal ended it, and none when it ended by itself', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'minitart-tart-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  // As Homebrew's own `tart` does, it becomes the program it runs.
+  const bin = join(dir, 'tart');
+  writeFileSync(bin, `#!/bin/sh\nexec /bin/sh -c "$2"\n`, { mode: 0o755 });
+  const tart = new TartCli(bin);
+  const said = () => {};
+  assert.equal(await tart.boot('kill -TERM $$', 'softnet', said), 'SIGTERM');
+  assert.equal(await tart.boot('exit 0', 'softnet', said), null);
+  assert.equal(await tart.boot('exit 1', 'softnet', said), null);
+  assert.equal(await new TartCli(join(dir, 'none')).boot('vm', 'softnet', said), null);
+});

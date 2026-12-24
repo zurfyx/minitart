@@ -150,7 +150,7 @@ export class FakeGitHub implements GitHub {
 interface FakeVm {
   running: boolean;
   source: string;
-  halt: (() => void) | null;
+  halt: ((signal: NodeJS.Signals | null) => void) | null;
   /** The runner command, while it runs. */
   run: { print: (line: string) => void; exit: (code: number) => void; stdin: string } | null;
 }
@@ -217,6 +217,17 @@ export class FakeTart implements Tart {
     run.exit(code);
   }
 
+  /** `tart run` ended by a signal; `tart exec` may be seen to end before it. */
+  kill(name: string, signal: NodeJS.Signals = 'SIGTERM', execFirst = false): void {
+    const vm = this.#vm(name);
+    const { halt } = vm;
+    vm.running = false;
+    vm.halt = null;
+    if (execFirst) setImmediate(() => halt?.(signal));
+    else halt?.(signal);
+    this.exit(name, 1);
+  }
+
   async list(): Promise<TartVm[]> {
     this.lists++;
     this.#failIfAsked('list');
@@ -253,12 +264,16 @@ export class FakeTart implements Tart {
     this.sizes.set(name, { cpu: size.cpu, memoryMb: size.memoryMb });
   }
 
-  boot(name: string, network: Network, onLine: (line: string) => void): Promise<void> {
+  boot(
+    name: string,
+    network: Network,
+    onLine: (line: string) => void,
+  ): Promise<NodeJS.Signals | null> {
     const vm = this.#vm(name);
     this.networks.push(network);
     if (this.bootFailure !== null) {
       onLine(this.bootFailure);
-      return Promise.resolve();
+      return Promise.resolve(null);
     }
     vm.running = true;
     return new Promise((resolve) => {
@@ -289,7 +304,7 @@ export class FakeTart implements Tart {
     const vm = this.vms.get(name);
     if (!vm) throw new Error(`tart stop: no such VM ${name}`);
     vm.running = false;
-    vm.halt?.();
+    vm.halt?.(null);
     vm.halt = null;
     this.exit(name, 137);
   }
