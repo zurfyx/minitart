@@ -760,28 +760,50 @@ test('a VM that stops instead of booting says what tart said', async () => {
 });
 
 test('a VM ended by something else on the Mac says so, in Activity and in its log', async () => {
-  const printed: string[] = [];
+  for (const signal of ['SIGTERM', 'SIGKILL'] as const) {
+    for (const execFirst of [false, true]) {
+      const printed: string[] = [];
+      const { github, tart, manager, settle } = setup({
+        deps: { vmLog: (_name, line) => printed.push(line) },
+      });
+      const job = github.queue('octo/app', ['minitart-linux'], 'test');
+      await manager.tick();
+      await settle();
+      const [name] = tart.runners();
+      assert.ok(name);
+      github.take(name);
+      tart.print(name, '2026-11-18 10:00:05Z: Running job: test');
+      github.complete(job, 'failure');
+      tart.kill(name, signal, execFirst);
+      await settle();
+      const words = `stopped by something else on this Mac (${signal})`;
+      const said = manager.snapshot().log.filter((line) => line.text.includes('something else'));
+      assert.deepEqual(
+        said.map((line) => [line.level, line.text]),
+        [['warn', `${name} was ${words}`]],
+        `${signal}, exec first: ${execFirst}`,
+      );
+      assert.ok(printed.includes(`minitart: this VM was ${words}`));
+      assert.equal(manager.snapshot().done[0]?.conclusion, 'lost');
+    }
+  }
+});
+
+test('a VM ended by something else once booted, before its runner starts, says so', async () => {
   const { github, tart, manager, settle } = setup({
-    deps: { vmLog: (_name, line) => printed.push(line) },
+    deps: {
+      sendRunner: async (name) => {
+        tart.kill(name);
+        throw new Error('the VM is gone');
+      },
+    },
   });
-  const job = github.queue('octo/app', ['minitart-linux'], 'test');
+  github.queue('octo/app', ['minitart-linux'], 'test');
   await manager.tick();
   await settle();
-  const [name] = tart.runners();
-  assert.ok(name);
-  github.take(name);
-  tart.print(name, '2026-11-18 10:00:05Z: Running job: test');
-  tart.kill(name);
-  github.complete(job, 'failure');
-  await settle();
-  const words = 'stopped by something else on this Mac (SIGTERM)';
   const said = manager.snapshot().log.filter((line) => line.text.includes('something else'));
-  assert.deepEqual(
-    said.map((line) => [line.level, line.text]),
-    [['warn', `${name} was ${words}`]],
-  );
-  assert.ok(printed.includes(`minitart: this VM was ${words}`));
-  assert.equal(manager.snapshot().done[0]?.conclusion, 'lost');
+  assert.equal(said.length, 1);
+  assert.match(said[0]?.text ?? '', /^minitart-linux-\w+ was stopped by something else/);
 });
 
 test('a VM ended by something else while it boots says so once, as why it did not boot', async () => {
@@ -804,11 +826,14 @@ test('a VM ended by something else while it boots says so once, as why it did no
 test('a VM minitart stops is never said to be stopped by something else', async () => {
   // How `tart stop` ends `tart run`: by itself, or with SIGKILL when it hangs.
   for (const signal of [null, 'SIGKILL'] as const) {
-    const { github, tart, manager, settle } = setup();
+    const { github, tart, manager, settle, advance } = setup();
     const job = github.queue('octo/app', ['minitart-linux'], 'test');
     const stop = tart.stop.bind(tart);
     tart.stop = async (name) => {
-      if (signal !== null) tart.kill(name, signal);
+      if (signal !== null) {
+        advance(10_000);
+        tart.kill(name, signal);
+      }
       await stop(name);
     };
     await manager.tick();

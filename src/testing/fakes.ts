@@ -217,12 +217,14 @@ export class FakeTart implements Tart {
     run.exit(code);
   }
 
-  /** `tart run` ended by a signal that is not from `tart stop`. */
-  kill(name: string, signal: NodeJS.Signals = 'SIGTERM'): void {
+  /** `tart run` ended by a signal; `tart exec` may be seen to end before it. */
+  kill(name: string, signal: NodeJS.Signals = 'SIGTERM', execFirst = false): void {
     const vm = this.#vm(name);
+    const { halt } = vm;
     vm.running = false;
-    vm.halt?.(signal);
     vm.halt = null;
+    if (execFirst) setImmediate(() => halt?.(signal));
+    else halt?.(signal);
     this.exit(name, 1);
   }
 
