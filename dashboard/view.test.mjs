@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import {
@@ -325,11 +325,14 @@ test('what the page is sent reaches it as text: no script of the dashboard write
   // and app.js puts strings on the page only as text nodes (replaceChildren, textContent).
   const tools = { linux: { list: ['<img src=x onerror=alert(1)>'], from: null } };
   assert.equal(imageTools(state({ tools }), 'linux').text, '<img src=x onerror=alert(1)>');
-  for (const file of ['app.js', 'view.js', 'charts.js', 'cost.js', 'find.js']) {
+  const scripts = readdirSync(import.meta.dirname).filter((file) => file.endsWith('.js'));
+  assert.ok(scripts.includes('app.js'));
+  for (const file of scripts) {
     const code = readFileSync(join(import.meta.dirname, file), 'utf8');
+    // Every way a page has to read a string as HTML, `setHTMLUnsafe` and `setHTML` among them.
     assert.doesNotMatch(
       code,
-      /innerHTML|outerHTML|insertAdjacentHTML|document\.write|DOMParser/,
+      /(inner|outer|set|insertAdjacent|parse)HTML|document\.write|DOMParser|createContextualFragment|srcdoc/,
       file,
     );
   }

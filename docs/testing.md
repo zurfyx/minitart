@@ -27,6 +27,11 @@ with; settings from a request are validated, not coerced; the dashboard refuses 
 `Host`, another `Origin`, and any connection from another machine; a job log is served only
 for a job minitart ran.
 
+`src/main.test.ts` runs the real `main.ts` whole, on a Mac that is only a folder: it listens on
+127.0.0.1 only, the App's key is in `app.json` only, and every file it keeps is the owner's alone.
+`scripts/source-rules.test.mjs` reads the source for what must not be there, such as a second
+file that runs `tart` or a CI job on minitart's own runners.
+
 ## The menu bar app: `cd app && swift test`
 
 XCTest over `MinitartCore`, what the app shows, without AppKit. It needs macOS, so CI runs
