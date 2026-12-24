@@ -882,14 +882,13 @@ export class Manager {
         const covered = spare.get(key) ?? 0;
         if (covered > 0) spare.set(key, covered - 1);
         else if (count[job.pool] < limits[job.pool]) {
-          count[job.pool]++;
-          if (this.#short !== null) {
-            // A job of the other kind waits behind the older one that does not fit yet.
-            job.note =
-              this.#shortFor !== null && this.#shortFor !== job.pool
-                ? `${this.#short}: an older ${KIND[this.#shortFor]} job starts first`
-                : `${this.#short}: the job waits until there is room`;
-          }
+          // Held back for memory, a job takes no slot: every job of its kind waits for that,
+          // and none of them for a slot.
+          if (this.#short === null) count[job.pool]++;
+          // A job of the other kind waits behind the older one that does not fit yet.
+          else if (this.#shortFor !== null && this.#shortFor !== job.pool)
+            job.note = `${this.#short}: an older ${KIND[this.#shortFor]} job starts first`;
+          else job.note = this.#short;
         } else if (limits[job.pool] > 0) {
           const kind = job.pool === 'macos' ? 'macOS' : 'Linux';
           job.note = `Every ${kind} slot is in use (${count[job.pool]} of ${limits[job.pool]})`;

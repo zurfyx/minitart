@@ -80,11 +80,12 @@ test('the headline says what needs the owner, most important first', () => {
 });
 
 test('CPU is never the headline: a resource is named only as why a job waits', () => {
-  const short = queued(
-    'This Mac has 3 GB of memory to spare and a macOS VM needs 8 GB: the job waits until there is room',
-  );
+  const short = queued('This Mac has 3 GB of memory to spare and a macOS VM needs 8 GB');
   const said = headline(state({ vms: [vm('running')], queued: [short, { ...short, id: 10 }] }));
-  assert.match(said.point, /^2 waiting: this Mac has 3 GB of memory to spare/);
+  assert.equal(
+    said.point,
+    '2 waiting: this Mac has 3 GB of memory to spare and a macOS VM needs 8 GB.',
+  );
   for (const words of Object.values(headline(state({ vms: [vm('running')] })))) {
     assert.doesNotMatch(words ?? '', /CPU|%/);
   }

@@ -278,6 +278,38 @@ test('a job that waits because every slot of its kind is in use says so', async 
   );
 });
 
+test('jobs held back for memory do not count as slots in use', async () => {
+  let memory = { availableMb: 60 * 1024, pressure: false };
+  const { github, tart, manager, settle } = setup({
+    settings: {
+      linux: { max: 6, image: 'minitart-base-linux', cpu: 4, memoryMb: 6 * 1024 },
+      macos: { max: 1, image: 'minitart-base-macos', cpu: 4, memoryMb: 8 * 1024 },
+    },
+    deps: { memory: () => memory },
+  });
+  for (let i = 0; i < 4; i++) github.queue('octo/app', ['minitart-linux'], `running ${i}`);
+  github.queue('octo/app', ['minitart-macos'], 'running mac');
+  await manager.tick();
+  await settle();
+  for (const name of tart.runners()) {
+    github.take(name);
+    tart.print(name, 'Running job: test');
+  }
+  memory = { availableMb: 11 * 1024, pressure: true };
+  for (let i = 0; i < 5; i++) github.queue('octo/app', ['minitart-linux'], `waiting ${i}`);
+  github.queue('octo/app', ['minitart-macos'], 'waiting mac');
+  await manager.tick();
+  await settle();
+  // Four of six Linux slots are in use, and the only macOS one is.
+  assert.deepEqual(
+    manager.snapshot().queued.map((job) => job.note),
+    [
+      ...Array.from({ length: 5 }, () => 'macOS says this Mac is short of memory'),
+      'Every macOS slot is in use (1 of 1)',
+    ],
+  );
+});
+
 test('the history says when the job was queued, and when its VM was cloned and took it', async () => {
   const { github, tart, manager, settle, advance } = setup();
   const job = github.queue('octo/app', ['minitart-linux'], 'test');
@@ -1005,7 +1037,10 @@ test('a VM is started only when the Mac has the memory for it; otherwise the job
     manager.snapshot().shortOfMemory ?? '',
     /10 GB of memory to spare and a Linux VM needs 12 GB/,
   );
-  assert.match(manager.snapshot().queued[0]?.note ?? '', /the job waits until there is room/);
+  assert.match(
+    manager.snapshot().queued[0]?.note ?? '',
+    /^This Mac has [\d.]+ GB of memory to spare and a \w+ VM needs [\d.]+ GB$/,
+  );
 
   // Room for two, not three: the ones started this round count before they have taken any.
   memory = { availableMb: 30 * 1024, pressure: false };
@@ -1313,7 +1348,10 @@ test('each kind is cloned at its own size, and the start check sets aside each k
   // Each says why: the macOS job for room, the Linux job behind the older macOS one.
   assert.deepEqual(
     manager.snapshot().queued.map((job) => job.note?.replace(/^.*: /, '')),
-    ['the job waits until there is room', 'an older macOS job starts first'],
+    [
+      'This Mac has 10 GB of memory to spare and a macOS VM needs 12 GB',
+      'an older macOS job starts first',
+    ],
   );
 
   // 14 GB: the macOS VM starts at its size, and the 2 GB left is no room for a Linux one.
