@@ -1,7 +1,7 @@
 name: CI
 
-# The merge gate (D12). static and test are required status checks on main; rename one only
-# together with the branch protection rule.
+# The merge gate (D12). static, test and zizmor are required status checks on main; rename one
+# only together with the branch protection rule.
 # Nothing here deploys and no job holds a credential: Cloudflare's Workers Builds deploys
 # the website and the demo (D15, D28). Every job runs on GitHub's hosted runners, never on
 # minitart: this repo is public (D05).

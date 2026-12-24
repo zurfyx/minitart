@@ -27,7 +27,7 @@ const over = (file, size, ceiling, elsewhere) =>
   'ceiling in scripts/agent-files.test.mjs and say why in the pull request';
 
 test('AGENTS.md stays under its ceiling', () => {
-  const ceiling = 3600;
+  const ceiling = 2600;
   const size = tokens(readFileSync(join(root, 'AGENTS.md'), 'utf8'));
   assert.ok(
     size <= ceiling,
