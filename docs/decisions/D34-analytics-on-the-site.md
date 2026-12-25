@@ -5,15 +5,20 @@ Status: `DECIDED`
 ## Decision
 
 minitart.dev carries Cloudflare Web Analytics: one script tag at the end of every page, in
-`site/src/components/Analytics.astro`, the snippet the dashboard gives, as it is: a module script that loads
-`static.cloudflareinsights.com/beacon.min.js` with the site's token, public by design. It
-counts page views and visits, where they came from (referrer, country, device), and how fast
+`site/src/components/Analytics.astro`, the snippet the dashboard gives with one
+option added (below): a module script that loads `static.cloudflareinsights.com/beacon.min.js`
+with the site's token, public by design. It counts page views and visits, where they came from (referrer, country, device), and how fast
 the page was for the visitor who loaded it: the Core Web Vitals (LCP, INP, CLS) of real
 visits.
 
 The tag in the page is the only one. The site is set to "Enable with JS Snippet installation"
 in the dashboard, so Cloudflare injects nothing of its own and what runs on the page is what
 the repo says.
+
+The tag has `"spa": false`. Cloudflare's script otherwise counts every click on a link to a
+heading of the same page as one more page view. Every page of the site is a page load, so
+nothing is lost. If the site ever changes pages without loading them, the setting has to go,
+or only the first page is counted.
 
 demo.minitart.dev has no analytics, and neither has the dashboard.
 
@@ -32,9 +37,9 @@ Content-Security-Policy, which lets it load only its own files, would have to op
 
 ## Consequences
 
-- `scripts/analytics.test.mjs` fails when the site's tag is gone, and when any other file of
-  the repo but the docs names the beacon: the dashboard, which the demo is built from, among
-  them.
+- `scripts/analytics.test.mjs` fails when the site's tag is gone or lacks `"spa": false`, and
+  when any other file of the repo but the docs names the beacon: the dashboard, which the demo
+  is built from, among them.
 - A Preview at `*.workers.dev` loads the tag too; its visits are counted under the Preview's
   host name, apart from minitart.dev's.
 - The site has no Content-Security-Policy; one added later has to allow

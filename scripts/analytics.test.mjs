@@ -21,7 +21,10 @@ test('the site loads the beacon once, with its token', () => {
   assert.ok(page.includes(`src="https://${BEACON}"`));
   const config = /data-cf-beacon='([^']*)'/.exec(page)?.[1];
   assert.ok(config, 'site/src/components/Analytics.astro: no data-cf-beacon');
-  assert.match(JSON.parse(config).token, /^[0-9a-f]{32}$/);
+  const { token, ...options } = JSON.parse(config);
+  assert.match(token, /^[0-9a-f]{32}$/);
+  // Without it, a click on a link to a heading counts as one more page view.
+  assert.deepEqual(options, { spa: false });
 });
 
 test('no file but the site and the docs names the beacon', () => {
