@@ -2,10 +2,12 @@
 // Cloudflare Web Analytics (D34): page views and Core Web Vitals, no cookies. Every page of the
 // site loads it once (scripts/check-links.mjs checks the build), and nothing else in the
 // repository names it (scripts/analytics.test.mjs). The token is public: it only names the site.
+// `spa: false`: a click on a link to a heading is not one more page view. Remove it if the site starts
+// changing pages without loading them.
 ---
 
 <script
   is:inline
   type="module"
   src="https://static.cloudflareinsights.com/beacon.min.js"
-  data-cf-beacon='{"token": "0fbd32f657644384a742a38ad08ed824"}'></script>
+  data-cf-beacon='{"token": "0fbd32f657644384a742a38ad08ed824", "spa": false}'></script>
