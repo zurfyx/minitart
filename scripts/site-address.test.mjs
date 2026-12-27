@@ -92,3 +92,10 @@ test("the link preview's image is on the site, and in site/public/", () => {
   assert.ok(image, 'site/src/pages/index.astro: no og:image on the site');
   assert.ok(existsSync(join(root, 'site/public', image)), `site/public${image}`);
 });
+
+test("the site's footer names the author, and links the author's site", () => {
+  assert.match(
+    read('site/src/components/Footer.astro'),
+    /© 2026 <a href="https:\/\/rovira\.sh">Gerard Rovira<\/a> · MIT License/,
+  );
+});
