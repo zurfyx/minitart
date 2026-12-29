@@ -72,7 +72,7 @@ list. It goes to the App's page on GitHub.
 minitart image build macos     # downloads about 70 GB the first time
 ```
 
-It has the newest Xcode there is an image for. To stay on one Xcode, name its version:
+It has macOS 26 and the newest Xcode that Cirrus Labs has put on it. To stay on one Xcode, name its version:
 
 ```bash
 minitart image build macos --from ghcr.io/cirruslabs/macos-tahoe-xcode:27.2

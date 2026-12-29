@@ -129,8 +129,8 @@ automatic login is on, and that needs FileVault off. Which you prefer is yours t
 ### What a job starts with
 
 The Linux image is Ubuntu with a 50 GB disk, Docker, `build-essential` (gcc, g++, make), `git`, `curl`, `jq`,
-Python with `pip`, and `gh`. The macOS image is Cirrus Labs' newest one with Xcode: the newest
-iOS simulator, Homebrew, fastlane, Node, Ruby and `gh`. For macOS jobs without Xcode, their base
+Python with `pip`, and `gh`. The macOS image is Cirrus Labs' macOS 26 with Xcode and its iOS
+simulator, Homebrew, fastlane, Node, Ruby and `gh`. For macOS jobs without Xcode, their base
 image is less than half the download:
 
 ```bash

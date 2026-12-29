@@ -35,7 +35,7 @@ function code(text) {
 
 /** What a first build starts from, when nothing says otherwise (UPSTREAM in src/image.ts). */
 const FIRST = {
-  macos: ' It has the newest Xcode, and downloads about 70 GB.',
+  macos: ' It has Xcode, and downloads about 70 GB.',
   linux: ' It is Ubuntu, and downloads about 3 GB.',
 };
 
@@ -243,7 +243,7 @@ function xcode({ xcode: { image, version, stays } }, choice) {
       ),
       say(
         !stay
-          ? 'Every rebuild gets the newest Xcode there is an image for.'
+          ? 'Every rebuild gets the newest Xcode there is for this image.'
           : version
             ? `Every rebuild keeps Xcode ${version}.`
             : 'Every rebuild keeps the version you name in place of VERSION, such as 27.2.',

@@ -5,7 +5,7 @@ Status: `DECIDED`
 ## Decision
 
 `minitart image build linux|macos` makes the image job VMs are cloned from: it clones an
-upstream image (by default Cirrus Labs' Ubuntu, and their macOS image with the newest Xcode; any
+upstream image (by default Cirrus Labs' Ubuntu, and their macOS 26 image with Xcode; any
 Tart image with `--from`), boots it, runs two scripts in it, and keeps the result as `minitart-base-<kind>`:
 
 - **The base**, `images/<kind>.sh`: the system as jobs need it, and the tools any CI job may
@@ -30,7 +30,9 @@ Ubuntu's Python comes without it.
 
 **The macOS image has Xcode** unless the owner starts from another. It passes the rule above:
 GitHub's image has it, and no setup action installs it, only picks one that is there. It has one
-Xcode and one iOS simulator, the newest, where GitHub's keeps several of each.
+Xcode, the newest Cirrus Labs has put on macOS 26, and its iOS simulator, where GitHub's keeps
+several of each. Their macOS 27 images can have a newer Xcode. They are not the default because
+minitart runs on Macs with macOS 26, where a macOS 27 VM has not been tried.
 
 **What a build starts from** is the image given with `--from`, else the one the last build
 started from, as `images.json` recorded it, else the default. A tag such as `latest` is asked
