@@ -12,6 +12,10 @@ A job that names a minitart label and another label no minitart runner has (`x64
 shown in the dashboard as one that cannot be served. A job with neither label is ignored,
 including jobs for other self-hosted runners.
 
+One kind of those is not ignored in silence: a queued job whose label begins with `minitart-`
+and is neither (`minitart-macos-ios26`, or a typo). No runner has it, and GitHub keeps the job
+in its queue for a day. Health lists it to be put right, with the label to use.
+
 ## Why
 
 One label per kind is the least a workflow can write, and it cannot be mistaken for a hosted

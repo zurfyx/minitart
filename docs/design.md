@@ -78,7 +78,8 @@ follow `prefers-color-scheme`; the dark values are chosen, not inverted.
   `#mac`, from before This Mac was split, opens Health.
 - **The views are a rail on the left**, each with a line icon, and beside some a count worth
   a glance: the jobs running, the repos served, and `! trouble` or `! 2 to do` in `--warn`
-  when something is wrong. The view open has a wash of the accent behind it that glides from
+  when something is wrong. On a phone, where the rail is behind the menu, the menu's button has a
+  dot in `--warn` then. The view open has a wash of the accent behind it that glides from
   the last one, and its icon in the accent; hover is a plain `--hover`, so the two are never
   confused. Below the views, whether the page is live, and Drain.
 - **The GitHub view says how minitart reads GitHub**: its App, how often it asks, when it
@@ -93,13 +94,14 @@ follow `prefers-color-scheme`; the dark values are chosen, not inverted.
   line under each heading only: each setting says what it is and what it does, its control
   on the right, the controls' edges in one line. Save is offered only
   once something has changed. On a phone the control goes under what it is.
-- **Each kind's section ends with the tools a job starts with**: what its image's build
-  found of the tools minitart looks for ([D11](decisions/D11-images-are-built-on-the-mac.md)),
-  in `--muted`, as reference, not a state. An image with none of them says so. With no list
-  it says "Not recorded for this image", and that rebuilding records it: with the command,
-  `--from` the image it was built from, when `images.json` names one; without, never a bare
-  `image build`, which would then start from the default image and could leave Xcode out. With no
-  image, nothing.
+- **Images come first in Settings**, a tile for each: what it is known by (its Xcode, or its
+  Linux), the label a job asks for it with, a few things it has, the space it takes, and one
+  state: "Newer version" in `--busy`, or "Up to date", "Pinned to 27.1" and "Your own image" in
+  `--muted`. A newer version is news, not a fault: it is never `--warn`, nor counted as to do.
+  What a build did not record is left out ([D11](decisions/D11-images-are-built-on-the-mac.md)).
+- **A tile opens a dialog**, a sheet from the bottom on a phone, in the order it is needed: the
+  lines a workflow asks for it with, how to update it, the choice of Xcode, and what is in it.
+  A command is in sight with its Copy; only what takes several lines to tell is folded.
 - **No element shares its id with a view**: an address such as `#settings` would scroll
   to it, and take the focus there.
 - **The search (⌘K, Ctrl K elsewhere) finds a view, a repo or a job**: a field at the top

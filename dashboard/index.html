@@ -106,7 +106,7 @@
       <header class="bar">
         <button type="button" class="menu" id="menu" aria-controls="rail" aria-expanded="false">
           <svg class="ico" aria-hidden="true"><use href="#i-menu" /></svg>
-          <span class="sr-only">Views</span>
+          <span class="sr-only" id="menu-name">Views</span>
         </button>
         <!-- The installed app's row with Chrome's title bar hidden: back, forward, the search. -->
         <span class="history-arrows">
@@ -503,9 +503,9 @@
           <div id="storage" class="rows"></div>
           <p class="muted small">
             minitart deletes nothing of the history for its size: a job is kept a year, then goes,
-            and the charts' minutes are kept forever unless a limit is set in Settings. A clone
-            shares space with what it was cloned from, so Tart's sizes can add up to more than they
-            take.
+            and the charts' minutes are kept forever unless a limit is set in Settings. An image
+            shares its space with the download it was built from, so the two take little more than
+            one.
           </p>
         </section>
 
@@ -519,6 +519,11 @@
         <section class="page-head">
           <h2 class="page-title">Settings</h2>
           <p class="muted">What this Mac runs, and how.</p>
+        </section>
+
+        <section class="settings images" id="images-section" aria-labelledby="settings-images">
+          <h2 id="settings-images">Images <span class="aside">What a job’s VM starts as</span></h2>
+          <div class="image-tiles" id="images"></div>
         </section>
 
         <form id="settings-form" class="settings">
@@ -582,12 +587,6 @@
                   /><span class="unit" aria-hidden="true">GB</span></span
                 >
               </div>
-              <div class="setting" id="linux-tools-row" hidden>
-                <span class="what">
-                  <span class="name">Tools a job starts with</span>
-                  <span class="help" id="linux-tools"></span>
-                </span>
-              </div>
             </div>
           </section>
 
@@ -649,12 +648,6 @@
                     inputmode="numeric"
                   /><span class="unit" aria-hidden="true">GB</span></span
                 >
-              </div>
-              <div class="setting" id="macos-tools-row" hidden>
-                <span class="what">
-                  <span class="name">Tools a job starts with</span>
-                  <span class="help" id="macos-tools"></span>
-                </span>
               </div>
             </div>
           </section>
@@ -779,6 +772,15 @@
         <p class="find-foot" aria-hidden="true">
           <span>↑↓ to move</span><span>↵ to open</span><span>esc to close</span>
         </p>
+      </dialog>
+
+      <dialog id="image-dialog" aria-labelledby="image-title">
+        <header>
+          <h2 id="image-title"></h2>
+          <span id="image-status"></span>
+          <button type="button" id="image-close" class="quiet">Close</button>
+        </header>
+        <div id="image-parts"></div>
       </dialog>
 
       <dialog id="log-dialog" aria-labelledby="log-title">

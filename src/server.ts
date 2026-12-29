@@ -33,6 +33,7 @@ export const STATIC: Record<string, [file: string, type: string]> = {
   '/view.js': ['view.js', 'text/javascript; charset=utf-8'],
   '/cost.js': ['cost.js', 'text/javascript; charset=utf-8'],
   '/find.js': ['find.js', 'text/javascript; charset=utf-8'],
+  '/images.js': ['images.js', 'text/javascript; charset=utf-8'],
   '/style.css': ['style.css', 'text/css; charset=utf-8'],
   '/tokens.css': ['tokens.css', 'text/css; charset=utf-8'],
   '/favicon.svg': ['favicon.svg', 'image/svg+xml'],

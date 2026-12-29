@@ -270,7 +270,8 @@ keeps it.
   sent in. Only if minitart cannot get the newest runner for long do `doctor` and
   Health say the date GitHub set, as a note until a week before it and as a `FIX` from then
   on; a rebuild fixes it ([D31](decisions/D31-the-runner-has-a-date.md)).
-- **Updating an image.** `minitart image build linux`, or `macos`. It starts from the image
+- **Updating an image.** The dashboard's **Settings** say when there is a newer version of an
+  image yours was built from. Run `minitart image build linux`, or `macos`. It starts from the image
   you chose last time, and downloads it again only when there is a newer version. Jobs run
   on the image you have until the new one is ready. To change what it starts from, give
   another image with `--from`.

@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import {
   existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  rmSync,
   symlinkSync,
   writeFileSync,
 } from 'node:fs';
@@ -22,23 +23,27 @@ import {
   softnetPin,
   neverSleeps,
   runChecks,
+  labelChecks,
   runnerCheck,
   softnetIsSetuidRoot,
   withQueue,
   type DoctorInput,
 } from './doctor.ts';
 import {
+  aboutSearch,
   buildImage,
+  foundAbout,
   foundTools,
   neverBuilt as recordless,
   parseRunnerRelease,
-  recordedTools,
+  recordedImage,
   startingImage,
   toolSearch,
   TOOLS,
   UPSTREAM,
   type BuiltImage,
 } from './image.ts';
+import { ImageUpdates } from './image-updates.ts';
 import type { Answer } from './registry.ts';
 import { foldersElsewhere, keepFolders, plist, stableNode } from './service.ts';
 import {
@@ -55,7 +60,7 @@ import { defaultSettings, type Pool } from './settings.ts';
 import { availableMb } from './memory.ts';
 import { networkArgs, lineSplitter } from './tart.ts';
 import { FakeTart } from './testing/fakes.ts';
-import { DEMO_TOOLS } from './demo.ts';
+import { DEMO_BUILT } from './demo.ts';
 
 const settings = defaultSettings({ cpus: 15, memoryBytes: 64 * 1024 ** 3 });
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8');
@@ -380,6 +385,7 @@ test('image: built in a staging VM, and the old image goes only once the new one
   assert.match(scripts[1] ?? '', /RUNNER_SHA256='b{64}'/);
   assert.match(scripts[1] ?? '', /sha256sum -c/);
   assert.equal(scripts[2], toolSearch());
+  assert.equal(scripts[3], aboutSearch('linux'));
 
   // A failed script leaves the image that was there, and says which script failed.
   const exec = tart.exec.bind(tart);
@@ -429,7 +435,7 @@ test('image: a tag is asked of the registry on every build, and its size said be
   // The tag's download is here, and the tag has moved on.
   tart.digests.set(from, old);
   assert.deepEqual(await build(from, { digest: newer, bytes: 70_844_000_000 }), [
-    `Downloading ${from}: 71 GB`,
+    `Downloading ${from}: 66 GB`,
   ]);
   assert.deepEqual(tart.pulled, [from], 'the download already here is not taken for the newest');
 
@@ -608,14 +614,14 @@ test('image: the tool search reads only its own lines, in the order of TOOLS', (
 
 test('image: images.json is untrusted, so only names from TOOLS reach the page', () => {
   const name = 'minitart-base-linux';
-  const list = (tools: unknown) => recordedTools({ runner: '2.338.2', name, tools }, name).list;
+  const list = (tools: unknown) => recordedImage({ runner: '2.338.2', name, tools }, name).tools;
   assert.deepEqual(list(['git', 'curl', 'gh']), ['git', 'curl', 'gh']);
   // An empty list is an image with none of them, not one nobody looked in.
   assert.deepEqual(list([]), []);
   // No list: built before minitart looked, or the search failed.
-  assert.equal(recordedTools({ runner: '2.338.2', name }, name).list, null);
+  assert.equal(recordedImage({ runner: '2.338.2', name }, name).tools, null);
   // A record from before minitart kept the image's name is taken as this image's.
-  assert.deepEqual(recordedTools({ tools: ['git'] }, name).list, ['git']);
+  assert.deepEqual(recordedImage({ tools: ['git'] }, name).tools, ['git']);
   // Refused whole, never cut down to what passes: nothing is coerced.
   assert.equal(list(['git', '<img src=x onerror=alert(1)>']), null);
   assert.equal(list(['git', 'rm -rf /']), null);
@@ -623,23 +629,131 @@ test('image: images.json is untrusted, so only names from TOOLS reach the page',
   assert.equal(list(['git', 'git']), null);
   assert.equal(list('git, curl'), null);
   assert.equal(list({ 0: 'git', length: 1 }), null);
+  const nothing = { tools: null, from: null, digest: null, builtAt: null, about: {} };
   // A record of another image says nothing of this one, not even what it was built from.
-  assert.deepEqual(recordedTools({ name: 'old', tools: ['git'], from: 'ghcr.io/a/b:1' }, name), {
-    list: null,
-    from: null,
-  });
+  assert.deepEqual(
+    recordedImage({ name: 'old', tools: ['git'], from: 'ghcr.io/a/b:1' }, name),
+    nothing,
+  );
   for (const record of [null, undefined, 'git', 7, ['git']]) {
-    assert.deepEqual(recordedTools(record, name), { list: null, from: null });
+    assert.deepEqual(recordedImage(record, name), nothing);
   }
   // The demo shows lists a real build could have recorded.
   for (const pool of ['linux', 'macos'] as const) {
-    const { list, from } = DEMO_TOOLS[pool];
-    assert.deepEqual(recordedTools({ tools: list, from }, name), DEMO_TOOLS[pool]);
+    const { latest, ...image } = DEMO_BUILT[pool];
+    assert.ok(latest);
+    const builtAt = new Date(image.builtAt ?? 0).toISOString();
+    assert.deepEqual(recordedImage({ ...image, builtAt }, name), image);
   }
 });
 
+test('image: the versions an image has are what it said, and only what reads as one', async (t) => {
+  // The guest's own programs, as a macOS image with Xcode answers.
+  const bin = mkdtempSync(join(tmpdir(), 'minitart-guest-'));
+  t.after(() => rmSync(bin, { recursive: true, force: true }));
+  const program = (name: string, body: string) =>
+    writeFileSync(join(bin, name), `#!/bin/sh\n${body}\n`, { mode: 0o755 });
+  const search = () =>
+    execFileSync('/bin/sh', ['-c', aboutSearch('macos')], {
+      env: { PATH: `${bin}:/usr/bin:/bin` },
+      encoding: 'utf8',
+    }).split('\n');
+  program('sw_vers', 'echo 26.2');
+  program('xcodebuild', "printf 'Xcode 27.2\\nBuild version 27C1\\n'");
+  program(
+    'xcrun',
+    `printf '== Runtimes ==\\niOS 26.0 (26.0 - 23A1) - com.apple.x\\niOS 27.2 (27.2 - 24C1) - com.apple.y\\nwatchOS 27.2 (27.2 - 1) - z\\n'`,
+  );
+  const about = { system: 'macOS 26.2', xcode: 'Xcode 27.2', simulator: 'iOS 27.2' };
+  assert.deepEqual(foundAbout(search()), about);
+  // macOS with no Xcode: its stand-ins fail, and nothing is said of what is not there.
+  program('xcodebuild', 'exit 1');
+  program('xcrun', 'exit 1');
+  assert.deepEqual(foundAbout(search()), { system: 'macOS 26.2' });
+
+  assert.deepEqual(foundAbout(['minitart-about system Ubuntu 24.04', 'minitart-about x y']), {
+    system: 'Ubuntu 24.04',
+  });
+  assert.deepEqual(foundAbout(['minitart-about xcode <b>27</b>', 'system macOS 1']), {});
+  assert.deepEqual(recordedImage({ about: { ...about, system: '<b>' } }, 'x').about, {
+    xcode: about.xcode,
+    simulator: about.simulator,
+  });
+});
+
+test('image: a newer version is told from the one an image was built from, asked once a day', async () => {
+  const from = 'ghcr.io/octo/image:latest';
+  const [old, newer] = [`sha256:${'a'.repeat(64)}`, `sha256:${'b'.repeat(64)}`];
+  const none = recordedImage(null, 'x');
+  const image = { ...none, from, digest: old };
+  const tart = new FakeTart();
+  let now = 0;
+  let answer: Answer = 'unreachable';
+  const asked: string[] = [];
+  const updates = new ImageUpdates(
+    tart,
+    async (ref) => {
+      asked.push(ref);
+      return answer;
+    },
+    () => now,
+  );
+  const minute = 60_000;
+  await updates.check([image]);
+  assert.equal(updates.latest(image), null, 'no answer is not "up to date"');
+  now += 59 * minute;
+  await updates.check([image]);
+  assert.equal(asked.length, 1);
+  now += minute;
+  answer = { digest: newer, bytes: 7 };
+  await updates.check([image]);
+  assert.deepEqual(updates.latest(image), { newer: true, bytes: 7 });
+  now += 23 * 60 * minute;
+  await updates.check([image]);
+  assert.equal(asked.length, 2);
+  // Rebuilt meanwhile: up to date at once, with nothing asked.
+  assert.deepEqual(updates.latest({ ...image, digest: newer }), { newer: false, bytes: 7 });
+
+  // A record with no version of its own: the download it was built from says it.
+  tart.digests.set(from, old);
+  now += 60 * minute;
+  await updates.check([image]);
+  assert.deepEqual(updates.latest({ ...image, digest: null }), { newer: true, bytes: 7 });
+
+  // One version for good, and an image of this Mac: no registry is asked.
+  asked.length = 0;
+  await updates.check([
+    none,
+    { ...none, from: 'my-macos' },
+    { ...none, from: `ghcr.io/octo/image@${old}` },
+  ]);
+  assert.deepEqual(asked, []);
+});
+
+test('a label no runner has is a check to put right, one for each label', () => {
+  const job = (label: string, name: string) => ({ label, name, repo: 'octo/app' });
+  assert.deepEqual(labelChecks([]), []);
+  const checks = labelChecks([
+    job('minitart-macos-ios26', 'iOS 26'),
+    job('Minitart-macOS-iOS26', 'iOS 26 again'),
+    job('minitart-lunix', 'lint'),
+  ]);
+  assert.deepEqual(
+    checks.map((check) => [check.ok, check.optional ?? false, check.fix]),
+    [
+      [false, false, 'runs-on: minitart-macos'],
+      [false, false, 'runs-on: minitart-linux'],
+    ],
+  );
+  assert.match(
+    checks[0]?.detail ?? '',
+    /^iOS 26 in octo\/app and 1 more wait for minitart-macos-ios26/,
+  );
+  assert.match(checks[1]?.detail ?? '', /^lint in octo\/app waits for minitart-lunix/);
+});
+
 test('image: what an image was built from reaches the page only as a plain image reference', () => {
-  const from = (value: unknown) => recordedTools({ from: value }, 'minitart-base-macos').from;
+  const from = (value: unknown) => recordedImage({ from: value }, 'minitart-base-macos').from;
   for (const good of [
     'ghcr.io/cirruslabs/macos-tahoe-xcode:latest',
     'ghcr.io/cirruslabs/ubuntu:latest',

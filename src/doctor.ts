@@ -514,6 +514,25 @@ export function withQueue(checks: Check[], queued: ReadonlySet<Pool>): Check[] {
   });
 }
 
+/** A check for each label that jobs wait for and no minitart runner has. */
+export function labelChecks(
+  jobs: readonly { label: string; name: string; repo: string }[],
+): Check[] {
+  const byLabel = Map.groupBy(jobs, (job) => job.label.toLowerCase());
+  return [...byLabel.values()].map((waiting) => {
+    const [first] = waiting as [(typeof jobs)[number], ...(typeof jobs)[number][]];
+    const more = waiting.length - 1;
+    const kind = /mac|ios|xcode/i.test(first.label) ? 'macos' : 'linux';
+    return {
+      id: `label-${first.label.toLowerCase()}`,
+      ok: false,
+      title: 'Unknown label',
+      detail: `${first.name} in ${first.repo}${more ? ` and ${more} more` : ''} ${more ? 'wait' : 'waits'} for ${first.label}, a label minitart does not have. In the workflow, use one it has:`,
+      fix: `runs-on: minitart-${kind}`,
+    };
+  });
+}
+
 /**
  * Why no VM may be started, from the checks: `null` when the Mac is set up to isolate one.
  * A VM that would not be isolated is not started at all (D04, D21); the owner who asked for

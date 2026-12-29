@@ -650,6 +650,20 @@ test('a kind with no image starts nothing and says why', async () => {
   assert.match(notes[1] ?? '', /No minitart runner has all of/);
 });
 
+test('a job that waits for a label like minitart’s that is none is told of, once it is queued', async () => {
+  const { github, manager, settle } = setup();
+  github.queue('octo/app', ['minitart-macos-ios26']);
+  github.queue('octo/app', ['ubuntu-latest']);
+  await manager.tick();
+  await settle();
+  assert.deepEqual(
+    manager.strangers().map(({ label, repo }) => [label, repo]),
+    [['minitart-macos-ios26', 'octo/app']],
+  );
+  // It is no job of minitart's: it is not in the queue, and no VM starts.
+  assert.deepEqual(manager.snapshot().queued, []);
+});
+
 test('start removes job VMs left by an earlier run, and only those', async () => {
   const { tart, manager } = setup();
   tart.addImage('minitart-linux-0a1b2c');

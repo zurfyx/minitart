@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createApi } from './api.ts';
+import { DEMO_BUILT } from './demo.ts';
 import { MemoryHistory } from './history.ts';
 import { Manager } from './manager.ts';
 import { defaultSettings } from './settings.ts';
@@ -161,7 +162,7 @@ test('a drain says who asked for it, from a short list, or nothing', () => {
   );
 });
 
-test("the state says what each kind's image has, reading images.json once for both", () => {
+test("the state says what each kind's image is, reading images.json once for both", () => {
   const { manager } = setup();
   const asked: Record<string, string>[] = [];
   const api = createApi({
@@ -169,21 +170,15 @@ test("the state says what each kind's image has, reading images.json once for bo
     github: () => null,
     app: () => null,
     health: () => [],
-    imageTools: (names) => {
+    built: (names) => {
       asked.push(names);
-      return {
-        linux: { list: ['git', 'docker'], from: 'ghcr.io/cirruslabs/ubuntu:latest' },
-        macos: { list: null, from: null },
-      };
+      return DEMO_BUILT;
     },
     machine,
     machineName: () => 'mac-mini.local',
   });
-  const state = api.state() as { tools: unknown };
-  assert.deepEqual(state.tools, {
-    linux: { list: ['git', 'docker'], from: 'ghcr.io/cirruslabs/ubuntu:latest' },
-    macos: { list: null, from: null },
-  });
+  const state = api.state() as { built: unknown };
+  assert.deepEqual(state.built, DEMO_BUILT);
   assert.deepEqual(asked, [
     { linux: manager.settings.linux.image, macos: manager.settings.macos.image },
   ]);

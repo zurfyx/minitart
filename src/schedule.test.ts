@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { plan, route, room } from './schedule.ts';
+import { plan, room, route, strangeLabel } from './schedule.ts';
 
 test("route: a job is minitart's only when it asks for a minitart label", () => {
   assert.equal(route(['ubuntu-latest']), null);
@@ -8,6 +8,15 @@ test("route: a job is minitart's only when it asks for a minitart label", () => 
   assert.equal(route(['minitart-linux']), 'linux');
   assert.equal(route(['minitart-macos']), 'macos');
   assert.equal(route(['self-hosted', 'macOS', 'ARM64', 'Minitart-macOS']), 'macos');
+});
+
+test('strangeLabel: one that begins as minitart’s and is none of them, and no other job’s', () => {
+  assert.equal(strangeLabel(['minitart-macos-ios26']), 'minitart-macos-ios26');
+  assert.equal(strangeLabel(['self-hosted', 'Minitart-Lunix']), 'Minitart-Lunix');
+  assert.equal(strangeLabel(['minitart-macos']), null);
+  // One of them and something else: the queue says it already.
+  assert.equal(strangeLabel(['minitart-macos', 'minitart-ios26']), null);
+  assert.equal(strangeLabel(['ubuntu-latest', 'my-minitart-box']), null);
 });
 
 test('route: a minitart job that asks for a label no runner has is unsatisfiable', () => {

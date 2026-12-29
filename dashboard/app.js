@@ -15,9 +15,10 @@ import {
   usd,
 } from './cost.js';
 import {
+  diskParts,
   GB,
   headline,
-  imageTools,
+  imageView,
   toDo,
   lanes,
   peakWrites,
@@ -26,6 +27,7 @@ import {
   stats,
   writing,
 } from './view.js';
+import { imageParts, imageTiles, otherParts } from './images.js';
 import { findRepos, findViews, marked } from './find.js';
 
 const $ = (id) => /** @type {HTMLElement} */ (document.getElementById(id));
@@ -50,6 +52,11 @@ const STATES = {
   ok: ['ok', '✓', 'OK'],
   fix: ['warn', '!', 'To fix'],
   note: ['muted', '○', 'Note'],
+  newer: ['busy', '↑', 'Newer version'],
+  current: ['muted', '✓', 'Up to date'],
+  pinned: ['muted', '·', 'Pinned'],
+  own: ['muted', '·', 'Your own image'],
+  unbuilt: ['muted', '○', 'Not built'],
 };
 
 function status(key, word) {
@@ -343,15 +350,7 @@ function render() {
     ),
   );
 
-  // What a job starts with on each kind: reference, under the kind's settings.
-  for (const pool of ['linux', 'macos']) {
-    const tools = imageTools(state, pool);
-    $(`${pool}-tools-row`).hidden = tools === null;
-    $(`${pool}-tools`).replaceChildren(
-      tools?.text ?? '',
-      tools?.fix ? h('code', { class: 'fix' }, tools.fix) : '',
-    );
-  }
+  drawImages();
 
   for (const cores of document.querySelectorAll('#settings-form .cores')) {
     cores.textContent = `this Mac’s ${state.machine.cpus}`;
@@ -395,6 +394,56 @@ function drawCounts() {
   const health = $('count-health');
   health.textContent = undone ? `! ${undone} to do` : '';
   health.classList.toggle('warn', undone > 0);
+  // The rail is behind the menu on a phone: the button says there is something in it.
+  $('menu').classList.toggle('todo', undone > 0 || Boolean(troubled));
+  $('menu-name').textContent = undone > 0 || troubled ? 'Views, something to do' : 'Views';
+}
+
+/** The image the dialog is open for: its label, `other`, or null. */
+let openImage = null;
+/** What the tiles and the dialog last showed: neither is drawn again for the same. */
+let imagesShown = '';
+let imageShown = '';
+
+function drawImages() {
+  const disk = resources?.disk ?? null;
+  const size = (image) => {
+    const found = disk?.tart.find((entry) => entry.name === state.settings[image.pool].image);
+    return found && !image.missing ? bytes(found.bytes) : null;
+  };
+  const images = ['macos', 'linux'].map((pool) => imageView(state, pool)).filter(Boolean);
+  $('images-section').hidden = images.length === 0;
+  const shown = JSON.stringify(images.map((image) => [image, size(image)]));
+  if (shown !== imagesShown) {
+    imagesShown = shown;
+    // The tile the keyboard is on keeps the focus through a change.
+    const at = [...$('images').children].indexOf(document.activeElement);
+    $('images').replaceChildren(...imageTiles(images, { status, size, open: showImage }));
+    if (at !== -1) /** @type {HTMLElement} */ ($('images').children[at])?.focus();
+  }
+  if (openImage === null) return;
+  const image = images.find((one) => one.label === openImage) ?? null;
+  const said = {
+    size: image && size(image),
+    download: image?.bytes ? bytes(image.bytes) : null,
+    free: disk ? bytes(disk.freeBytes) : null,
+  };
+  // The free space is written as it was when the dialog opened: it changes all the time.
+  const now = JSON.stringify([openImage, image, said.size, said.download]);
+  if (now === imageShown) return;
+  imageShown = now;
+  $('image-title').textContent = image?.label ?? 'Use another image';
+  $('image-status').replaceChildren(image?.status ? status(...image.status) : '');
+  $('image-parts').replaceChildren(...(image ? imageParts(image, said) : otherParts()));
+}
+
+const imageDialog = /** @type {HTMLDialogElement} */ ($('image-dialog'));
+function showImage(label) {
+  openImage = label;
+  imageShown = '';
+  drawImages();
+  imageDialog.showModal();
+  imageDialog.scrollTop = 0;
 }
 
 /**
@@ -761,6 +810,7 @@ async function loadResources() {
     if (!response.ok) return;
     resources = await response.json();
     drawResources();
+    if (state) drawImages();
   } catch {
     // The state's own connection says when minitart cannot be reached.
   }
@@ -804,10 +854,11 @@ function showLog(target) {
 
 const logDialog = /** @type {HTMLDialogElement} */ ($('log-dialog'));
 $('log-close').addEventListener('click', () => logDialog.close());
+$('image-close').addEventListener('click', () => imageDialog.close());
 // Closed by its button, by Escape, or by a click outside it: one that starts and ends on
 // the backdrop, so that selecting the log's text and letting go outside it closes nothing.
-const outside = (event) => {
-  const box = logDialog.getBoundingClientRect();
+const outside = (dialog, event) => {
+  const box = dialog.getBoundingClientRect();
   return (
     event.clientX < box.left ||
     event.clientX > box.right ||
@@ -815,13 +866,18 @@ const outside = (event) => {
     event.clientY > box.bottom
   );
 };
-let pressedOutside = false;
-logDialog.addEventListener('pointerdown', (event) => {
-  pressedOutside = outside(event);
-});
-logDialog.addEventListener('click', (event) => {
-  if (pressedOutside && outside(event)) logDialog.close();
-  pressedOutside = false;
+for (const dialog of [logDialog, imageDialog]) {
+  let pressedOutside = false;
+  dialog.addEventListener('pointerdown', (event) => {
+    pressedOutside = outside(dialog, event);
+  });
+  dialog.addEventListener('click', (event) => {
+    if (pressedOutside && outside(dialog, event)) dialog.close();
+    pressedOutside = false;
+  });
+}
+imageDialog.addEventListener('close', () => {
+  openImage = null;
 });
 logDialog.addEventListener('close', () => {
   openLog = null;
@@ -1565,15 +1621,29 @@ function drawStorage() {
   $('storage-free').textContent = disk
     ? `${bytes(disk.freeBytes)} free of ${bytes(disk.totalBytes)}`
     : '';
+  const kept =
+    (history?.bytes ?? 0) +
+    (storage?.logs?.bytes ?? 0) +
+    (storage?.own ?? []).reduce((sum, log) => sum + log.bytes, 0);
+  const { linux, macos } = state?.settings ?? {};
+  const parts =
+    disk && linux && macos ? diskParts(disk, { linux: linux.image, macos: macos.image }, kept) : [];
   $('storage-disk').replaceChildren(
-    ...(disk
+    ...(parts.length
       ? [
-          meter(
-            [
-              { value: disk.totalBytes - disk.freeBytes, color: 'other' },
-              { value: disk.freeBytes, color: 'free' },
-            ],
-            `${bytes(disk.totalBytes - disk.freeBytes)} used, ${bytes(disk.freeBytes)} free`,
+          meter(parts, parts.map((part) => `${part.name} ${bytes(part.value)}`).join(', ')),
+          h(
+            'p',
+            { class: 'legend' },
+            parts.map((part) =>
+              h(
+                'span',
+                { class: 'legend-item' },
+                h('span', { class: `swatch ${part.color}`, 'aria-hidden': 'true' }),
+                `${part.name} `,
+                h('b', { class: 'num' }, bytes(part.value)),
+              ),
+            ),
           ),
         ]
       : []),
@@ -1613,17 +1683,23 @@ function drawStorage() {
       ),
     );
   }
-  for (const entry of disk?.tart ?? []) {
-    lines.push(
-      line(
-        entry.name,
-        entry.name === 'Downloaded images'
-          ? 'What Tart pulled to build the images from · ~/.tart/cache'
-          : 'An image job VMs are cloned from',
-        bytes(entry.bytes),
-      ),
-    );
-  }
+  // The images first: they are what takes the space.
+  lines.unshift(
+    // macOS before Linux, as in Settings; the downloads after.
+    ...(disk?.tart ?? [])
+      .toSorted((a, b) => b.name.localeCompare(a.name))
+      .map((entry) => {
+        const pool = ['macos', 'linux'].find((one) => state?.settings[one].image === entry.name);
+        const image = pool ? imageView(state, pool) : null;
+        return line(
+          pool ? `${POOL[pool]} image` : entry.name,
+          pool
+            ? [image?.title, `what ${POOL[pool]} jobs start from`].filter(Boolean).join(' · ')
+            : 'What the images were built from · ~/.tart/cache',
+          bytes(entry.bytes),
+        );
+      }),
+  );
   $('storage').replaceChildren(...(lines.length ? lines : [empty('Not measured yet.')]));
 }
 
@@ -2179,7 +2255,7 @@ const themeColors = [...document.querySelectorAll('meta[name="theme-color"]')].m
 }));
 function dimTitlebar() {
   // Only a dialog that leaves the dimmed page in sight: the search on a phone fills the window.
-  const open = [finder, logDialog].filter(
+  const open = [finder, logDialog, imageDialog].filter(
     (dialog) => dialog.open && dialog.getBoundingClientRect().width < innerWidth - 1,
   );
   if (!open.length || !matchMedia('(display-mode: window-controls-overlay)').matches) {
@@ -2199,7 +2275,7 @@ function dimTitlebar() {
   const [r, g, b] = pixel.getImageData(0, 0, 1, 1).data;
   for (const one of themeColors) one.meta.setAttribute('content', `rgb(${r}, ${g}, ${b})`);
 }
-for (const dialog of [finder, logDialog]) {
+for (const dialog of [finder, logDialog, imageDialog]) {
   new MutationObserver(dimTitlebar).observe(dialog, {
     attributes: true,
     attributeFilter: ['open'],

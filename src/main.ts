@@ -10,7 +10,7 @@ import { existsSync, statSync } from 'node:fs';
 import {
   DEMO_APP,
   DEMO_IMAGE,
-  DEMO_TOOLS,
+  DEMO_BUILT,
   demoGitHubUsage,
   demoSettings,
   demoWorld,
@@ -21,6 +21,7 @@ import {
   blockedBy,
   firewallMissing,
   fixable,
+  labelChecks,
   runChecks,
   START,
   withQueue,
@@ -47,11 +48,12 @@ import {
   buildImage,
   latestRunner,
   neverBuilt,
-  recordedTools,
+  recordedImage,
   startingImage,
   type BuiltImage,
-  type ImageTools,
+  type ImageRecord,
 } from './image.ts';
+import { ImageUpdates } from './image-updates.ts';
 import { published } from './registry.ts';
 import { brewInstalled, Replaced, underBrewService, type Installed } from './replaced.ts';
 import { RunnerStore, runnersRun, sendRunner } from './runner-store.ts';
@@ -80,6 +82,7 @@ import {
   reached,
   selftest,
 } from './selftest.ts';
+import type { BuiltView } from './api.ts';
 import { createDashboardServer } from './server.ts';
 import {
   foldersElsewhere,
@@ -199,8 +202,8 @@ function builtImage(home: Home, pool: Pool, name: string): ImageIdentity | null 
   return { runner: built.runner, builtAt: Number.isFinite(builtAt) ? builtAt : null };
 }
 
-/** Which tools the images the kinds' VMs are cloned from have, as `image build` found. */
-function builtTools(home: Home, names: Record<Pool, string>): Record<Pool, ImageTools> {
+/** What the images the kinds' VMs are cloned from are, as `image build` recorded them. */
+function builtRecords(home: Home, names: Record<Pool, string>): Record<Pool, ImageRecord> {
   let built: unknown = null;
   try {
     built = home.readJson('images.json');
@@ -208,7 +211,7 @@ function builtTools(home: Home, names: Record<Pool, string>): Record<Pool, Image
     // Unreadable: nothing is recorded.
   }
   const of = (pool: Pool) =>
-    recordedTools((built as Record<string, unknown> | null)?.[pool], names[pool]);
+    recordedImage((built as Record<string, unknown> | null)?.[pool], names[pool]);
   return { linux: of('linux'), macos: of('macos') };
 }
 
@@ -441,8 +444,8 @@ interface Host {
   blocked: () => string | null;
   /** What the image a kind's VMs are cloned from was built with (images.json). */
   image: (pool: Pool, name: string) => ImageIdentity | null;
-  /** Which tools each kind's image, by name, has (images.json). */
-  tools: (names: Record<Pool, string>) => Record<Pool, ImageTools>;
+  /** What each kind's image, by name, is (images.json), and what its registry has now. */
+  built: (names: Record<Pool, string>) => Record<Pool, BuiltView>;
   /** What macOS had to spare when last read. */
   memory: () => Memory | null;
   /** Reads what macOS has to spare again. */
@@ -544,6 +547,7 @@ function thisMac(options: {
 
   const install = installKind(fileURLToPath(import.meta.url));
   let health: Check[] = [];
+  const updates = new ImageUpdates(tart, published);
   let checking = false;
   let latestVersion: string | null = null;
   let newestAt = 0;
@@ -574,6 +578,11 @@ function thisMac(options: {
         newestAt = Date.now();
       }
       if (Date.now() - storedAt > 60 * 60_000) keepNewestRunner();
+      const { linux, macos } = running.settings();
+      // On its own: a registry slow to answer must not hold the checks up.
+      void updates
+        .check(Object.values(builtRecords(home, { linux: linux.image, macos: macos.image })))
+        .catch((error: unknown) => console.error(error));
       const have = runnersRun(builtRunners(home), store, delivered);
       // Kept as they were until the manager knows a repo to ask GitHub with; it checks again
       // right after its first poll.
@@ -650,7 +659,13 @@ function thisMac(options: {
       : {}),
     blocked: () => blockedBy(health, network),
     image: (pool, name) => builtImage(home, pool, name),
-    tools: (names) => builtTools(home, names),
+    built: (names) => {
+      const { linux, macos } = builtRecords(home, names);
+      return {
+        linux: { ...linux, latest: updates.latest(linux) },
+        macos: { ...macos, latest: updates.latest(macos) },
+      };
+    },
     memory: () => memory,
     readMemory: readMemoryNow,
     charts: liveResources({
@@ -701,7 +716,7 @@ function demoMac(running: Started): Host {
   return {
     tart: demo.tart,
     image: () => DEMO_IMAGE,
-    tools: () => DEMO_TOOLS,
+    built: () => DEMO_BUILT,
     app: () => DEMO_APP,
     githubUsage: demoGitHubUsage,
     github: () => demo.github,
@@ -862,10 +877,13 @@ async function start(flags: { port: number; network: Network; demo: boolean }): 
     github: host.github,
     app: host.app,
     saveApp: host.saveApp,
-    health: () => replaced?.health(host.health()) ?? host.health(),
+    health: () => {
+      const checks = host.health();
+      return [...labelChecks(manager.strangers()), ...(replaced?.health(checks) ?? checks)];
+    },
     restartsAs: () => replaced?.restartsAs ?? null,
     githubUsage: host.githubUsage,
-    imageTools: host.tools,
+    built: host.built,
     resources: () => charts.view(),
     history,
     vmLogFile: host.vmLogFile,

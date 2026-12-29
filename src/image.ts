@@ -82,6 +82,64 @@ export interface BuiltImage {
    * written before minitart looked.
    */
   tools?: string[];
+  /** The version of `from` it was built from, `sha256:…`; absent for an image of this Mac. */
+  digest?: string;
+  /** What else the finished image said it has: each absent when it did not say. */
+  about?: Partial<About>;
+}
+
+/** The versions an image is chosen for, as the dashboard shows them. */
+export interface About {
+  /** `macOS 26.2`, `Ubuntu 24.04`. */
+  system: string;
+  /** `Xcode 27.2`. */
+  xcode: string;
+  /** The newest simulator: `iOS 27.2`. */
+  simulator: string;
+}
+
+/** What each of About may say: a name and a version, and nothing a page could read as more. */
+const ABOUT: Record<keyof About, RegExp> = {
+  system: /^[A-Za-z][A-Za-z ]{0,30} \d+(\.\d+){0,3}$/,
+  xcode: /^Xcode \d+(\.\d+){0,3}$/,
+  simulator: /^iOS \d+(\.\d+){0,3}$/,
+};
+
+const ABOUT_MARK = 'minitart-about ';
+
+/** The guest command that prints ABOUT_MARK, a key of About and what it is, for each it has. */
+export function aboutSearch(pool: Pool): string {
+  return (
+    pool === 'linux'
+      ? [`. /etc/os-release && echo "${ABOUT_MARK}system $NAME $VERSION_ID"`]
+      : [
+          `echo "${ABOUT_MARK}system macOS $(sw_vers -productVersion)"`,
+          `xcodebuild -version 2>/dev/null | sed -n 's/^Xcode /${ABOUT_MARK}xcode &/p'`,
+          `xcrun simctl list runtimes 2>/dev/null | sed -n 's/^\\(iOS [0-9.]*\\) .*/${ABOUT_MARK}simulator \\1/p' | tail -1`,
+        ]
+  )
+    .concat('true')
+    .join('\n');
+}
+
+/** What the search found, from the lines it printed: only what reads as it should. */
+export function foundAbout(lines: readonly string[]): Partial<About> {
+  const said: Record<string, string> = {};
+  for (const line of lines) {
+    const [, key, value] = /^minitart-about (\w+) (.+)$/.exec(line.trim()) ?? [];
+    if (key !== undefined && value !== undefined) said[key] = value;
+  }
+  return recordedAbout(said);
+}
+
+function recordedAbout(value: unknown): Partial<About> {
+  if (typeof value !== 'object' || value === null) return {};
+  const about: Partial<About> = {};
+  for (const key of ['system', 'xcode', 'simulator'] as const) {
+    const said = (value as Record<string, unknown>)[key];
+    if (typeof said === 'string' && ABOUT[key].test(said)) about[key] = said;
+  }
+  return about;
 }
 
 /**
@@ -154,13 +212,19 @@ export function neverBuilt(record: unknown): Set<Pool> {
   return new Set((['linux', 'macos'] as const).filter((pool) => !(pool in record)));
 }
 
-/** What images.json says of an image's tools, for the dashboard. */
-export interface ImageTools {
-  /** Which of TOOLS it has, or null when not recorded. */
-  list: string[] | null;
-  /** The image it was built from, so a rebuild keeps what that image brought, or null. */
+/** What images.json says of an image, for the dashboard: null, or left out, when not recorded. */
+export interface ImageRecord {
+  /** Which of TOOLS it has. */
+  tools: string[] | null;
+  /** The image it was built from, so a rebuild keeps what that image brought. */
   from: string | null;
+  /** Which version of `from` that was. */
+  digest: string | null;
+  builtAt: number | null;
+  about: Partial<About>;
 }
+
+const NOTHING: ImageRecord = { tools: null, from: null, digest: null, builtAt: null, about: {} };
 
 /** An image reference as `--from` takes it, and nothing a page or a shell could read as more. */
 export function isImageRef(value: unknown): value is string {
@@ -174,23 +238,29 @@ export function isImageRef(value: unknown): value is string {
  * The file is read, not trusted: a list with anything but names from TOOLS is refused whole,
  * and so is a `from` that is not a plain image reference.
  */
-export function recordedTools(record: unknown, name: string): ImageTools {
-  const none = { list: null, from: null };
-  if (typeof record !== 'object' || record === null || Array.isArray(record)) return none;
+export function recordedImage(record: unknown, name: string): ImageRecord {
+  if (typeof record !== 'object' || record === null || Array.isArray(record)) return NOTHING;
   const {
     name: named,
     tools,
     from,
-  } = record as { name?: unknown; tools?: unknown; from?: unknown };
-  if (named !== undefined && named !== name) return none;
+    digest,
+    builtAt,
+    about,
+  } = record as { [key in keyof BuiltImage]?: unknown };
+  if (named !== undefined && named !== name) return NOTHING;
+  const at = typeof builtAt === 'string' ? Date.parse(builtAt) : Number.NaN;
   const known: readonly unknown[] = TOOLS;
   const listed =
     Array.isArray(tools) &&
     tools.every((tool) => known.includes(tool)) &&
     new Set(tools).size === tools.length;
   return {
-    list: listed ? [...(tools as string[])] : null,
+    tools: listed ? [...(tools as string[])] : null,
     from: isImageRef(from) ? from : null,
+    digest: typeof digest === 'string' && /^sha256:[0-9a-f]{64}$/.test(digest) ? digest : null,
+    builtAt: Number.isFinite(at) ? at : null,
+    about: recordedAbout(about),
   };
 }
 
@@ -224,14 +294,15 @@ export function startingImage(
     typeof recorded === 'object' && recorded !== null
       ? (recorded as Record<string, unknown>)[pool]
       : null;
-  return recordedTools(record, name).from ?? UPSTREAM[pool];
+  return recordedImage(record, name).from ?? UPSTREAM[pool];
 }
 
 /** Upstream Linux images have a 20 GB disk, which one Docker build fills. */
 const LINUX_DISK_GB = 50;
 
+/** As the dashboard counts them, so the two say the same of one download. */
 function gigabytes(bytes: number): string {
-  const value = bytes / 1e9;
+  const value = bytes / 1024 ** 3;
   return `${value < 10 ? Math.max(value, 0.1).toFixed(1) : Math.round(value)} GB`;
 }
 
@@ -290,9 +361,13 @@ export async function buildImage(options: BuildOptions): Promise<void> {
     await tart.remove(staging);
   }
   await fetchImage(options, existing, step);
+  // Read before the clone: a tag can move during the hour a build takes.
+  const ref = parseRef(from);
+  const digest = ref === null ? null : (ref.digest ?? (await tart.digest(from)));
   await tart.clone(from, staging);
   // Set by the search inside the try, when it ran.
   let tools: string[] | undefined;
+  let about: Partial<About>;
   try {
     if (pool === 'linux') await tart.resize(staging, LINUX_DISK_GB);
     step(`Booting ${staging}`);
@@ -336,6 +411,14 @@ export async function buildImage(options: BuildOptions): Promise<void> {
         `Could not look for the image's tools (exit code ${searched}); it is kept without a list`,
       );
     }
+    const said: string[] = [];
+    // Xcode lists its simulators slowly the first time it is asked. What is not said in time
+    // is left out, and the image is as good.
+    await tart.exec(staging, guestShell(pool, aboutSearch(pool)), {
+      onLine: (line) => said.push(line),
+      timeoutMs: 180_000,
+    });
+    about = foundAbout(said);
     await tart.stop(staging);
   } catch (error) {
     await tart.stop(staging).catch(() => {});
@@ -351,6 +434,8 @@ export async function buildImage(options: BuildOptions): Promise<void> {
     builtAt: new Date().toISOString(),
     name,
     ...(tools === undefined ? {} : { tools }),
+    ...(digest === null ? {} : { digest }),
+    about,
   });
   step(`${name} is ready`);
 }

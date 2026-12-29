@@ -7,7 +7,7 @@ import { createApi, type Api } from './api.ts';
 import {
   DEMO_APP,
   DEMO_IMAGE,
-  DEMO_TOOLS,
+  DEMO_BUILT,
   demoGitHubUsage,
   demoSettings,
   demoWorld,
@@ -54,7 +54,7 @@ export async function startDemo(machine = DEMO_MAC): Promise<Demo> {
     app: () => DEMO_APP,
     githubUsage: demoGitHubUsage,
     health: () => [],
-    imageTools: () => DEMO_TOOLS,
+    built: () => DEMO_BUILT,
     resources: () => resources.view(),
     history,
     logs: () => ({ files: 0, bytes: 0, kept: 50 }),

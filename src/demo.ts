@@ -4,7 +4,7 @@
 import type { AppCredentials } from './github/app.ts';
 import type { ApiUsage } from './github/meter.ts';
 import type { MinitartEvent, QueueMinute } from './history.ts';
-import type { ImageTools } from './image.ts';
+import type { BuiltView } from './api.ts';
 import type { DoneView, ImageIdentity, UnusedVm, VmUsage, VmView } from './manager.ts';
 import type { Memory } from './memory.ts';
 import { POINTS, STEP_MS, type ResourcePoint, type ResourcesView } from './resources.ts';
@@ -81,21 +81,29 @@ const IMAGES: { runner: string; daysAgo: number; from: string }[] = [
 const MACOS_FROM = 'ghcr.io/cirruslabs/macos-tahoe-xcode:latest';
 
 /**
- * What the demo's images have of the tools minitart looks for: the lists real builds recorded,
- * of the default Linux image and of Cirrus Labs' Xcode image for macOS.
+ * What the demo's images are: what real builds recorded of the default Linux image and of
+ * Cirrus Labs' Xcode image for macOS, which has a newer version.
  */
-export const DEMO_TOOLS: Record<Pool, ImageTools> = {
+export const DEMO_BUILT: Record<Pool, BuiltView> = {
   linux: {
-    list: ['git', 'curl', 'jq', 'make', 'gcc', 'python3', 'pip3', 'docker', 'gh'],
+    tools: ['git', 'curl', 'jq', 'make', 'gcc', 'python3', 'pip3', 'docker', 'gh'],
     from: 'ghcr.io/cirruslabs/ubuntu:latest',
+    digest: `sha256:${'a'.repeat(64)}`,
+    builtAt: Date.now() - 6 * DAY_MS,
+    about: { system: 'Ubuntu 24.04' },
+    latest: { newer: false, bytes: 2_960_000_000 },
   },
   macos: {
     // prettier-ignore
-    list: [
+    tools: [
       'git', 'curl', 'jq', 'yq', 'make', 'gcc', 'cmake', 'python3', 'pip3', 'gh', 'node', 'npm',
       'pnpm', 'java', 'ruby', 'swift', 'xcodebuild', 'fastlane', 'brew', 'aws',
     ],
     from: MACOS_FROM,
+    digest: `sha256:${'b'.repeat(64)}`,
+    builtAt: Date.now() - 6 * DAY_MS,
+    about: { system: 'macOS 26.2', xcode: 'Xcode 27.2', simulator: 'iOS 27.2' },
+    latest: { newer: true, bytes: 70_800_000_000 },
   },
 };
 

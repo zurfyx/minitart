@@ -17,7 +17,9 @@ upstream image (Cirrus Labs' Ubuntu and macOS base images by default, any Tart i
 Then it looks for the tools a job is most likely to call without installing them first, and
 records which the image has in `images.json`, next to the runner version. A tool counts only
 if it runs: macOS keeps stand-ins on the PATH for the developer tools it lacks. The build
-prints the list, and the dashboard's Settings show it under each kind.
+prints the list. It also records the versions an image is chosen for (its system, Xcode, the
+newest iOS simulator) and which version of the starting image it was built from. The dashboard
+shows all of it in Settings, under Images.
 
 **What goes in an image:** what GitHub's hosted image has and no setup action provides.
 `gh` qualifies: GitHub's runners have it, workflows call it as if it were always there, and
@@ -32,6 +34,10 @@ of the registry on every build, and downloaded when it stands for another versio
 one on the Mac. The size is said first. A digest, or a VM of the owner's own, is used as it
 is. When the registry gives no answer, the version already on the Mac is used, and the build
 says so.
+
+**Once a day the registry is asked** whether the tag has moved, and Settings say "Newer version"
+when it has, with the size of the download. Nothing is downloaded by itself, and it is not
+something to do: the image there is works as well as it did.
 
 minitart publishes no images.
 

@@ -6,7 +6,8 @@ import {
   dateTicks,
   headline,
   toDo,
-  imageTools,
+  diskParts,
+  imageView,
   lanes,
   peakWrites,
   perSecond,
@@ -284,48 +285,104 @@ test('a dated axis: whole hours for a day, days for a week, months for a year', 
   assert.match(narrow[3].label, /2027/);
 });
 
-test("a kind's tools: a list, none of them, or not recorded with a rebuild that keeps its image", () => {
-  const images = { linux: true, macos: true };
-  const tools = {
-    linux: { list: ['git', 'curl', 'gh'], from: 'ghcr.io/cirruslabs/ubuntu:latest' },
-    macos: { list: [], from: null },
+const XCODE = 'ghcr.io/cirruslabs/macos-tahoe-xcode';
+
+/** The macOS image's view, of a state with these differences. */
+function macImage(built, more = {}) {
+  const image = {
+    tools: ['git', 'gh', 'xcodebuild'],
+    from: `${XCODE}:latest`,
+    digest: null,
+    builtAt: 0,
+    about: { system: 'macOS 26.2', xcode: 'Xcode 27.2', simulator: 'iOS 27.2' },
+    latest: { newer: false, bytes: 7 },
+    ...built,
   };
-  assert.deepEqual(imageTools(state({ images, tools }), 'linux'), {
-    text: 'git, curl, gh',
-    fix: null,
-  });
-  assert.deepEqual(imageTools(state({ images, tools }), 'macos'), {
-    text: 'None of the tools minitart looks for.',
-    fix: null,
-  });
-  // Not recorded, built from Cirrus Labs' Xcode image: the rebuild starts from it again, so
-  // it keeps Xcode.
-  const xcode = 'ghcr.io/cirruslabs/macos-tahoe-xcode:latest';
-  const fromXcode = { linux: tools.linux, macos: { list: null, from: xcode } };
-  assert.deepEqual(imageTools(state({ images, tools: fromXcode }), 'macos'), {
-    text: 'Not recorded for this image. Rebuilding it records it:',
-    fix: `minitart image build macos --from ${xcode}`,
-  });
-  // Not known what it was built from: no command, which could start from the default image.
-  const unknown = imageTools(
-    state({ images, tools: { ...tools, macos: { list: null, from: null } } }),
+  return imageView(
+    state({ images: { linux: true, macos: true }, built: { macos: image }, ...more }),
     'macos',
   );
-  assert.equal(unknown.fix, null);
-  assert.equal(
-    unknown.text,
-    'Not recorded for this image. Rebuilding it from the image it was built from records it.',
+}
+
+test('an image: what it is, and whether there is a newer version', () => {
+  const image = macImage({});
+  assert.equal(image.label, 'minitart-macos');
+  assert.equal(image.title, 'Xcode 27.2');
+  assert.deepEqual(image.has, ['macOS 26.2', 'iOS 27.2 simulator']);
+  assert.deepEqual(image.status, ['current']);
+  assert.equal(image.command, 'minitart image build macos');
+  assert.deepEqual(image.xcode, { image: XCODE, version: '27.2', stays: false });
+
+  const newer = macImage({ latest: { newer: true, bytes: 7 } });
+  assert.deepEqual([newer.status, newer.bytes], [['newer'], 7]);
+  // The registry was not asked yet, or gave no answer: not "up to date".
+  assert.equal(macImage({ latest: null }).status, null);
+
+  assert.deepEqual(macImage({ from: `${XCODE}:27.1` }).status, ['pinned', 'Pinned to 27.1']);
+  assert.deepEqual(macImage({ from: `${XCODE}:27.1` }).xcode, {
+    image: XCODE,
+    version: '27.1',
+    stays: true,
+  });
+  const digest = `sha256:${'a'.repeat(64)}`;
+  assert.deepEqual(macImage({ from: `${XCODE}@${digest}` }).status, [
+    'pinned',
+    'Pinned to one version',
+  ]);
+  const own = macImage({ from: 'my-macos' });
+  assert.deepEqual([own.status, own.xcode, own.own], [['own'], null, true]);
+});
+
+test('an image: what its build did not record is left out, never guessed', () => {
+  const old = macImage({ about: {}, latest: null });
+  assert.equal(old.title, 'Xcode');
+  assert.deepEqual(old.has, []);
+  assert.equal(old.xcode.version, null);
+  const bare = macImage({ about: {}, tools: null, from: null, latest: null });
+  assert.equal(bare.title, 'macOS');
+  assert.equal(bare.tools, 'Not recorded: the next build records them');
+  assert.equal(macImage({ tools: [] }).tools, 'None of the tools minitart looks for');
+  // A minitart that sends none.
+  assert.equal(imageView(state({}), 'macos'), null);
+
+  const missing = macImage({}, { images: { linux: true, macos: false } });
+  assert.deepEqual([missing.status, missing.title, missing.has], [['unbuilt'], 'macOS', []]);
+});
+
+test('the disk as one bar: its parts add up, and the downloads are not counted beside the images', () => {
+  const disk = {
+    totalBytes: 1000,
+    freeBytes: 600,
+    tart: [
+      { name: 'base-linux', bytes: 10 },
+      { name: 'base-macos', bytes: 80 },
+      { name: 'Downloaded images', bytes: 90 },
+    ],
+  };
+  const parts = diskParts(disk, { linux: 'base-linux', macos: 'base-macos' }, 5);
+  assert.deepEqual(
+    parts.map((part) => [part.name, part.value]),
+    [
+      ['macOS image', 80],
+      ['Linux image', 10],
+      ['History and logs', 5],
+      ['Everything else', 305],
+      ['Free', 600],
+    ],
   );
-  // No image to say it of, and a minitart from before the lists: nothing.
-  assert.equal(imageTools(state({ images: { linux: false, macos: true }, tools }), 'linux'), null);
-  assert.equal(imageTools(state({ images }), 'linux'), null);
+  // No macOS image, and nothing kept: no empty parts.
+  const less = diskParts({ ...disk, tart: disk.tart.slice(0, 1) }, { linux: 'base-linux' }, 0);
+  assert.deepEqual(
+    less.map((part) => part.name),
+    ['Linux image', 'Everything else', 'Free'],
+  );
 });
 
 test('what the page is sent reaches it as text: no script of the dashboard writes HTML', () => {
-  // The tools come from images.json, which is untrusted: they are passed through as strings,
-  // and app.js puts strings on the page only as text nodes (replaceChildren, textContent).
-  const tools = { linux: { list: ['<img src=x onerror=alert(1)>'], from: null } };
-  assert.equal(imageTools(state({ tools }), 'linux').text, '<img src=x onerror=alert(1)>');
+  // An image's words come from images.json, which is untrusted: they are passed through as
+  // strings, and put on the page only as text nodes (replaceChildren, textContent).
+  const xss = '<img src=x onerror=alert(1)>';
+  assert.equal(macImage({ tools: [xss] }).tools, xss);
   const scripts = readdirSync(import.meta.dirname).filter((file) => file.endsWith('.js'));
   assert.ok(scripts.includes('app.js'));
   for (const file of scripts) {

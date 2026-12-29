@@ -134,33 +134,111 @@ export function room(state) {
   return `Room for ${some.join(' or ')}${none.join('')}`;
 }
 
+/** What a reference is to a build: the image of a registry it names, and which version. */
+function source(from) {
+  const at = from.indexOf('@');
+  if (at !== -1) return { name: from.slice(0, at), tag: null, digest: from.slice(at + 1) };
+  if (!from.includes('/')) return { name: from, tag: null, digest: null };
+  const [, name, tag] = /^(.*?)(?::([^:/]+))?$/.exec(from) ?? [];
+  return { name, tag: tag ?? 'latest', digest: null };
+}
+
+/** What an image is known by in a tile's one line: the first of these its build found. */
+const KNOWN = { docker: 'Docker', python3: 'Python', gcc: 'gcc', gh: 'gh', node: 'Node' };
+
 /**
- * What a kind's image has of the tools minitart looks for, for the kind's section in Settings:
- * the names its build recorded (D11); that it has none of them; or, with no list, that none
- * is recorded, and how a rebuild records one. The rebuild's command is offered only when it is
- * recorded what the image was built from: without, a rebuild starts from the default image,
- * which could leave out what this one brought (Xcode, and every tool with it). `{ text, fix }`, `fix` null but for that command.
- * `null` while the kind has no image, or a minitart from before the lists sends none.
+ * A kind's image, for Images in Settings: what it is, whether its registry has a newer version,
+ * and the command that updates it. `status` is a key of app.js's states and its word. What
+ * the build did not record is left out, never guessed. `null` from a minitart that sends none.
  */
-export function imageTools(state, pool) {
-  if (!state.tools || state.images?.[pool] === false) return null;
-  const { list, from } = state.tools[pool] ?? {};
-  if (Array.isArray(list)) {
-    return {
-      text: list.length ? list.join(', ') : 'None of the tools minitart looks for.',
-      fix: null,
-    };
-  }
-  if (typeof from === 'string') {
-    return {
-      text: 'Not recorded for this image. Rebuilding it records it:',
-      fix: `minitart image build ${pool} --from ${from}`,
-    };
-  }
+export function imageView(state, pool) {
+  const image = state.built?.[pool];
+  if (!image) return null;
+  const { from, latest, about } = image;
+  const tools = image.tools ?? [];
+  const missing = state.images?.[pool] === false;
+  const mac = pool === 'macos';
+  const xcode = about.xcode ?? (tools.includes('xcodebuild') ? 'Xcode' : null);
+  const { name, tag, digest } = from === null ? {} : source(from);
+  const own = from !== null && tag === null && digest === null;
+  const newer = !missing && latest?.newer === true;
+  const status = missing
+    ? ['unbuilt']
+    : newer
+      ? ['newer']
+      : own
+        ? ['own']
+        : digest
+          ? ['pinned', 'Pinned to one version']
+          : tag && tag !== 'latest'
+            ? ['pinned', `Pinned to ${tag}`]
+            : latest
+              ? ['current']
+              : null;
   return {
-    text: 'Not recorded for this image. Rebuilding it from the image it was built from records it.',
-    fix: null,
+    pool,
+    label: `minitart-${pool}`,
+    missing,
+    title: missing
+      ? POOL[pool]
+      : mac
+        ? (xcode ?? about.system ?? 'macOS')
+        : (about.system ?? 'Linux'),
+    has: missing
+      ? []
+      : mac
+        ? [
+            xcode ? about.system : null,
+            about.simulator ? `${about.simulator} simulator` : null,
+          ].filter(Boolean)
+        : Object.keys(KNOWN)
+            .filter((tool) => tools.includes(tool))
+            .slice(0, 3)
+            .map((tool) => KNOWN[tool]),
+    status,
+    newer,
+    bytes: newer ? latest.bytes : null,
+    own,
+    from,
+    // An Xcode of Cirrus Labs' is chosen by its image's tag.
+    xcode:
+      mac && name && /^ghcr\.io\/cirruslabs\/macos-[a-z-]+-xcode$/.test(name)
+        ? {
+            image: name,
+            version: tag && tag !== 'latest' ? tag : (about.xcode?.slice(6) ?? null),
+            stays: tag !== 'latest',
+          }
+        : null,
+    tools:
+      image.tools === null
+        ? 'Not recorded: the next build records them'
+        : tools.length
+          ? tools.join(', ')
+          : 'None of the tools minitart looks for',
+    builtAt: image.builtAt,
+    command: `minitart image build ${pool}`,
   };
+}
+
+/**
+ * The disk as one bar: each kind's image, what minitart keeps, everything else, and what is
+ * free. The downloads the images were built from are not a part of it: they share their space
+ * with the images, so counting both would show more than is there.
+ */
+export function diskParts(disk, names, keptBytes) {
+  const size = (name) => disk.tart.find((entry) => entry.name === name)?.bytes ?? 0;
+  const used = disk.totalBytes - disk.freeBytes;
+  const parts = [
+    { name: 'macOS image', value: size(names.macos), color: 'macos' },
+    { name: 'Linux image', value: size(names.linux), color: 'linux' },
+    { name: 'History and logs', value: keptBytes, color: 'kept' },
+  ];
+  const known = parts.reduce((sum, part) => sum + part.value, 0);
+  return [
+    ...parts,
+    { name: 'Everything else', value: Math.max(0, used - known), color: 'other' },
+    { name: 'Free', value: disk.freeBytes, color: 'free' },
+  ].filter((part) => part.value > 0);
 }
 
 /**

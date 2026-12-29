@@ -29,6 +29,16 @@ export function route(labels: readonly string[]): Pool | 'unsatisfiable' | null 
   return wanted.every((label) => LABELS[pool].includes(label)) ? pool : 'unsatisfiable';
 }
 
+/**
+ * The label by which a job asks for minitart and gets nobody, or null: one that begins as
+ * minitart's do and is none of them, such as a typo or an image that is not on any Mac.
+ * GitHub leaves such a job in its queue for a day, and route() takes it for another's.
+ */
+export function strangeLabel(labels: readonly string[]): string | null {
+  if (route(labels) !== null) return null;
+  return labels.find((label) => label.toLowerCase().startsWith('minitart-')) ?? null;
+}
+
 export interface Waiting {
   id: number;
   repo: string;

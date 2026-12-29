@@ -789,6 +789,248 @@ select {
   overflow-wrap: anywhere;
 }
 
+/* Images: a tile each at the top of Settings, and a dialog that says the rest */
+
+.image-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.image-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  padding: 12px 13px;
+  border-radius: 8px;
+  text-align: left;
+}
+
+.image-tile:not(:disabled):hover {
+  border-color: var(--muted);
+  background: var(--bg);
+}
+
+.image-tile .top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+}
+
+.image-tile .top .num {
+  margin-left: auto;
+}
+
+.image-tile b {
+  font-weight: 600;
+}
+
+.image-tile code,
+.image-tile .has,
+.image-tile .num {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.image-tile .status {
+  margin-top: auto;
+  padding-top: 7px;
+  font-size: 12px;
+}
+
+.image-tile.other {
+  align-items: center;
+  justify-content: center;
+  min-height: 62px;
+  border-style: dashed;
+}
+
+.image-tile.other b {
+  color: var(--muted);
+  font-weight: 500;
+}
+
+#image-dialog {
+  width: min(660px, calc(100vw - 32px));
+  max-width: none;
+  max-height: 88vh;
+  padding: 0;
+  border: 1px solid var(--rule-strong);
+  border-radius: 10px;
+  background: var(--bg);
+  color: var(--body);
+}
+
+#image-dialog::backdrop {
+  background: var(--scrim);
+}
+
+#image-dialog header {
+  position: sticky;
+  top: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 16px 22px 12px;
+  border-bottom: 1px solid var(--rule);
+  background: var(--bg);
+}
+
+#image-dialog h2 {
+  margin: 0;
+  font-size: 17px;
+}
+
+#image-close {
+  margin-left: auto;
+}
+
+#image-parts {
+  padding: 0 22px 24px;
+}
+
+#image-dialog section {
+  margin-top: 22px;
+}
+
+#image-dialog h3 {
+  margin: 0 0 6px;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+#image-dialog p {
+  margin: 0 0 6px;
+}
+
+#image-dialog p.aside {
+  margin: 6px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.command {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.command code {
+  min-width: 0;
+  padding: 4px 9px;
+  border-radius: var(--radius);
+  background: var(--code-bg);
+  color: var(--body);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.command button {
+  flex: none;
+}
+
+#image-dialog details {
+  margin-top: 10px;
+}
+
+#image-dialog summary {
+  width: fit-content;
+  color: var(--muted);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+#image-dialog summary:hover {
+  color: var(--ink);
+}
+
+#image-dialog ol {
+  margin: 6px 0 0;
+  padding-left: 22px;
+}
+
+#image-dialog li {
+  padding: 3px 0;
+}
+
+#image-dialog dl {
+  display: grid;
+  grid-template-columns: 100px minmax(0, 1fr);
+  gap: 7px 16px;
+  margin: 14px 0 0;
+  font-size: 13px;
+}
+
+#image-dialog dt {
+  color: var(--muted);
+}
+
+#image-dialog dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.flow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 20px minmax(0, 1fr) 20px minmax(0, 1fr);
+  align-items: center;
+  font-size: 13px;
+}
+
+.flow > span {
+  color: var(--muted);
+  text-align: center;
+}
+
+.flow > div {
+  align-self: stretch;
+  padding: 9px 11px;
+  border-radius: var(--radius);
+  background: var(--hover);
+}
+
+.flow small,
+.flow b {
+  display: block;
+}
+
+.flow small {
+  color: var(--muted);
+}
+
+.flow b {
+  color: var(--ink);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.choice {
+  display: inline-flex;
+  margin-bottom: 6px;
+  padding: 2px;
+  border-radius: var(--radius);
+  background: var(--hover);
+}
+
+.choice button {
+  padding: 3px 12px;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.choice button[aria-pressed='true'] {
+  background: var(--bg);
+  box-shadow: 0 0 0 1px var(--rule);
+  color: var(--ink);
+  font-weight: 600;
+}
+
 /* Sections */
 
 section {
@@ -991,7 +1233,7 @@ button.quiet:hover {
 /* Settings: each says what it is and what it does on the left, its control on the right */
 
 .settings {
-  max-width: 760px;
+  max-width: 860px;
 }
 
 /* A line under each section's heading, and space between its settings: no line each. */
@@ -1015,11 +1257,6 @@ button.quiet:hover {
   align-items: center;
   gap: 4px 32px;
   padding: 10px 0;
-}
-
-/* A row that says what a kind's image has, until there is an image to say it of. */
-.setting[hidden] {
-  display: none;
 }
 
 .setting .name {
@@ -1521,6 +1758,20 @@ h2 .legend {
 .meter-part.free {
   background: var(--viz-free);
 }
+.meter-part.macos {
+  background: var(--viz-macos);
+}
+.meter-part.linux {
+  background: var(--viz-linux);
+}
+.meter-part.kept,
+.swatch.kept {
+  background: var(--ink);
+}
+
+#storage-disk .legend {
+  margin: 0 0 14px;
+}
 
 .disk-head {
   margin: 16px 0 4px;
@@ -1763,6 +2014,54 @@ h2 .legend {
 
   .bar p {
     margin: 0;
+  }
+
+  #image-dialog {
+    width: 100vw;
+    max-width: 100vw;
+    margin: auto 0 0;
+    border-width: 1px 0 0;
+    border-radius: 14px 14px 0 0;
+  }
+
+  #image-dialog header {
+    padding: 14px 16px 11px;
+  }
+
+  #image-parts {
+    padding: 0 16px calc(28px + env(safe-area-inset-bottom));
+  }
+
+  #image-dialog dl,
+  .image-tiles,
+  .flow {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  #image-dialog dl {
+    gap: 1px;
+  }
+
+  #image-dialog dd {
+    margin-bottom: 9px;
+  }
+
+  .flow > span {
+    line-height: 16px;
+    transform: rotate(90deg);
+  }
+
+  /* Something in the menu needs the owner, as the rail says beside its view. */
+  .bar .menu.todo::after {
+    content: '';
+    position: absolute;
+    top: 4px;
+    right: 4px;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--warn);
+    box-shadow: 0 0 0 2px var(--bg);
   }
 
   .bar .menu {

@@ -136,15 +136,15 @@ For iOS and macOS builds, start from one that does:
 minitart image build macos --from ghcr.io/cirruslabs/macos-tahoe-xcode:latest
 ```
 
-To update an image later, run `minitart image build macos`. It starts from the image you chose
-before, in its newest version.
-
 That is far less than GitHub's hosted images, on purpose: an image has what GitHub's has and
 no setup action provides ([D11](docs/decisions/D11-images-are-built-on-the-mac.md)). A job
 that calls `node`, `go` or `cargo` on Linux installs it first, with `actions/setup-node` and
-the like. `minitart image build` prints what the image has, and the dashboard's Settings show
-it under each kind. Moving a repo from GitHub's runners:
+the like. Moving a repo from GitHub's runners:
 [docs/moving-from-github.md](docs/moving-from-github.md).
+
+The dashboard's **Settings** open with your images: what each has, and whether there is a newer
+version. To update one, run `minitart image build macos`. It starts from the image you chose
+before, in its newest version.
 
 GitHub stops accepting old runner versions a few weeks after a new one is out. minitart keeps
 the newest runner on the Mac and sends it into VMs whose image is older

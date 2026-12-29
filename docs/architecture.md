@@ -115,6 +115,7 @@ is kept.
 | `src/selftest.ts`                                                            | Boots a VM and checks what it can reach                                                                                         |
 | `src/image.ts`                                                               | Builds the image job VMs are cloned from: the base (`images/*.sh`), GitHub's part (`images/github/*.sh`), and what it has       |
 | `src/registry.ts`                                                            | What a registry has of an image, asked without downloading it: which version a tag stands for, and its size (D11)               |
+| `src/image-updates.ts`                                                       | Asks the registry once a day whether the image each kind's was built from has a newer version (D11)                             |
 | `src/runner-store.ts`                                                        | Keeps the newest runner on the Mac, checked, and sends it into VMs whose image is older (D32)                                   |
 | `src/service.ts`                                                             | Installs the LaunchAgent                                                                                                        |
 | `src/upgrade.ts`                                                             | `minitart upgrade`: drain, upgrade (the menu bar app too, when installed), put right, restart                                   |
@@ -132,7 +133,7 @@ is kept.
 | `src/demo.ts`                                                                | The made-up jobs and VMs of `--demo`                                                                                            |
 | `src/demo-browser.ts`, `src/demo-page.ts`, `scripts/build-demo.mjs`, `demo/` | The demo at demo.minitart.dev: the dashboard and the made-up Mac, run in the browser (D28)                                      |
 | `app/`                                                                       | The menu bar app: a Swift package, built by `scripts/app.sh` (D26)                                                              |
-| `dashboard/`                                                                 | The page: plain HTML, CSS and four scripts (`app.js`, `view.js`, `charts.js`, `cost.js`), no build                              |
+| `dashboard/`                                                                 | The page: plain HTML, CSS and six scripts (`app.js`, `view.js`, `images.js`, `charts.js`, `cost.js`, `find.js`), no build       |
 | `test/headline-cases.json`                                                   | The headline cases the dashboard and the menu bar app are both held to                                                          |
 | `Formula/`, `Casks/`, `scripts/release*.mjs`, `scripts/update-tap.sh`        | The formula's and the app cask's templates, and the release tooling                                                             |
 | `scripts/pr-checklist.mjs`                                                   | The pr-checklist job ([D13](decisions/D13-a-pull-request-shows-its-work.md))                                                    |
@@ -183,7 +184,7 @@ The App subscribes to no events and its webhook is inactive.
 | --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `app.json`      | The App's id and private key. The one secret.                                                                                                       |
 | `settings.json` | The repos that are served, and what the owner changed in the dashboard                                                                              |
-| `images.json`   | The runner version each image was built with, from what, when, the image's name, and which of the tools minitart looks for it has                   |
+| `images.json`   | The runner version each image was built with, from what, when, the image's name, which of the tools minitart looks for it has, and its versions     |
 | `runners/`      | The newest runner release of each kind, when newer than its image's, named by version and checksum (D32)                                            |
 | `history.db`    | Every job that ran, a year of them (D24), the charts' minutes, kept forever by default (D27), and what is kept to improve minitart (D30), in SQLite |
 | `logs/`         | The manager's log and each VM's output                                                                                                              |

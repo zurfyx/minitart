@@ -3,7 +3,7 @@
 // only things it keeps on disk are the settings and the list of finished jobs.
 
 import { GitHubError, type GitHub, type Job, type Repo } from './github/types.ts';
-import { LABELS, plan, room, route, type Waiting } from './schedule.ts';
+import { LABELS, plan, room, route, strangeLabel, type Waiting } from './schedule.ts';
 import type { History, MinitartEvent, Today } from './history.ts';
 import type { Memory } from './memory.ts';
 import { deadlineClause, deadlinePassed, SOON_MS, type Deadline } from './runner-deadline.ts';
@@ -821,6 +821,14 @@ export class Manager {
   /** The kinds that jobs wait for a VM of. */
   queuedPools(): Set<Pool> {
     return new Set(this.#waiting([...this.#jobs.values()].flat()).map((job) => job.pool));
+  }
+
+  /** The jobs that wait for a label no minitart runner has, and nobody runs (schedule.ts). */
+  strangers(): { label: string; name: string; repo: string }[] {
+    return [...this.#jobs.values()].flat().flatMap((job) => {
+      const label = job.status === 'queued' ? strangeLabel(job.labels) : null;
+      return label === null ? [] : [{ label, name: job.name, repo: job.repo }];
+    });
   }
 
   snapshot(): Snapshot {
