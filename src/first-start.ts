@@ -455,9 +455,9 @@ export function buildRuns(pid: number): boolean {
 }
 
 /**
- * Takes the file at `path` for this process, until it ends or gives it back with what is
- * returned: two setups at once would delete each other's image. Null when a `minitart start`
- * that is still running has it.
+ * Takes the file at `path` for this process, until it gives it back with what is returned: two
+ * setups at once would delete each other's image. Null when a `minitart start` that is still
+ * running has it; one left by a process that has ended is taken over.
  */
 export function claim(
   path: string,
@@ -466,12 +466,7 @@ export function claim(
   for (let tries = 0; tries < 2; tries++) {
     try {
       writeFileSync(path, String(process.pid), { flag: 'wx', mode: 0o600 });
-      const release = () => {
-        process.off('exit', release);
-        rmSync(path, { force: true });
-      };
-      process.once('exit', release);
-      return release;
+      return () => rmSync(path, { force: true });
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
     }

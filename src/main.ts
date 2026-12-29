@@ -283,6 +283,7 @@ async function buildKind(
   >,
 ): Promise<void> {
   // From a terminal or from the dashboard, one at a time: two would delete each other's VMs.
+  // A minitart that crashes leaves the lock, which tells the next one that the VM is left over.
   const release = claim(buildLock(home, pool), buildRuns);
   if (release === null) {
     throw new Error(`The ${pool} image is being built already: wait until that build is done`);
@@ -308,7 +309,7 @@ async function buildClaimed(
   if (!own && (await new TartCli().has(name))) {
     // The owner made it, and named it in settings.json: a build would delete it.
     throw new Error(
-      `minitart did not build ${name}, so it does not replace it. To build from it, take \`image\` out of settings.json and run: minitart image build ${pool} --from ${name}`,
+      `minitart did not build ${name}, so it does not replace it. To build from it, stop minitart, take \`image\` out of settings.json, run \`minitart image build ${pool} --from ${name}\`, and start minitart again`,
     );
   }
   const from = startingImage(options.from, () => home.readJson('images.json'), pool, name);
@@ -395,7 +396,11 @@ function fromTerminal(port: number, portAsked: boolean): FirstStartDeps {
     elsewhere: Object.keys(foldersElsewhere()).length > 0,
     lastPort: typeof last === 'number' && Number.isInteger(last) ? last : null,
     ownPlist: own,
-    claim: () => claim(home.path('setup.lock')) !== null,
+    claim: () => {
+      const release = claim(home.path('setup.lock'));
+      if (release !== null) process.once('exit', release);
+      return release !== null;
+    },
     loaded: loadedService,
     log: (service) =>
       service === 'brew' && install.kind === 'brew'
