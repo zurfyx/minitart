@@ -4,15 +4,9 @@
 // tests run them in Node, built as the page gets them.
 
 import { createApi, type Api } from './api.ts';
-import {
-  DEMO_APP,
-  DEMO_IMAGE,
-  DEMO_BUILT,
-  demoGitHubUsage,
-  demoSettings,
-  demoWorld,
-} from './demo.ts';
+import { DEMO_APP, DEMO_IMAGE, demoGitHubUsage, demoSettings, demoWorld } from './demo.ts';
 import { MemoryHistory } from './history.ts';
+import { ImageBuilds } from './image-builds.ts';
 import { Manager } from './manager.ts';
 import { STEP_MS } from './resources.ts';
 import { Minutes } from './samples.ts';
@@ -36,6 +30,10 @@ export async function startDemo(machine = DEMO_MAC): Promise<Demo> {
   const history = new MemoryHistory(demo.history, demo.samples, demo.more);
   // The manager and the made-up charts ask each other: its VMs, their memory, what each used.
   const resources = demo.resources(() => manager.snapshot().vms);
+  const builds: ImageBuilds = new ImageBuilds({
+    build: demo.images.build,
+    manager: () => manager,
+  });
   const manager = new Manager({
     github: () => demo.github,
     tart: demo.tart,
@@ -43,6 +41,7 @@ export async function startDemo(machine = DEMO_MAC): Promise<Demo> {
     settings: demoSettings(machine),
     saveSettings: () => {},
     history,
+    building: () => builds.vm,
     memory: () => resources.memory(),
     version: VERSION,
     image: () => DEMO_IMAGE,
@@ -54,7 +53,8 @@ export async function startDemo(machine = DEMO_MAC): Promise<Demo> {
     app: () => DEMO_APP,
     githubUsage: demoGitHubUsage,
     health: () => [],
-    built: () => DEMO_BUILT,
+    built: demo.images.built,
+    builds,
     resources: () => resources.view(),
     history,
     logs: () => ({ files: 0, bytes: 0, kept: 50 }),
@@ -84,6 +84,7 @@ export async function startDemo(machine = DEMO_MAC): Promise<Demo> {
     stop: async () => {
       clearInterval(sampling);
       demo.stop();
+      await builds.end();
       await manager.stop();
     },
   };

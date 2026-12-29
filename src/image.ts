@@ -52,6 +52,9 @@ export function parseRunnerRelease(
   };
 }
 
+/** Where a build is, for the dashboard's button (image-builds.ts). */
+export type Phase = 'downloading' | 'waiting' | 'building' | 'checking';
+
 export interface BuildOptions {
   tart: Tart;
   pool: Pool;
@@ -69,6 +72,13 @@ export interface BuildOptions {
   /** Called with what the finished image holds, so its age can be checked later. */
   record?: (built: BuiltImage) => void;
   sleep?: (ms: number) => Promise<void>;
+  /** Ends the build when aborted: its VM is stopped and deleted, and the image there was stays. */
+  signal?: AbortSignal;
+  phase?: (phase: Phase) => void;
+  /** Settles once there is room for the build's VM; it boots at once when not given. */
+  room?: () => Promise<void>;
+  /** The size of the build's VM; the upstream image's own when not given. */
+  size?: { cpu: number; memoryMb: number };
 }
 
 export interface BuiltImage {
@@ -339,49 +349,90 @@ async function fetchImage(
     step(`Downloading ${from}: ${gigabytes(latest.bytes)}`);
   }
   try {
-    await tart.pull(from, print);
+    await tart.pull(from, print, options.signal);
   } catch (error) {
+    options.signal?.throwIfAborted();
     // A registry that answered and a download that failed is not a reason to build an old image.
     if (here === null || latest !== 'unreachable') throw error;
     step(`No answer from ${image.host}: building from the ${from} already on this Mac`);
   }
 }
 
-export async function buildImage(options: BuildOptions): Promise<void> {
-  const { tart, pool, from, name, network, runner, print } = options;
-  const step = options.step ?? print;
+/** Boots a VM, and settles once a command runs in it. */
+async function bootUp(options: BuildOptions, name: string): Promise<void> {
+  const { tart, network, print, signal } = options;
   const sleep = options.sleep ?? ((ms: number) => new Promise((r) => setTimeout(r, ms)));
-  const staging = `minitart-build-${pool}`;
+  signal?.throwIfAborted();
+  let exited = false;
+  void tart.boot(name, network, print).then(() => {
+    exited = true;
+  });
+  for (let waited = 0; (await tart.exec(name, ['true'])) !== 0; waited++) {
+    signal?.throwIfAborted();
+    if (exited) throw new Error('the VM stopped while booting');
+    if (waited > 300) throw new Error('the VM did not come up in time');
+    await sleep(1000);
+  }
+  signal?.throwIfAborted();
+}
+
+/** The guest command that succeeds when a job could start: the runner is the one installed. */
+function readyCheck(version: string): string {
+  return `[ "$("$HOME/actions-runner/bin/Runner.Listener" --version)" = '${version}' ]`;
+}
+
+/** The VMs of a build: the one the image is made in, and the copy that is tried. */
+const buildVms = (pool: Pool) => [`minitart-build-${pool}`, `minitart-check-${pool}`] as const;
+
+/** Deletes the VMs of a build that did not get to: its minitart was ended by force. */
+export async function removeLeftBuild(tart: Tart, pool: Pool): Promise<Set<string>> {
+  const existing = new Set((await tart.list()).map((vm) => vm.name));
+  for (const left of buildVms(pool)) {
+    if (!existing.has(left)) continue;
+    await tart.stop(left).catch(() => {});
+    await tart.remove(left);
+  }
+  return existing;
+}
+
+export async function buildImage(options: BuildOptions): Promise<void> {
+  const { tart, pool, from, name, runner, print, signal } = options;
+  const step = options.step ?? print;
+  const [staging, trial] = buildVms(pool);
   const base = readFileSync(new URL(`../images/${pool}.sh`, import.meta.url), 'utf8');
   const github = readFileSync(new URL(`../images/github/${pool}.sh`, import.meta.url), 'utf8');
 
-  const existing = new Set((await tart.list()).map((vm) => vm.name));
-  if (existing.has(staging)) {
-    await tart.stop(staging).catch(() => {});
-    await tart.remove(staging);
-  }
+  const discard = async (vm: string) => {
+    await tart.stop(vm).catch(() => {});
+    await tart.remove(vm).catch(() => {});
+  };
+  const existing = await removeLeftBuild(tart, pool);
+  options.phase?.('downloading');
   await fetchImage(options, existing, step);
+  signal?.throwIfAborted();
   // Read before the clone: a tag can move during the hour a build takes.
   const ref = parseRef(from);
   const digest = ref === null ? null : (ref.digest ?? (await tart.digest(from)));
-  await tart.clone(from, staging);
-  // Set by the search inside the try, when it ran.
+  // Set by the searches inside the try, when they ran.
   let tools: string[] | undefined;
   let about: Partial<About>;
+  // A command in a VM ends when the VM does, so stopping the VM is what ends the build.
+  const halt = () => {
+    for (const vm of [staging, trial]) void tart.stop(vm).catch(() => {});
+  };
+  signal?.addEventListener('abort', halt);
   try {
+    options.phase?.('waiting');
+    await options.room?.();
+    options.phase?.('building');
+    await tart.clone(from, staging);
     if (pool === 'linux') await tart.resize(staging, LINUX_DISK_GB);
+    if (options.size) await tart.configure(staging, options.size);
     step(`Booting ${staging}`);
-    let exited = false;
-    void tart.boot(staging, network, print).then(() => {
-      exited = true;
-    });
-    for (let waited = 0; (await tart.exec(staging, ['true'])) !== 0; waited++) {
-      if (exited) throw new Error('the VM stopped while booting');
-      if (waited > 300) throw new Error('the VM did not come up in time');
-      await sleep(1000);
-    }
+    await bootUp(options, staging);
     step('Installing the base');
     const baseCode = await tart.exec(staging, guestShell(pool, base), { onLine: print });
+    signal?.throwIfAborted();
     if (baseCode !== 0) throw new Error(`images/${pool}.sh exited with code ${baseCode}`);
     step(`Installing what GitHub's jobs need, and the runner ${runner.version}`);
     const githubCode = await tart.exec(
@@ -392,6 +443,7 @@ export async function buildImage(options: BuildOptions): Promise<void> {
       ),
       { onLine: print },
     );
+    signal?.throwIfAborted();
     if (githubCode !== 0) {
       throw new Error(`images/github/${pool}.sh exited with code ${githubCode}`);
     }
@@ -419,11 +471,30 @@ export async function buildImage(options: BuildOptions): Promise<void> {
       timeoutMs: 180_000,
     });
     about = foundAbout(said);
+    signal?.throwIfAborted();
     await tart.stop(staging);
+
+    // A copy is booted as a job's VM is, so the image that is kept is one nothing ran in.
+    options.phase?.('checking');
+    step('Checking that a job could start from it');
+    await tart.clone(staging, trial);
+    await bootUp(options, trial);
+    const ready = await tart.exec(trial, guestShell(pool, readyCheck(runner.version)), {
+      onLine: print,
+      timeoutMs: 120_000,
+    });
+    signal?.throwIfAborted();
+    if (ready !== 0) throw new Error('the new image does not start the runner');
+    await discard(trial);
+    signal?.throwIfAborted();
   } catch (error) {
-    await tart.stop(staging).catch(() => {});
-    await tart.remove(staging).catch(() => {});
+    await discard(trial);
+    await discard(staging);
+    // Whatever failed as its VM went is the stop, not a fault.
+    signal?.throwIfAborted();
     throw error;
+  } finally {
+    signal?.removeEventListener('abort', halt);
   }
   // The old image goes only once the new one is whole.
   if (existing.has(name)) await tart.remove(name);

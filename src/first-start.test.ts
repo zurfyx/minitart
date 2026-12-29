@@ -340,6 +340,11 @@ test('one setup at a time: a second window does nothing, and a dead one holds no
   assert.deepEqual([ran, asked], [[], []]);
 
   const lock = join(mkdtempSync(join(tmpdir(), 'minitart-lock-')), 'setup.lock');
+  // Given back: free again, for this process too.
+  const release = claim(lock);
+  assert.ok(release && existsSync(lock));
+  release();
+  assert.ok(!existsSync(lock));
   assert.ok(claim(lock));
   assert.ok(!claim(lock, () => true));
   assert.ok(

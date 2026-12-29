@@ -271,10 +271,13 @@ keeps it.
   Health say the date GitHub set, as a note until a week before it and as a `FIX` from then
   on; a rebuild fixes it ([D31](decisions/D31-the-runner-has-a-date.md)).
 - **Updating an image.** The dashboard's **Settings** say when there is a newer version of an
-  image yours was built from. Run `minitart image build linux`, or `macos`. It starts from the image
-  you chose last time, and downloads it again only when there is a newer version. Jobs run
-  on the image you have until the new one is ready. To change what it starts from, give
-  another image with `--from`.
+  image yours was built from. Open it there and press **Update now**, or run
+  `minitart image build linux`, or `macos`. It starts from the image you chose last time, and
+  downloads it again only when there is a newer version. Jobs run on the image you have until the
+  new one has started a runner. One macOS job runs at a time while the page updates a macOS image.
+  A build from a terminal needs one of the two macOS VMs free. To change what it starts from,
+  give another image with `--from`
+  ([D38](decisions/D38-an-image-is-updated-from-the-dashboard.md)).
 - **An image of your own.** `--from` also takes the name of a VM on this Mac, so you can add
   what your jobs need by hand:
 

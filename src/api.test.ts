@@ -178,7 +178,10 @@ test("the state says what each kind's image is, reading images.json once for bot
     machineName: () => 'mac-mini.local',
   });
   const state = api.state() as { built: unknown };
-  assert.deepEqual(state.built, DEMO_BUILT);
+  assert.deepEqual(state.built, {
+    linux: { ...DEMO_BUILT.linux, update: null },
+    macos: { ...DEMO_BUILT.macos, update: null },
+  });
   assert.deepEqual(asked, [
     { linux: manager.settings.linux.image, macos: manager.settings.macos.image },
   ]);

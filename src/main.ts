@@ -7,14 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { spawnSync } from 'node:child_process';
 import { existsSync, statSync } from 'node:fs';
-import {
-  DEMO_APP,
-  DEMO_IMAGE,
-  DEMO_BUILT,
-  demoGitHubUsage,
-  demoSettings,
-  demoWorld,
-} from './demo.ts';
+import { DEMO_APP, DEMO_IMAGE, demoGitHubUsage, demoSettings, demoWorld } from './demo.ts';
 import {
   allPass,
   applyFixes,
@@ -28,6 +21,7 @@ import {
   type Check,
 } from './doctor.ts';
 import {
+  buildRuns,
   askYesNo,
   claim,
   findRunning,
@@ -46,10 +40,12 @@ import { SITE } from './site.ts';
 import { flag, parseOptions, usage } from './cli.ts';
 import {
   buildImage,
+  removeLeftBuild,
   latestRunner,
   neverBuilt,
   recordedImage,
   startingImage,
+  type BuildOptions,
   type BuiltImage,
   type ImageRecord,
 } from './image.ts';
@@ -82,7 +78,8 @@ import {
   reached,
   selftest,
 } from './selftest.ts';
-import type { BuiltView } from './api.ts';
+import type { BuiltNow } from './api.ts';
+import { ImageBuilds, type BuildHooks } from './image-builds.ts';
 import { createDashboardServer } from './server.ts';
 import {
   foldersElsewhere,
@@ -92,7 +89,7 @@ import {
   ownPlist,
   uninstallService,
 } from './service.ts';
-import { defaultSettings, mergeSettings, type Pool, type Settings } from './settings.ts';
+import { defaultSettings, mergeSettings, POOLS, type Pool, type Settings } from './settings.ts';
 import { readTailnet, type TailnetName } from './tailnet.ts';
 import { TartCli, type Network, type Tart } from './tart.ts';
 import {
@@ -273,10 +270,30 @@ async function buildKind(
   settings: Settings,
   pool: Pool,
   /** `from`: what `--from` gave. Without it, a rebuild starts where the last build did. */
-  options: { from?: string; network: Network } & Pick<
-    Parameters<typeof buildImage>[0],
-    'print' | 'step'
+  options: { from?: string } & Pick<
+    BuildOptions,
+    'network' | 'print' | 'step' | 'signal' | 'phase' | 'room' | 'size'
   >,
+): Promise<void> {
+  // From a terminal or from the dashboard, one at a time: two would delete each other's VMs.
+  const release = claim(buildLock(home, pool), buildRuns);
+  if (release === null) {
+    throw new Error(`The ${pool} image is being built already: wait until that build is done`);
+  }
+  try {
+    await buildClaimed(home, settings, pool, options);
+  } finally {
+    release();
+  }
+}
+
+const buildLock = (home: Home, pool: Pool) => home.path(`build-${pool}.lock`);
+
+async function buildClaimed(
+  home: Home,
+  settings: Settings,
+  pool: Pool,
+  options: Parameters<typeof buildKind>[3],
 ): Promise<void> {
   const name = settings[pool].image;
   const from = startingImage(options.from, () => home.readJson('images.json'), pool, name);
@@ -363,7 +380,7 @@ function fromTerminal(port: number, portAsked: boolean): FirstStartDeps {
     elsewhere: Object.keys(foldersElsewhere()).length > 0,
     lastPort: typeof last === 'number' && Number.isInteger(last) ? last : null,
     ownPlist: own,
-    claim: () => claim(home.path('setup.lock')),
+    claim: () => claim(home.path('setup.lock')) !== null,
     loaded: loadedService,
     log: (service) =>
       service === 'brew' && install.kind === 'brew'
@@ -445,7 +462,11 @@ interface Host {
   /** What the image a kind's VMs are cloned from was built with (images.json). */
   image: (pool: Pool, name: string) => ImageIdentity | null;
   /** What each kind's image, by name, is (images.json), and what its registry has now. */
-  built: (names: Record<Pool, string>) => Record<Pool, BuiltView>;
+  built: (names: Record<Pool, string>) => Record<Pool, BuiltNow>;
+  /** Builds a kind's image from the one it was built from before (D38). */
+  buildImage: (pool: Pool, hooks: BuildHooks) => Promise<void>;
+  /** Deletes what a build left that was ended by force. */
+  tidy: () => Promise<void>;
   /** What macOS had to spare when last read. */
   memory: () => Memory | null;
   /** Reads what macOS has to spare again. */
@@ -666,6 +687,23 @@ function thisMac(options: {
         macos: { ...macos, latest: updates.latest(macos) },
       };
     },
+    buildImage: async (pool, hooks) => {
+      const settings = running.settings();
+      const { cpu, memoryMb } = settings[pool];
+      await buildKind(home, settings, pool, { ...hooks, network, size: { cpu, memoryMb } });
+      check().catch((error: unknown) => console.error(error));
+    },
+    tidy: async () => {
+      for (const pool of POOLS) {
+        // This process has not begun a build: a lock with its number is an earlier one's.
+        const release = claim(
+          buildLock(home, pool),
+          (pid) => pid !== process.pid && buildRuns(pid),
+        );
+        if (release === null) continue;
+        await removeLeftBuild(tart, pool).finally(release);
+      }
+    },
     memory: () => memory,
     readMemory: readMemoryNow,
     charts: liveResources({
@@ -716,7 +754,9 @@ function demoMac(running: Started): Host {
   return {
     tart: demo.tart,
     image: () => DEMO_IMAGE,
-    built: () => DEMO_BUILT,
+    built: demo.images.built,
+    buildImage: demo.images.build,
+    tidy: async () => {},
     app: () => DEMO_APP,
     githubUsage: demoGitHubUsage,
     github: () => demo.github,
@@ -778,8 +818,14 @@ async function start(flags: { port: number; network: Network; demo: boolean }): 
       console.error(error);
     }
   };
+  const builds: ImageBuilds = new ImageBuilds({
+    build: host.buildImage,
+    manager: () => manager,
+    blocked: host.blocked,
+  });
   const manager = new Manager({
     blocked: host.blocked,
+    building: () => builds.vm,
     ...(host.runners ? { runners: host.runners } : {}),
     ...(host.runnerRefused ? { runnerRefused: host.runnerRefused } : {}),
     ...(host.sendRunner ? { sendRunner: host.sendRunner } : {}),
@@ -820,6 +866,7 @@ async function start(flags: { port: number; network: Network; demo: boolean }): 
         installed: host.installed,
         manager,
         lastStop,
+        building: () => builds.busy,
         restart: (version) => {
           console.log(`minitart: ${version} is installed, so this one, ${VERSION}, ends for it`);
           shutdown(undefined, version);
@@ -884,6 +931,7 @@ async function start(flags: { port: number; network: Network; demo: boolean }): 
     restartsAs: () => replaced?.restartsAs ?? null,
     githubUsage: host.githubUsage,
     built: host.built,
+    builds,
     resources: () => charts.view(),
     history,
     vmLogFile: host.vmLogFile,
@@ -931,10 +979,15 @@ async function start(flags: { port: number; network: Network; demo: boolean }): 
     host.stop();
     server.close();
     server.closeAllConnections();
-    void manager.stop(signal, replacedBy).then(() => process.exit(0));
+    // A build's VM is stopped and deleted too. A service is ended by force if it takes long.
+    const built = Promise.race([builds.end(), new Promise((r) => setTimeout(r, 15_000))]);
+    void Promise.all([manager.stop(signal, replacedBy), built]).then(() => process.exit(0));
   };
   process.on('SIGINT', () => shutdown('SIGINT'));
   process.on('SIGTERM', () => shutdown('SIGTERM'));
+  await host.tidy().catch((error: unknown) => {
+    manager.warn(`Could not delete what a build left: ${(error as Error).message}`);
+  });
   try {
     await manager.start();
   } catch (error) {

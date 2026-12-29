@@ -4,7 +4,8 @@
 import type { AppCredentials } from './github/app.ts';
 import type { ApiUsage } from './github/meter.ts';
 import type { MinitartEvent, QueueMinute } from './history.ts';
-import type { BuiltView } from './api.ts';
+import type { BuiltNow } from './api.ts';
+import type { BuildHooks } from './image-builds.ts';
 import type { DoneView, ImageIdentity, UnusedVm, VmUsage, VmView } from './manager.ts';
 import type { Memory } from './memory.ts';
 import { POINTS, STEP_MS, type ResourcePoint, type ResourcesView } from './resources.ts';
@@ -84,7 +85,7 @@ const MACOS_FROM = 'ghcr.io/cirruslabs/macos-tahoe-xcode:latest';
  * What the demo's images are: what real builds recorded of the default Linux image and of
  * Cirrus Labs' Xcode image for macOS, which has a newer version.
  */
-export const DEMO_BUILT: Record<Pool, BuiltView> = {
+export const DEMO_BUILT: Record<Pool, BuiltNow> = {
   linux: {
     tools: ['git', 'curl', 'jq', 'make', 'gcc', 'python3', 'pip3', 'docker', 'gh'],
     from: 'ghcr.io/cirruslabs/ubuntu:latest',
@@ -106,6 +107,38 @@ export const DEMO_BUILT: Record<Pool, BuiltView> = {
     latest: { newer: true, bytes: 70_800_000_000 },
   },
 };
+
+/** The demo's images, and an update of one: as long as it takes to see each step of it. */
+function demoImages(stepMs = 100) {
+  const images = structuredClone(DEMO_BUILT);
+  const build = async (pool: Pool, { signal, phase, print, room }: BuildHooks): Promise<void> => {
+    const wait = async (steps: number) => {
+      for (let step = 0; step < steps; step++) {
+        signal.throwIfAborted();
+        await new Promise((resolve) => setTimeout(resolve, stepMs));
+      }
+      signal.throwIfAborted();
+    };
+    const image = images[pool];
+    phase('downloading');
+    if (image.latest?.newer) {
+      for (let percent = 0; percent <= 100; percent += 2) {
+        print(`${percent}%`);
+        await wait(3);
+      }
+    }
+    phase('waiting');
+    // The demo's jobs are long: a slot of theirs is not waited for until it is free.
+    await Promise.race([room(), wait(30)]);
+    phase('building');
+    await wait(120);
+    phase('checking');
+    await wait(50);
+    const latest = image.latest && { ...image.latest, newer: false };
+    images[pool] = { ...image, builtAt: Date.now(), latest };
+  };
+  return { built: () => images, build };
+}
 
 /** The image the demo's VMs are cloned from now. */
 export const DEMO_IMAGE: ImageIdentity = imageAt(Date.now());
@@ -230,6 +263,7 @@ export function demoWorld(machine: Machine): {
   samples: MinuteSample[];
   /** The rest of what minitart keeps (D30): VMs that ran no job, its events, why jobs waited. */
   more: { unusedVms: UnusedVm[]; events: MinitartEvent[]; queues: QueueMinute[] };
+  images: ReturnType<typeof demoImages>;
   resources: (vms: () => VmView[]) => DemoResources;
   stop: () => void;
 } {
@@ -656,6 +690,8 @@ export function demoWorld(machine: Machine): {
   // What each VM of the demo's manager used, as minitart measures a real one's process.
   const usage = new Map<string, VmUsage>();
   return {
+    /** What each kind's image is, and an update of one. */
+    images: demoImages(),
     github,
     tart,
     history,

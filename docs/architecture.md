@@ -116,6 +116,7 @@ is kept.
 | `src/image.ts`                                                               | Builds the image job VMs are cloned from: the base (`images/*.sh`), GitHub's part (`images/github/*.sh`), and what it has       |
 | `src/registry.ts`                                                            | What a registry has of an image, asked without downloading it: which version a tag stands for, and its size (D11)               |
 | `src/image-updates.ts`                                                       | Asks the registry once a day whether the image each kind's was built from has a newer version (D11)                             |
+| `src/image-builds.ts`                                                        | An image updated from the dashboard: where it is, its turn among the jobs' VMs, and stopping it (D38)                           |
 | `src/runner-store.ts`                                                        | Keeps the newest runner on the Mac, checked, and sends it into VMs whose image is older (D32)                                   |
 | `src/service.ts`                                                             | Installs the LaunchAgent                                                                                                        |
 | `src/upgrade.ts`                                                             | `minitart upgrade`: drain, upgrade (the menu bar app too, when installed), put right, restart                                   |
@@ -200,7 +201,8 @@ Everything else is rebuilt from GitHub and Tart on start.
   how many more VMs of each kind the memory to spare holds
   (`room`, null when macOS could not be asked), which kinds have an image (`images`, null until
   minitart has looked), and what each image is (`built`): its tools, versions and what it was
-  built from, as `images.json` records them, and whether the registry has a newer version (D11).
+  built from, as `images.json` records them, and whether the registry has a newer version (D11),
+  and where its update is (D38).
 - `GET /api/resources`: the last hour of CPU, memory, network, disk (its space, and the bytes a
   second the whole Mac reads and writes, D33) and GPU, a point every ten seconds
   (a point a minute from before a restart),
@@ -228,6 +230,8 @@ Everything else is rebuilt from GitHub and Tart on start.
   long jobs are kept.
 - `POST /api/settings`: which repos are served, each kind's VM count and size, timings, and the Usage
   view's choices: the providers and runners compared, and what this Mac costs.
+- `POST /api/image`: update a kind's image, or stop that: `{ pool, update }`, and never what to
+  build from ([D38](decisions/D38-an-image-is-updated-from-the-dashboard.md)).
 - `POST /api/drain`: start no new jobs and let the running ones finish, or resume. It may say
   who asks (`dashboard`, `app`, `cli`, `upgrade`), which is kept with the drain.
 - `GET /setup/manifest`, `GET /setup/callback`: creating the GitHub App.

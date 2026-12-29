@@ -58,6 +58,8 @@ export interface ReplacedDeps {
   manager: Pick<Manager, 'drain' | 'setDraining' | 'vmCount'>;
   /** What the last run of minitart ended with, if known: `Manager.stop` writes it. */
   lastStop: MinitartEvent | null;
+  /** Whether an image is being updated, which a restart would end. */
+  building: () => boolean;
   /** Ends minitart, for `version` to be started. */
   restart: (version: string) => void;
 }
@@ -138,7 +140,7 @@ export class Replaced {
     this.#said = { version, how: 'restarting' };
     this.#drainedFor = version;
     if (manager.drain === null) manager.setDraining(true, 'replaced');
-    if (manager.vmCount === 0) restart(version);
+    if (manager.vmCount === 0 && !this.#deps.building()) restart(version);
   }
 
   /** Ends the drain this began, when there is no longer anything to restart into. */

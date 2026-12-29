@@ -281,9 +281,9 @@ test('an upgrade waits for the running job, through the running minitart', async
   github.take(second);
   tart.print(second, '2026-11-18 10:00:15Z: Running job: second');
   const flaky = new Running(port);
-  const real = flaky.vms.bind(flaky);
+  const real = flaky.busy.bind(flaky);
   let asked = 0;
-  flaky.vms = async () => {
+  flaky.busy = async () => {
     asked++;
     if (asked === 1) return null;
     if (asked === 3) {
@@ -307,7 +307,7 @@ test('an upgrade waits for a minitart that is restarting, and drains the one tha
     if (mac.up) mac.draining = true;
     return mac.up;
   };
-  running.vms = async () => (mac.up ? mac.vms : null);
+  running.busy = async () => (mac.up ? { vms: mac.vms, updating: false } : null);
   const turn = async () => {
     mac.turn++;
     if (mac.turn === 1) Object.assign(mac, { up: false, draining: false });
@@ -325,6 +325,24 @@ test('an upgrade waits for a minitart that is restarting, and drains the one tha
   assert.equal(await running.drained(() => {}, { patient: true, sleep: async () => {} }), false);
 });
 
+test('an upgrade waits for an image that is being updated, and says where to stop that', async () => {
+  const mac = { vms: 1, updating: true };
+  const running = new Running(1);
+  running.drain = async () => true;
+  running.busy = async () => ({ ...mac });
+  const said: string[] = [];
+  let turns = 0;
+  const sleep = async () => {
+    if (++turns === 2) mac.vms = 0;
+    if (turns === 5) mac.updating = false;
+  };
+  assert.equal(await running.drained((line) => said.push(line), { sleep }), true);
+  assert.equal(turns, 5);
+  assert.equal(said.length, 2);
+  assert.match(said[0] ?? '', /1 VM/);
+  assert.match(said[1] ?? '', /image.*dashboard can stop/);
+});
+
 test('an upgrade drains a minitart that restarted between two looks, and --now asks until heard', async () => {
   const mac = { draining: false, vms: 1, up: true };
   const running = new Running(1);
@@ -332,7 +350,7 @@ test('an upgrade drains a minitart that restarted between two looks, and --now a
     if (mac.up) mac.draining = true;
     return mac.up;
   };
-  running.vms = async () => mac.vms;
+  running.busy = async () => ({ vms: mac.vms, updating: false });
   let turns = 0;
   const sleep = async () => {
     // Back within one pause, undrained, and never seen gone.

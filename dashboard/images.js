@@ -1,6 +1,7 @@
 // Images, at the top of Settings: a tile for each kind's image, and a dialog that says how a
-// job asks for it, how it is updated and what is in it (D11). It changes nothing itself: the
-// commands are the owner's to run. Every text of an image is untrusted and written as text.
+// job asks for it, how it is updated and what is in it (D11). A button updates the image there
+// is (D38); another is chosen with a command. Every text of an image is untrusted and written
+// as text.
 
 import { h } from './charts.js';
 
@@ -86,9 +87,10 @@ export function imageTiles(images, { status, size, open }) {
 
 /**
  * What the dialog says of one image. `free` and `size` are written out, or null. `choice` is
- * the caller's to keep while the dialog is open: what was picked in it.
+ * the caller's to keep while the dialog is open: what was picked in it. `ask` begins its
+ * update, or stops it.
  */
-export function imageParts(image, { size, download, free, choice }) {
+export function imageParts(image, { size, download, free, choice, ask }) {
   const mac = image.pool === 'macos';
   const steps = [
     image.missing || image.newer
@@ -99,9 +101,9 @@ export function imageParts(image, { size, download, free, choice }) {
           ? 'minitart starts from the version it is pinned to.'
           : 'minitart downloads a newer version, if there is one.',
     mac
-      ? 'It builds yours in a VM of its own. macOS runs two macOS VMs at most, so leave one free.'
+      ? 'It builds yours in a VM of its own. macOS runs two at most, so one macOS job runs meanwhile.'
       : 'It builds yours in a VM of its own, while jobs keep running.',
-    'The new image replaces the old one only once it is ready. If the build fails, nothing changes.',
+    'It checks that a job can start from the new image, then puts it in place of the old one. If anything fails, nothing changes.',
     'The next job starts from it. Workflows stay as they are.',
   ];
   const parts = [
@@ -112,17 +114,38 @@ export function imageParts(image, { size, download, free, choice }) {
     ),
     part(
       image.missing ? 'Build it' : image.newer ? 'Update it' : 'Rebuild it',
-      say(
-        image.missing
-          ? `Only ${mac ? 'macOS' : 'Linux'} jobs need it. On this Mac, run:`
-          : image.newer
-            ? 'There is a newer version of the image it starts from. On this Mac, run:'
-            : 'Building it again brings the latest packages. On this Mac, run:',
-      ),
-      code(image.command),
-      download
-        ? h('p', { class: 'aside' }, `${download} to download${free ? `, ${free} free` : ''}`)
-        : null,
+      ...(image.update?.text
+        ? progress(image, ask)
+        : [
+            say(
+              image.missing
+                ? `Only ${mac ? 'macOS' : 'Linux'} jobs need it.`
+                : image.newer
+                  ? 'There is a newer version of the image it starts from.'
+                  : 'Building it again brings the latest packages.',
+            ),
+            image.update?.failed
+              ? h('p', { class: 'failed' }, `The last try failed: ${image.update.failed}`)
+              : null,
+            h(
+              'div',
+              { class: 'act' },
+              h(
+                'button',
+                {
+                  type: 'button',
+                  class: image.missing || image.newer ? 'primary' : null,
+                  onclick: () => ask(true),
+                },
+                image.missing ? 'Build now' : image.newer ? 'Update now' : 'Rebuild now',
+              ),
+              download
+                ? h('span', {}, `${download} to download${free ? `, ${free} free` : ''}`)
+                : null,
+            ),
+            h('p', { class: 'or' }, 'Or on this Mac, run:'),
+            code(image.command),
+          ]),
       next(steps),
     ),
   ];
@@ -146,6 +169,32 @@ export function imageParts(image, { size, download, free, choice }) {
     );
   }
   return parts;
+}
+
+/** An update that runs: where it is, and a button that stops it. */
+function progress({ update }, ask) {
+  const known = update.percent !== null;
+  return [
+    h('p', { id: 'image-doing' }, update.text),
+    h(
+      'div',
+      {
+        class: known ? 'progress' : 'progress unknown',
+        role: 'progressbar',
+        'aria-labelledby': 'image-doing',
+        ...(known
+          ? { 'aria-valuenow': update.percent, 'aria-valuemin': 0, 'aria-valuemax': 100 }
+          : {}),
+      },
+      h('span', { style: known ? `width: ${update.percent}%` : null }),
+    ),
+    h(
+      'div',
+      { class: 'act' },
+      h('button', { type: 'button', onclick: () => ask(false) }, 'Stop'),
+      h('span', {}, 'Jobs keep running. You can close this.'),
+    ),
+  ];
 }
 
 /** Where the image comes from, what minitart adds, and what comes out. */

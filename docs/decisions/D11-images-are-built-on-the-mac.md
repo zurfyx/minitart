@@ -66,8 +66,8 @@ A rebuild keeps the image it started from because the command that `doctor` and 
 give is `minitart image build macos`, and following it must not take Xcode away. It asks the
 registry because patches are the reason to rebuild, and Tart alone uses the download it has.
 
-The image is built in a staging VM and replaces the old one only when both scripts succeed,
-so a failed build leaves a working image.
+The image is built in a staging VM. It replaces the old one only when both scripts succeed and a
+copy of it starts its runner, so a failed build leaves a working image.
 
 ## Consequences
 
@@ -82,8 +82,8 @@ so a failed build leaves a working image.
 - Images go stale: the OS needs patches, and GitHub stops giving a runner jobs 30 days after
   a newer one is out (at once, after a critical release). minitart keeps the newest runner
   on the Mac and sends it into VMs whose image is older (D32), so the runner's date passes
-  without a rebuild, and says one only when it cannot (D31). Rebuilding is one command, and
-  is not automated.
+  without a rebuild, and says one only when it cannot (D31). Rebuilding is one command,
+  or a button ([D38](D38-an-image-is-updated-from-the-dashboard.md)), and is not automated.
 - A workflow that calls a tool the image lacks fails with "command not found". Moving a repo
   from GitHub's runners means adding the setup actions its jobs relied on without saying so
   (`docs/moving-from-github.md`).

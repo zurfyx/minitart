@@ -907,8 +907,7 @@ select {
   margin: 0 0 6px;
 }
 
-#image-dialog p.aside {
-  margin: 6px 0 0;
+#image-dialog p.or {
   color: var(--muted);
   font-size: 13px;
 }
@@ -935,6 +934,47 @@ select {
 
 #image-dialog details {
   margin-top: 10px;
+}
+
+#image-dialog .failed {
+  color: var(--warn);
+  overflow-wrap: anywhere;
+}
+
+#image-dialog .act {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  margin: 10px 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.progress {
+  overflow: hidden;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--viz-free);
+}
+
+.progress span {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--busy);
+}
+
+/* No figure to show: a part of the bar moves along it. */
+.progress.unknown span {
+  width: 30%;
+  animation: along 1.8s ease-in-out infinite alternate;
+}
+
+@keyframes along {
+  to {
+    transform: translateX(233%);
+  }
 }
 
 #image-dialog summary {
@@ -2377,5 +2417,6 @@ h2 .legend {
 @media (prefers-reduced-motion: reduce) {
   * {
     transition: none !important;
+    animation: none !important;
   }
 }

@@ -434,6 +434,10 @@ export async function firstStart(deps: FirstStartDeps): Promise<number> {
 
 /** Whether process `pid` is a `minitart start`. Not being able to tell counts as yes. */
 function startRuns(pid: number): boolean {
+  return runs(pid, /main\.ts\b.*\bstart\b/);
+}
+
+function runs(pid: number, command: RegExp): boolean {
   try {
     process.kill(pid, 0);
   } catch {
@@ -442,19 +446,32 @@ function startRuns(pid: number): boolean {
   }
   // The number may be another program's by now.
   const ps = spawnSync('ps', ['-o', 'command=', '-p', String(pid)], { encoding: 'utf8' });
-  return ps.error !== undefined || /main\.ts\b.*\bstart\b/.test(ps.stdout);
+  return ps.error !== undefined || command.test(ps.stdout);
+}
+
+/** Whether process `pid` is a minitart that can be building an image, from either side. */
+export function buildRuns(pid: number): boolean {
+  return runs(pid, /main\.ts\b.*\b(start|image build)\b/);
 }
 
 /**
- * Takes the file at `path` for this process, until it ends: two setups at once would delete each
- * other's image. False when a `minitart start` that is still running has it.
+ * Takes the file at `path` for this process, until it ends or gives it back with what is
+ * returned: two setups at once would delete each other's image. Null when a `minitart start`
+ * that is still running has it.
  */
-export function claim(path: string, running: (pid: number) => boolean = startRuns): boolean {
+export function claim(
+  path: string,
+  running: (pid: number) => boolean = startRuns,
+): (() => void) | null {
   for (let tries = 0; tries < 2; tries++) {
     try {
       writeFileSync(path, String(process.pid), { flag: 'wx', mode: 0o600 });
-      process.once('exit', () => rmSync(path, { force: true }));
-      return true;
+      const release = () => {
+        process.off('exit', release);
+        rmSync(path, { force: true });
+      };
+      process.once('exit', release);
+      return release;
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
     }
@@ -465,10 +482,10 @@ export function claim(path: string, running: (pid: number) => boolean = startRun
     } catch {
       // Its owner has just ended, and taken it away.
     }
-    if (/^\d+$/.test(pid) && running(Number(pid))) return false;
+    if (/^\d+$/.test(pid) && running(Number(pid))) return null;
     rmSync(path, { force: true });
   }
-  return false;
+  return null;
 }
 
 /** Asks for a yes or a no on the terminal. Anything but a yes, the end of input too, is no. */

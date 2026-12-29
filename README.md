@@ -143,8 +143,8 @@ the like. Moving a repo from GitHub's runners:
 [docs/moving-from-github.md](docs/moving-from-github.md).
 
 The dashboard's **Settings** open with your images: what each has, and whether there is a newer
-version. To update one, run `minitart image build macos`. It starts from the image you chose
-before, in its newest version.
+version. To update one, press **Update now** there, or run `minitart image build macos`. It starts
+from the image you chose before, in its newest version.
 
 GitHub stops accepting old runner versions a few weeks after a new one is out. minitart keeps
 the newest runner on the Mac and sends it into VMs whose image is older

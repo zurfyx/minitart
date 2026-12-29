@@ -34,7 +34,7 @@ function world(options: { restarts?: boolean; history?: MemoryHistory } = {}) {
     history,
     sleep: () => new Promise((resolve) => setImmediate(resolve)),
   });
-  const brew = { version: '1.0.0' as string | null, starts: true };
+  const brew = { version: '1.0.0' as string | null, starts: true, building: false };
   const restarts: string[] = [];
   const replaced = new Replaced({
     running: '1.0.0',
@@ -45,6 +45,7 @@ function world(options: { restarts?: boolean; history?: MemoryHistory } = {}) {
     },
     manager,
     lastStop: history.lastEvent(['stopped']),
+    building: () => brew.building,
     restart: (version) => restarts.push(version),
   });
   /** What Health says of it, if anything. */
@@ -107,6 +108,17 @@ test('replaced while a job runs: the job ends well, no other starts, then minita
     reason: 'replaced',
     version: '1.0.1',
   });
+});
+
+test('a restart waits for an image that is being updated', async () => {
+  const { brew, restarts, checks } = world();
+  brew.version = '1.0.1';
+  brew.building = true;
+  await checks(4);
+  assert.deepEqual(restarts, []);
+  brew.building = false;
+  await checks(1);
+  assert.deepEqual(restarts, ['1.0.1']);
 });
 
 test('a downgrade is a restart too: what is installed is what the owner chose', async () => {

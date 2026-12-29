@@ -37,6 +37,7 @@ import {
   neverBuilt as recordless,
   parseRunnerRelease,
   recordedImage,
+  removeLeftBuild,
   startingImage,
   toolSearch,
   TOOLS,
@@ -374,7 +375,8 @@ test('image: built in a staging VM, and the old image goes only once the new one
     'ghcr.io/cirruslabs/ubuntu:latest',
     'minitart-base-linux',
   ]);
-  assert.deepEqual(tart.networks, ['softnet']);
+  // The build's VM, and the copy that is tried before it takes the image's place.
+  assert.deepEqual(tart.networks, ['softnet', 'softnet']);
   assert.deepEqual(tart.resized, [['minitart-build-linux', 50]]);
   assert.equal(built[0]?.runner, '2.338.2');
   assert.equal(built[0]?.digest, `sha256:${'a'.repeat(64)}`);
@@ -403,6 +405,93 @@ test('image: built in a staging VM, and the old image goes only once the new one
       'minitart-base-linux',
     ]);
   }
+});
+
+/** What a build of the Linux image is given, on a Mac that has one. */
+function rebuild(tart: FakeTart) {
+  tart.addImage('minitart-base-linux');
+  return {
+    tart,
+    pool: 'linux' as const,
+    from: 'ghcr.io/cirruslabs/ubuntu:latest',
+    name: 'minitart-base-linux',
+    network: 'softnet' as const,
+    runner: parseRunnerRelease(release, 'linux'),
+    published: async () => null,
+    print: () => {},
+    sleep: async () => {},
+  };
+}
+
+test('image: a new one that starts no runner does not replace the old one', async () => {
+  const tart = new FakeTart();
+  const options = rebuild(tart);
+  const old = tart.vms.get('minitart-base-linux');
+  const exec = tart.exec.bind(tart);
+  const phases: string[] = [];
+  let tried = '';
+  tart.exec = async (name, command, execOptions) => {
+    if (name !== 'minitart-check-linux' || command[0] === 'true') {
+      return exec(name, command, execOptions);
+    }
+    tried = command[2] ?? '';
+    return 1;
+  };
+  await assert.rejects(
+    buildImage({ ...options, phase: (phase) => phases.push(phase) }),
+    /does not start the runner/,
+  );
+  assert.match(tried, /Runner\.Listener.*2\.338\.2/);
+  assert.deepEqual(phases, ['downloading', 'waiting', 'building', 'checking']);
+  assert.equal(tart.vms.get('minitart-base-linux'), old);
+  assert.equal(tart.vms.size, 2, 'and the VMs of the build are gone');
+});
+
+test('image: a build that is stopped leaves the old image, wherever it was', async () => {
+  for (const at of ['downloading', 'waiting', 'building', 'checking']) {
+    const tart = new FakeTart();
+    const options = rebuild(tart);
+    const old = tart.vms.get('minitart-base-linux');
+    const abort = new AbortController();
+    await assert.rejects(
+      buildImage({
+        ...options,
+        signal: abort.signal,
+        phase: (phase) => {
+          if (phase === at) abort.abort(new Error('stopped'));
+        },
+      }),
+      /stopped/,
+      at,
+    );
+    assert.equal(tart.vms.get('minitart-base-linux'), old, at);
+    assert.ok(![...tart.vms.keys()].some((name) => /build|check/.test(name)), at);
+  }
+});
+
+test('image: the build waits for its room, and its VM has the size of a job’s', async () => {
+  const tart = new FakeTart();
+  const options = rebuild(tart);
+  let ready = () => {};
+  const building = buildImage({
+    ...options,
+    size: { cpu: 3, memoryMb: 6144 },
+    room: () => new Promise((resolve) => (ready = resolve)),
+  });
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  assert.equal(tart.networks.length, 0, 'nothing boots yet');
+  ready();
+  await building;
+  assert.deepEqual(tart.sizes.get('minitart-build-linux'), { cpu: 3, memoryMb: 6144 });
+});
+
+test('image: what a build left that was ended by force is deleted', async () => {
+  const tart = new FakeTart();
+  for (const name of ['minitart-build-linux', 'minitart-check-linux', 'minitart-build-macos']) {
+    tart.addImage(name);
+  }
+  await removeLeftBuild(tart, 'linux');
+  assert.deepEqual([...tart.vms.keys()], ['minitart-build-macos']);
 });
 
 test('image: a tag is asked of the registry on every build, and its size said before a download', async () => {

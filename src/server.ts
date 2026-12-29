@@ -57,6 +57,8 @@ const SECURITY_HEADERS = {
 };
 
 const MAX_BODY = 64 * 1024;
+/** What the page may ask to be changed. */
+const POSTS = new Set(['/api/settings', '/api/image', '/api/drain']);
 
 export function isLoopback(address: string | undefined): boolean {
   return address === '127.0.0.1' || address === '::1' || address === '::ffff:127.0.0.1';
@@ -153,11 +155,11 @@ export function createDashboardServer(deps: ServerDeps): Server {
       return reply ? answer(response, reply) : send(response, 404, 'Not found');
     }
 
-    if (request.method === 'POST' && (path === '/api/settings' || path === '/api/drain')) {
+    if (request.method === 'POST' && POSTS.has(path)) {
       // A form on another site can post here; it cannot set this header pair.
       if (request.headers.origin !== origin) return send(response, 403, 'Wrong origin');
       if (
-        path === '/api/settings' &&
+        path !== '/api/drain' &&
         !(request.headers['content-type'] ?? '').startsWith('application/json')
       ) {
         return send(response, 415, 'Send JSON');

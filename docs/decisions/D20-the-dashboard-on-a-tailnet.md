@@ -45,7 +45,8 @@ processes", which is what it is for.
 ## Consequences
 
 - Anyone the tailnet lets reach the name can change which repos are served and how many VMs
-  run. A shared tailnet needs a rule that narrows who reaches `svc:minitart`.
+  run, and can update an image. They cannot choose another image
+  ([D38](D38-an-image-is-updated-from-the-dashboard.md)). A shared tailnet needs a rule that narrows who reaches `svc:minitart`.
 - A new name takes up to half a minute to be answered to.
 - A job cannot reach the dashboard either way: a VM reaches no tailnet address and nothing
   on `127.0.0.1` ([D04](D04-the-internet-and-nothing-private.md)).

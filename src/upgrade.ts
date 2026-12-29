@@ -159,14 +159,19 @@ export class Running {
     this.#origin = `http://127.0.0.1:${port}`;
   }
 
-  /** How many VMs it has, or `null` when nothing answers. */
-  async vms(): Promise<number | null> {
+  /** How many VMs it has and whether it updates an image, or `null` when nothing answers. */
+  async busy(): Promise<{ vms: number; updating: boolean } | null> {
     try {
       const response = await fetch(`${this.#origin}/api/state`, {
         signal: AbortSignal.timeout(5000),
       });
       if (!response.ok) return null;
-      return ((await response.json()) as { vms: unknown[] }).vms.length;
+      const { vms, built } = (await response.json()) as {
+        vms: unknown[];
+        built?: Record<string, { update?: { phase?: unknown } | null }> | null;
+      };
+      const updating = Object.values(built ?? {}).some((image) => image.update?.phase != null);
+      return { vms: vms.length, updating };
     } catch {
       return null;
     }
@@ -215,22 +220,22 @@ export class Running {
     }
   }
 
-  /** Drains, and resolves once no VM is left. `false` when no minitart is running. */
+  /** Drains, and resolves once no VM is left and no image is being updated. `false` when no minitart is running. */
   async drained(
     print: (line: string) => void,
     options: { patient?: boolean; sleep?: Sleep } = {},
   ): Promise<boolean> {
     const sleep = options.sleep ?? pause;
-    let said = -1;
+    let said = '';
     let silent = 0;
     let answered = false;
     for (;;) {
       // Asked every time: a minitart that restarted meanwhile came back undrained.
       const asked = await this.drain(true, 'upgrade');
       answered ||= asked;
-      const vms = asked ? await this.vms() : null;
-      if (vms === 0) return true;
-      if (vms === null) {
+      const busy = asked ? await this.busy() : null;
+      if (busy?.vms === 0 && !busy.updating) return true;
+      if (busy === null) {
         // One answer missed is not a minitart that has gone: its jobs may still be running.
         if (options.patient && silent === 2) print('minitart does not answer: trying for a minute');
         if (++silent >= (options.patient ? PATIENT_TRIES : answered ? 3 : 1)) return false;
@@ -238,8 +243,13 @@ export class Running {
         continue;
       }
       silent = 0;
-      if (vms !== said) print(`Waiting for ${vms} VM${vms === 1 ? '' : 's'} to finish its job`);
-      said = vms;
+      const { vms } = busy;
+      const waiting =
+        vms > 0
+          ? `Waiting for ${vms} VM${vms === 1 ? '' : 's'} to finish its job`
+          : 'Waiting for an image to be updated. The dashboard can stop that, in Settings';
+      if (waiting !== said) print(waiting);
+      said = waiting;
       await sleep(5000);
     }
   }

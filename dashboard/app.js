@@ -57,6 +57,8 @@ const STATES = {
   pinned: ['muted', '·', 'Pinned'],
   own: ['muted', '·', 'Your own image'],
   unbuilt: ['muted', '○', 'Not built'],
+  updating: ['busy', '◌', 'Updating'],
+  updateFailed: ['warn', '!', 'Not updated'],
 };
 
 function status(key, word) {
@@ -435,6 +437,7 @@ function drawImages() {
     download: image?.bytes ? bytes(image.bytes) : null,
     free: disk ? bytes(disk.freeBytes) : null,
     choice: imageChoice,
+    ask: (update) => image && void askImage(image.pool, update),
   };
   // The free space is written as it was when the dialog opened: it changes all the time.
   const now = JSON.stringify([openImage, image, said.size, said.download]);
@@ -918,6 +921,17 @@ async function saveSettings(patch) {
   if (!response.ok) throw new Error(await response.text());
   if (take(await response.json())) render();
   return state;
+}
+
+/** Begins the update of a kind's image, or stops it (D38). */
+async function askImage(pool, update) {
+  const response = await fetch('/api/image', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ pool, update }),
+  });
+  if (!response.ok) return alert(await response.text());
+  if (take(await response.json())) render();
 }
 
 async function setDraining(draining) {

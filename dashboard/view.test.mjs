@@ -97,6 +97,18 @@ test('room: how many more VMs of each kind could start, by memory and by free sl
   // Two Linux slots and one macOS slot, all free.
   assert.equal(room(state({ room: { linux: 2, macos: 1 } })), 'Room for 2 Linux or 1 macOS');
   assert.equal(room(state({ room: { linux: 2, macos: 0 } })), 'Room for 2 Linux, no macOS');
+  // A macOS image that is updated has one of the slots, once its download is done.
+  const updated = (phase) =>
+    room(
+      state({
+        room: { linux: 2, macos: 1 },
+        vms: [vm('running', { pool: 'macos' })],
+        settings: { linux: { max: 2 }, macos: { max: 2 } },
+        built: { macos: { update: { phase, percent: null } } },
+      }),
+    );
+  assert.equal(updated('downloading'), 'Room for 2 Linux or 1 macOS');
+  assert.equal(updated('building'), 'Room for 2 Linux');
   // Not looked for yet: nothing is promised.
   assert.equal(room(state({ room: { linux: 2, macos: 1 }, images: null })), null);
   assert.equal(room(state({ room: { linux: 0, macos: 1 } })), 'Room for 1 macOS, no Linux');
@@ -318,6 +330,17 @@ test('an image: what it is, and whether there is a newer version', () => {
 
   const major = macImage({ about: { xcode: 'Xcode 27.0' } });
   assert.deepEqual([major.title, major.xcode.version], ['Xcode 27.0', '27']);
+
+  // Its update: where it is, on the tile and in the dialog, before anything else it could say.
+  const doing = (update) => macImage({ latest: { newer: true, bytes: 7 }, update });
+  const downloading = doing({ phase: 'downloading', percent: 42 });
+  assert.deepEqual(downloading.status, ['updating', 'Updating, 42%']);
+  assert.deepEqual(downloading.update.percent, 42);
+  assert.deepEqual(doing({ phase: 'checking', percent: null }).status, ['updating', 'Updating']);
+  assert.equal(doing({ phase: 'downloading', percent: null }).update.percent, null);
+  assert.deepEqual(doing({ failed: 'no space left' }).status, ['updateFailed']);
+  assert.deepEqual(doing({ failed: 'no space left' }).update, { failed: 'no space left' });
+  assert.equal(doing(null).update, null);
 
   const newer = macImage({ latest: { newer: true, bytes: 7 } });
   assert.deepEqual([newer.status, newer.bytes], [['newer'], 7]);

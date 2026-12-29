@@ -9,6 +9,7 @@ import type { GitHub } from './github/types.ts';
 import { DRAIN_BY, shown, type DrainBy, type Manager } from './manager.ts';
 import { KEEP_MS, localDay, type History } from './history.ts';
 import { PRICES_CHECKED, PROVIDERS } from './pricing.ts';
+import type { ImageBuilds, UpdateView } from './image-builds.ts';
 import type { Latest } from './image-updates.ts';
 import type { ImageRecord } from './image.ts';
 import type { ResourcesView } from './resources.ts';
@@ -38,7 +39,9 @@ export interface ApiDeps {
    * What each kind's image, by name, was built from and has, as its build recorded it (D11),
    * and what the registry has of that now. One reading of images.json for both kinds.
    */
-  built?: (names: Record<Pool, string>) => Record<Pool, BuiltView>;
+  built?: (names: Record<Pool, string>) => Record<Pool, BuiltNow>;
+  /** Updates an image from the page (D38). */
+  builds?: Pick<ImageBuilds, 'start' | 'stop' | 'view'>;
   /** The version minitart is draining to restart as, when Homebrew replaced it (D36). */
   restartsAs?: () => string | null;
   machine: Machine;
@@ -54,9 +57,15 @@ export interface ApiDeps {
 }
 
 /** An image as the dashboard shows it. */
-export type BuiltView = ImageRecord & {
+export type BuiltNow = ImageRecord & {
   /** What the registry has of the image it was built from, or null when that is not known. */
   latest: Latest | null;
+};
+
+/** The same as the page gets it. */
+export type BuiltView = BuiltNow & {
+  /** Its update from this page, while it runs or once it has failed. */
+  update: UpdateView | null;
 };
 
 /** An answer: JSON, or text. */
@@ -81,7 +90,12 @@ export interface Api {
 export function createApi(deps: ApiDeps): Api {
   const built = () => {
     const { linux, macos } = deps.manager.settings;
-    return deps.built?.({ linux: linux.image, macos: macos.image }) ?? null;
+    const images = deps.built?.({ linux: linux.image, macos: macos.image });
+    if (images === undefined) return null;
+    return {
+      linux: { ...images.linux, update: deps.builds?.view('linux') ?? null },
+      macos: { ...images.macos, update: deps.builds?.view('macos') ?? null },
+    };
   };
   const state = () => ({
     ...deps.manager.snapshot(),
@@ -218,6 +232,24 @@ export function createApi(deps: ApiDeps): Api {
         if (error instanceof SettingsError) return text(400, error.message);
         throw error;
       }
+      return json(200, state());
+    }
+    if (path === '/api/image' && deps.builds) {
+      // Which kind, and whether to begin or to stop: never what to build from, so who can
+      // reach the page can bring an image up to date and cannot choose another (D38).
+      let asked: { pool?: unknown; update?: unknown } | null;
+      try {
+        asked = JSON.parse(body) as { pool?: unknown; update?: unknown } | null;
+      } catch {
+        return text(400, 'Not JSON');
+      }
+      const pool = asked?.pool;
+      if (pool !== 'linux' && pool !== 'macos') return text(400, 'pool must be linux or macos');
+      if (typeof asked?.update !== 'boolean') return text(400, 'update must be true or false');
+      if (asked.update) {
+        const refused = deps.builds.start(pool);
+        if (refused !== null) return text(409, refused);
+      } else deps.builds.stop(pool);
       return json(200, state());
     }
     if (path === '/api/drain') {

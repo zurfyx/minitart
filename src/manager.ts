@@ -331,6 +331,11 @@ export interface ManagerDeps {
    * send cut short by a stop says nothing of whether sending works (D32).
    */
   runnerDelivered?: (pool: Pool, ok: boolean) => void;
+  /**
+   * The VM an image is being built in, or waits to be: a macOS one has one of the two macOS
+   * lets a Mac run, and while it `starts` it has taken none of its memory yet (D38).
+   */
+  building?: () => { pool: Pool; starts: boolean } | null;
   /** The version of minitart running, for the events kept (D30). */
   version?: string;
   /**
@@ -347,6 +352,8 @@ const RECENT_JOBS = 20;
 const HOUR_MS = 60 * 60_000;
 const LOG_LIMIT = 300;
 const VM_LOG_LIMIT = 2000;
+/** As many macOS VMs as macOS lets one Mac run. */
+const MACOS_VMS = 2;
 /** How many finished VMs keep their output for the dashboard: two rounds of a full Mac. */
 const PAST_LOGS = 60;
 const BOOT_TIMEOUT_MS: Record<Pool, number> = { linux: 120_000, macos: 300_000 };
@@ -907,7 +914,11 @@ export class Manager {
           else job.note = this.#short;
         } else if (limits[job.pool] > 0) {
           const kind = job.pool === 'macos' ? 'macOS' : 'Linux';
-          job.note = `Every ${kind} slot is in use (${count[job.pool]} of ${limits[job.pool]})`;
+          // One of them is the image's, while it is updated.
+          const taken = limits[job.pool] < this.#settings[job.pool].max;
+          job.note = taken
+            ? `The other ${kind} slot is updating the image`
+            : `Every ${kind} slot is in use (${count[job.pool]} of ${limits[job.pool]})`;
         }
       }
     }
@@ -985,6 +996,11 @@ export class Manager {
    * as its job uses it, so one that has no job yet has taken almost none of it.
    */
   #setAsideMb(): number {
+    const building = this.#deps.building?.() ?? null;
+    return this.#jobsAsideMb() + (building?.starts ? this.#settings[building.pool].memoryMb : 0);
+  }
+
+  #jobsAsideMb(): number {
     let mb = 0;
     for (const vm of this.#vms.values()) {
       if (vm.status === 'cloning' || vm.status === 'booting' || vm.status === 'waiting') {
@@ -1047,7 +1063,12 @@ export class Manager {
 
   /** Says something in the activity list that the manager itself did not find out. */
   warn(text: string): void {
-    this.#say('warn', text);
+    this.say('warn', text);
+  }
+
+  /** Adds a line to the activity. */
+  say(level: LogLine['level'], text: string): void {
+    this.#say(level, text);
     this.#changed();
   }
 
@@ -1123,7 +1144,23 @@ export class Manager {
     const now = this.#now();
     const limit = (pool: Pool) =>
       this.#images[pool] && now >= this.#startAfter[pool] ? this.#settings[pool].max : 0;
-    return { linux: limit('linux'), macos: limit('macos') };
+    const macos = limit('macos');
+    return {
+      linux: limit('linux'),
+      macos: this.#deps.building?.()?.pool === 'macos' ? Math.min(macos, MACOS_VMS - 1) : macos,
+    };
+  }
+
+  /** Whether the VM an image is built in fits beside the jobs' now, as a job's would (D22). */
+  fits(pool: Pool): boolean {
+    if (this.#stopping || this.#unlisted || this.#blocked() !== null) return false;
+    const macs = [...this.#vms.values()].filter((vm) => vm.pool === 'macos').length;
+    if (pool === 'macos' && macs >= MACOS_VMS) return false;
+    const memory = this.#deps.memory?.() ?? null;
+    if (memory === null) return true;
+    return (
+      !memory.pressure && memory.availableMb - this.#jobsAsideMb() >= this.#settings[pool].memoryMb
+    );
   }
 
   #waiting(jobs: readonly Job[]): Waiting[] {
@@ -1656,6 +1693,11 @@ export class Manager {
     this.#log.push(line);
     if (this.#log.length > LOG_LIMIT) this.#log.splice(0, this.#log.length - LOG_LIMIT);
     this.#deps.log?.(line);
+  }
+
+  /** Tells the pages that something they show, and this does not know, has changed. */
+  touch(): void {
+    this.#changed();
   }
 
   #changed(): void {

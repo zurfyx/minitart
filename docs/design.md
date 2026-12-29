@@ -101,6 +101,9 @@ follow `prefers-color-scheme`; the dark values are chosen, not inverted.
   What a build did not record is left out ([D11](decisions/D11-images-are-built-on-the-mac.md)).
 - **A tile opens a dialog**, a sheet from the bottom on a phone, in the order it is needed: the
   lines a workflow asks for it with, how to update it, the choice of Xcode, and what is in it.
+  Its button is the primary one only when there is something to get. While the image is updated, a
+  bar in `--busy` and a line say where that is, the button is Stop, and the tile says the same
+  ([D38](decisions/D38-an-image-is-updated-from-the-dashboard.md)).
   A command is in sight with its Copy; only what takes several lines to tell is folded.
 - **No element shares its id with a view**: an address such as `#settings` would scroll
   to it, and take the focus there.

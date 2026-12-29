@@ -124,7 +124,13 @@ export function room(state) {
     // A kind with no image to clone, or whose runner GitHub no longer gives jobs, has no slot
     // to start a useful VM in: rebuilding is what it waits for, not memory.
     const stopped = (state.outdated ?? []).some((kind) => kind.pool === pool && kind.past);
-    const free = !state.images?.[pool] || stopped ? 0 : state.settings[pool].max - used;
+    // A macOS image that is updated has one of the two VMs macOS allows (D38).
+    const update = pool === 'macos' ? state.built?.macos?.update?.phase : undefined;
+    const max = Math.min(
+      state.settings[pool].max,
+      update && update !== 'downloading' ? 1 : Number.POSITIVE_INFINITY,
+    );
+    const free = !state.images?.[pool] || stopped ? 0 : max - used;
     if (free > 0) counts.push([POOL[pool], Math.min(free, state.room[pool])]);
   }
   if (counts.length === 0) return null;
@@ -146,6 +152,20 @@ function source(from) {
 /** What an image is known by in a tile's one line: the first of these its build found. */
 const KNOWN = { docker: 'Docker', python3: 'Python', gcc: 'gcc', gh: 'gh', node: 'Node' };
 
+/** Where an image's update is: in a word or two for its tile, and in its dialog. */
+function updating({ phase, percent }) {
+  if (phase === 'downloading' && typeof percent === 'number') {
+    return { short: `Updating, ${percent}%`, text: `Downloading, ${percent}%`, percent };
+  }
+  const text = {
+    downloading: 'Looking for what to download',
+    waiting: 'Waiting for room for its VM',
+    building: 'Installing in a VM of its own',
+    checking: 'Checking that a job can start from it',
+  }[phase];
+  return { short: 'Updating', text: text ?? 'Updating', percent: null };
+}
+
 /**
  * A kind's image, for Images in Settings: what it is, whether its registry has a newer version,
  * and the command that updates it. `status` is a key of app.js's states and its word. What
@@ -162,19 +182,25 @@ export function imageView(state, pool) {
   const { name, tag, digest } = from === null ? {} : source(from);
   const own = from !== null && tag === null && digest === null;
   const newer = !missing && latest?.newer === true;
-  const status = missing
-    ? ['unbuilt']
-    : newer
-      ? ['newer']
-      : own
-        ? ['own']
-        : digest
-          ? ['pinned', 'Pinned to one version']
-          : tag && tag !== 'latest'
-            ? ['pinned', `Pinned to ${tag}`]
-            : latest
-              ? ['current']
-              : null;
+  const update = image.update ?? null;
+  const running = update?.phase ? updating(update) : null;
+  const status = running
+    ? ['updating', running.short]
+    : update?.failed
+      ? ['updateFailed']
+      : missing
+        ? ['unbuilt']
+        : newer
+          ? ['newer']
+          : own
+            ? ['own']
+            : digest
+              ? ['pinned', 'Pinned to one version']
+              : tag && tag !== 'latest'
+                ? ['pinned', `Pinned to ${tag}`]
+                : latest
+                  ? ['current']
+                  : null;
   return {
     pool,
     label: `minitart-${pool}`,
@@ -196,6 +222,7 @@ export function imageView(state, pool) {
             .slice(0, 3)
             .map((tool) => KNOWN[tool]),
     status,
+    update: running ?? (update?.failed ? { failed: update.failed } : null),
     newer,
     bytes: newer ? latest.bytes : null,
     own,

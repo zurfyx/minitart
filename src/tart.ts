@@ -45,7 +45,7 @@ export interface Tart {
    * Asks the registry for an image, and downloads it unless this Mac has that version. Slow:
    * a macOS image is tens of gigabytes. Tart deletes the version the tag stood for before.
    */
-  pull(source: string, onLine: (line: string) => void): Promise<void>;
+  pull(source: string, onLine: (line: string) => void, signal?: AbortSignal): Promise<void>;
   clone(source: string, name: string): Promise<void>;
   rename(from: string, to: string): Promise<void>;
   configure(name: string, size: { cpu: number; memoryMb: number }): Promise<void>;
@@ -166,8 +166,11 @@ export class TartCli implements Tart {
     await this.#run(['set', name, '--disk-size', String(diskGb)]);
   }
 
-  pull(source: string, onLine: (line: string) => void): Promise<void> {
-    const child = spawn(this.#bin, ['pull', source], { stdio: ['ignore', 'pipe', 'pipe'] });
+  pull(source: string, onLine: (line: string) => void, signal?: AbortSignal): Promise<void> {
+    const child = spawn(this.#bin, ['pull', source], {
+      stdio: ['ignore', 'pipe', 'pipe'],
+      ...(signal === undefined ? {} : { signal }),
+    });
     const lines = streams(onLine);
     child.stdout.setEncoding('utf8').on('data', lines.out.push);
     child.stderr.setEncoding('utf8').on('data', lines.err.push);

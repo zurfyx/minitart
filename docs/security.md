@@ -166,7 +166,7 @@ enters a VM.
 - **On your tailnet, if you set it up.** Tailscale Serve can forward a tailnet name to the
   dashboard. minitart asks Tailscale which names it forwards and answers to those. Everyone
   your tailnet lets reach that name can do everything someone at the Mac can: see every job
-  and log, change which repos are served, create the GitHub App. There are no accounts in
+  and log, change which repos are served, update an image, create the GitHub App. There are no accounts in
   minitart; who gets in is your tailnet's access rules. Setting it up:
   [The dashboard from another device](tailnet.md).
 - **Not the internet.** It has no accounts: whoever reaches it can do everything you can.
@@ -183,6 +183,9 @@ enters a VM.
   It holds no key and listens on nothing. The `Origin` check stops web pages, not programs:
   a process running as you can do anything the dashboard can, as it could already by reading
   `~/.minitart`.
+- **An image can be updated from the page, not chosen.** The page says which kind, and minitart
+  builds from the image the owner chose on the Mac
+  ([D38](decisions/D38-an-image-is-updated-from-the-dashboard.md)).
 - Job, workflow and repo names come from GitHub and are written to the page as text, never
   as HTML. The page loads nothing from anywhere else.
 

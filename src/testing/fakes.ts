@@ -178,6 +178,8 @@ export class FakeTart implements Tart {
   readonly sent: [name: string, bytes: number][] = [];
   /** While set, a piece of bytes sent into a guest fails. */
   sendFails = false;
+  /** Called during a download, which ends once it settles. */
+  onPull: ((onLine: (line: string) => void) => void | Promise<void>) | null = null;
   /** Every image asked of the registry. */
   readonly pulled: string[] = [];
   /** The version of each registry image on the Mac, by name. */
@@ -254,8 +256,14 @@ export class FakeTart implements Tart {
     this.resized.push([name, diskGb]);
   }
 
-  async pull(source: string): Promise<void> {
+  async pull(
+    source: string,
+    onLine: (line: string) => void = () => {},
+    signal?: AbortSignal,
+  ): Promise<void> {
     this.pulled.push(source);
+    await this.onPull?.(onLine);
+    signal?.throwIfAborted();
     this.#failIfAsked('pull');
     this.addImage(source);
   }
