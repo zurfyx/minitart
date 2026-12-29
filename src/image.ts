@@ -6,7 +6,7 @@
 import { readFileSync } from 'node:fs';
 import type { Fetch } from './github/client.ts';
 import { guestShell } from './manager.ts';
-import { parseRef, type Published } from './registry.ts';
+import { parseRef, type Answer } from './registry.ts';
 import type { Pool } from './settings.ts';
 import type { Network, Tart } from './tart.ts';
 
@@ -61,8 +61,8 @@ export interface BuildOptions {
   name: string;
   network: Network;
   runner: RunnerRelease;
-  /** What the registry has of an image now, or null when it does not say (registry.ts). */
-  published: (ref: string) => Promise<Published | null>;
+  /** What the registry has of an image now (registry.ts). */
+  published: (ref: string) => Promise<Answer>;
   print: (line: string) => void;
   /** Says which part of the build has begun; `print` when not given. */
   step?: (line: string) => void;
@@ -195,13 +195,34 @@ export function recordedTools(record: unknown, name: string): ImageTools {
 }
 
 /**
- * The image a build starts from when none is asked for: the one this image was last built
- * from, so a rebuild keeps what the owner chose, or the kind's default on the first build.
+ * The image a build starts from: `asked`, what `--from` gave; else the one this image was last
+ * built from (`images` reads images.json), so a rebuild keeps what the owner chose; else, on
+ * the first build, the kind's default.
  */
-export function startingImage(images: unknown, pool: Pool, name: string): string {
+export function startingImage(
+  asked: string | undefined,
+  images: () => unknown,
+  pool: Pool,
+  name: string,
+): string {
+  if (asked !== undefined) {
+    if (isImageRef(asked)) return asked;
+    throw new Error(
+      `--from takes the name of an image, such as ${UPSTREAM[pool]}, or one of \`tart list\``,
+    );
+  }
+  let recorded: unknown;
+  try {
+    recorded = images();
+  } catch {
+    // Not the default: it could leave out what the owner chose, such as Xcode.
+    throw new Error(
+      `images.json cannot be read, so what the ${pool} image was built from is not known: say it with --from, such as ${UPSTREAM[pool]}`,
+    );
+  }
   const record =
-    typeof images === 'object' && images !== null
-      ? (images as Record<string, unknown>)[pool]
+    typeof recorded === 'object' && recorded !== null
+      ? (recorded as Record<string, unknown>)[pool]
       : null;
   return recordedTools(record, name).from ?? UPSTREAM[pool];
 }
@@ -215,9 +236,9 @@ function gigabytes(bytes: number): string {
 }
 
 /**
- * Puts the image a build starts from on this Mac. A tag is asked for every time, since what it
- * stands for changes: Tart downloads it only when this Mac has another version. With no answer
- * from the registry, the version already here is used, and the build says so.
+ * Puts the image a build starts from on this Mac. The registry is asked what a tag stands for
+ * every time, since that changes, and Tart downloads it when this Mac has another version. With
+ * no answer from the registry, the version already here is used, and the build says so.
  */
 async function fetchImage(
   options: BuildOptions,
@@ -228,21 +249,29 @@ async function fetchImage(
   const image = parseRef(from);
   if (image === null) {
     if (existing.has(from)) return;
+    if (from.includes('/')) {
+      throw new Error(`${from} is not an image: it is host/name:tag, or host/name@sha256:…`);
+    }
     throw new Error(
       `There is no image named ${from} on this Mac. Give another with --from: one of \`tart list\`, or a registry's, such as ${UPSTREAM[options.pool]}`,
     );
   }
+  if (image.digest !== null && existing.has(from)) return;
   const here = await tart.digest(from);
-  if (image.digest !== null && here !== null) return;
   const latest = await options.published(from);
-  if (latest === null || latest.digest !== here) {
-    step(`Downloading ${from}${latest === null ? '' : `: ${gigabytes(latest.bytes)}`}`);
+  if (latest === null || latest === 'unreachable') {
+    // Tart asks again, with the owner's login if there is one.
+    step(here === null ? `Downloading ${from}` : `Looking for a newer ${from}`);
+  } else if (latest.digest === here) {
+    return;
+  } else {
+    step(`Downloading ${from}: ${gigabytes(latest.bytes)}`);
   }
   try {
     await tart.pull(from, print);
   } catch (error) {
     // A registry that answered and a download that failed is not a reason to build an old image.
-    if (here === null || latest !== null) throw error;
+    if (here === null || latest !== 'unreachable') throw error;
     step(`No answer from ${image.host}: building from the ${from} already on this Mac`);
   }
 }

@@ -98,7 +98,7 @@ follow `prefers-color-scheme`; the dark values are chosen, not inverted.
   in `--muted`, as reference, not a state. An image with none of them says so. With no list
   it says "Not recorded for this image", and that rebuilding records it: with the command,
   `--from` the image it was built from, when `images.json` names one; without, never a bare
-  `image build`, which starts from the default image and could leave Xcode out. With no
+  `image build`, which would then start from the default image and could leave Xcode out. With no
   image, nothing.
 - **No element shares its id with a view**: an address such as `#settings` would scroll
   to it, and take the focus there.

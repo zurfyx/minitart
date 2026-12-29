@@ -71,10 +71,16 @@ test('registry: anything but a whole answer is no answer', async () => {
   ]) {
     assert.equal(await ask({ manifest }), null, manifest);
   }
-  const offline = async () => {
+  const offline = async (): Promise<Response> => {
     throw new TypeError('fetch failed');
   };
-  assert.equal(await published('ghcr.io/octo/image:latest', offline), null);
+  assert.equal(await published('ghcr.io/octo/image:latest', offline), 'unreachable');
+  const broken = async () => new Response('', { status: 503 });
+  assert.equal(await published('ghcr.io/octo/image:latest', broken), 'unreachable');
+  // The registry answered and the host that gives its tokens did not.
+  const half: Fetch = async (url, init) =>
+    url.includes('/token') ? offline() : registry().fetch(url, init);
+  assert.equal(await published('ghcr.io/octo/image:latest', half), 'unreachable');
   const missing = async () => new Response('', { status: 404 });
   assert.equal(await published('ghcr.io/octo/image:latest', missing), null);
 });
@@ -85,7 +91,12 @@ test("registry: an image of this Mac's own is not a registry's", async () => {
   assert.equal(await published('my-macos', fetch), null);
   assert.deepEqual(asked, []);
 
+  // Docker Hub answers at another host than its images are named by.
+  await published('docker.io/octo/image', fetch);
+  assert.match(asked[0] ?? '', /^https:\/\/registry-1\.docker\.io\/v2\/octo\/image\//);
+
   const digest = `sha256:${'a'.repeat(64)}`;
+  assert.equal(parseRef(`ghcr.io/octo/image:27.2@${digest}`), null);
   const name = { host: 'ghcr.io', repository: 'octo/image' };
   assert.deepEqual(parseRef('ghcr.io/octo/image'), { ...name, tag: 'latest', digest: null });
   assert.deepEqual(parseRef('ghcr.io/octo/image:27.2'), { ...name, tag: '27.2', digest: null });

@@ -23,45 +23,64 @@ export interface ImageRef {
 const DIGEST = /^sha256:[0-9a-f]{64}$/;
 const TIMEOUT_MS = 15_000;
 
-/** A registry image, `host/name:tag` or `host/name@sha256:…`; null for one on this Mac. */
+/** What a registry said when asked: nothing at all, or something that tells no version. */
+export type Answer = Published | 'unreachable' | null;
+
+/** A registry image, `host/name:tag` or `host/name@sha256:…`; null for anything else. */
 export function parseRef(ref: string): ImageRef | null {
   const slash = ref.indexOf('/');
   if (slash <= 0) return null;
   const host = ref.slice(0, slash);
   const [rest = '', digest = null] = ref.slice(slash + 1).split('@');
   const colon = rest.indexOf(':');
+  // Tart takes a tag or a digest, not both.
+  if (digest !== null && colon !== -1) return null;
   const repository = colon === -1 ? rest : rest.slice(0, colon);
   const tag = colon === -1 ? 'latest' : rest.slice(colon + 1);
   if (repository === '' || tag === '' || (digest !== null && !DIGEST.test(digest))) return null;
   return { host, repository, tag, digest };
 }
 
-/** What the registry has under this reference now, or null when it does not say. */
-export async function published(ref: string, fetchImpl: Fetch = fetch): Promise<Published | null> {
+/**
+ * What the registry has under this reference now. `unreachable` is a registry that did not
+ * answer; null is one that did, and said no version: the image is private, or not there.
+ */
+export async function published(ref: string, fetchImpl: Fetch = fetch): Promise<Answer> {
   const image = parseRef(ref);
   if (image === null) return null;
+  let down = false;
+  const send: Fetch = async (to, init) => {
+    try {
+      const response = await fetchImpl(to, { ...init, signal: AbortSignal.timeout(TIMEOUT_MS) });
+      down = response.status >= 500;
+      return response;
+    } catch (error) {
+      down = true;
+      throw error;
+    }
+  };
   try {
-    const url = `https://${image.host}/v2/${image.repository}/manifests/${image.digest ?? image.tag}`;
+    // Docker Hub's images are named by a host that is its website, as Tart knows too.
+    const host = image.host === 'docker.io' ? 'registry-1.docker.io' : image.host;
+    const url = `https://${host}/v2/${image.repository}/manifests/${image.digest ?? image.tag}`;
     const ask = (token: string | null) =>
-      fetchImpl(url, {
+      send(url, {
         headers: {
           accept: 'application/vnd.oci.image.manifest.v1+json',
           'user-agent': 'minitart',
           ...(token === null ? {} : { authorization: `Bearer ${token}` }),
         },
-        signal: AbortSignal.timeout(TIMEOUT_MS),
       });
     let response = await ask(null);
     if (response.status === 401) {
-      const token = await anyonesToken(response.headers.get('www-authenticate'), fetchImpl);
-      if (token === null) return null;
+      const token = await anyonesToken(response.headers.get('www-authenticate'), send);
+      if (token === null) return down ? 'unreachable' : null;
       response = await ask(token);
     }
-    if (!response.ok) return null;
-    const body = await response.text();
-    return read(body);
+    if (!response.ok) return down ? 'unreachable' : null;
+    return read(await response.text());
   } catch {
-    return null;
+    return down ? 'unreachable' : null;
   }
 }
 
@@ -90,10 +109,7 @@ async function anyonesToken(challenge: string | null, fetchImpl: Fetch): Promise
     const value = field(name);
     if (value !== undefined) url.searchParams.set(name, value);
   }
-  const response = await fetchImpl(url.href, {
-    headers: { 'user-agent': 'minitart' },
-    signal: AbortSignal.timeout(TIMEOUT_MS),
-  });
+  const response = await fetchImpl(url.href, { headers: { 'user-agent': 'minitart' } });
   if (!response.ok) return null;
   const answer = (await response.json()) as { token?: unknown; access_token?: unknown };
   const token = answer.token ?? answer.access_token;

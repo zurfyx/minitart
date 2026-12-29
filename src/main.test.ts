@@ -201,3 +201,26 @@ test(
     }
   },
 );
+
+test('a rebuild starts from the image the last one did, and an unreadable record says so', async (t) => {
+  const mac = emptyMac(t);
+  const build = async (...flags: string[]) => {
+    const run = mac.run('image', 'build', 'macos', ...flags);
+    await run.ended;
+    return run.output();
+  };
+  const xcode = 'ghcr.io/octo/macos-xcode:27.2';
+  const record = join(mac.home, 'images.json');
+  mkdirSync(mac.home);
+  writeFileSync(
+    record,
+    JSON.stringify({ macos: { runner: '2.338.2', name: 'minitart-base-macos', from: xcode } }),
+  );
+  assert.ok((await build()).includes(`Starting from ${xcode}\n`));
+  assert.ok((await build('--from', 'my-macos')).includes('Starting from my-macos\n'));
+
+  writeFileSync(record, '{ no');
+  assert.match(await build(), /images\.json cannot be read.*--from/);
+  assert.match(await build('--from=--x'), /--from takes the name of an image/);
+  assert.equal(mac.calls().includes('clone'), false);
+});

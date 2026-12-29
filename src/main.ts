@@ -45,12 +45,10 @@ import { SITE } from './site.ts';
 import { flag, parseOptions, usage } from './cli.ts';
 import {
   buildImage,
-  isImageRef,
   latestRunner,
   neverBuilt,
   recordedTools,
   startingImage,
-  UPSTREAM,
   type BuiltImage,
   type ImageTools,
 } from './image.ts';
@@ -278,7 +276,7 @@ async function buildKind(
   >,
 ): Promise<void> {
   const name = settings[pool].image;
-  const from = options.from ?? startingImage(home.readJson('images.json'), pool, name);
+  const from = startingImage(options.from, () => home.readJson('images.json'), pool, name);
   (options.step ?? options.print)(`Starting from ${from}`);
   const runner = await latestRunner(pool);
   // Kept with minitart's events (D30), beside the history a running minitart writes to.
@@ -301,8 +299,13 @@ async function buildKind(
       name,
       from,
       record: (built) => {
-        const all = (home.readJson('images.json') ?? {}) as Record<string, BuiltImage>;
-        home.writeJson('images.json', { ...all, [pool]: built });
+        let all: unknown;
+        try {
+          all = home.readJson('images.json');
+        } catch {
+          // Unreadable: it starts again from this build.
+        }
+        home.writeJson('images.json', { ...(all as Record<string, BuiltImage>), [pool]: built });
       },
     });
   } catch (error) {
@@ -1098,12 +1101,6 @@ async function main(): Promise<number> {
     const pool = rest[1];
     if (pool !== 'linux' && pool !== 'macos')
       throw new Error('Say which: minitart image build linux, or macos');
-    const from = values.from;
-    if (from !== undefined && !isImageRef(from)) {
-      throw new Error(
-        `--from takes the name of an image, such as ${UPSTREAM[pool]}, or one of \`tart list\``,
-      );
-    }
     const home = new Home();
     const settings = loadSettings(home);
     const missing = network === 'softnet' ? firewallMissing() : null;
@@ -1114,7 +1111,7 @@ async function main(): Promise<number> {
       );
     }
     await buildKind(home, settings, pool, {
-      ...(from === undefined ? {} : { from }),
+      ...(typeof values.from === 'string' ? { from: values.from } : {}),
       network,
       print: (line) => console.log(line),
     });

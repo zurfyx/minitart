@@ -60,11 +60,13 @@ test('the version of an image on this Mac is its digest, and none is null', asyn
   const digest = `sha256:${'a'.repeat(64)}`;
   writeFileSync(
     bin,
-    `#!/bin/sh\ncase "$2" in *:latest) echo "ghcr.io/octo/image@${digest}" ;; my-macos) echo "$2" ;; *) exit 2 ;; esac\n`,
+    `#!/bin/sh\ncase "$2" in *:latest) echo "ghcr.io/octo/image@${digest}" ;; my-macos | *@sha256:*) echo "$2" ;; *) exit 2 ;; esac\n`,
     { mode: 0o755 },
   );
   const tart = new TartCli(bin);
   assert.equal(await tart.digest('ghcr.io/octo/image:latest'), digest);
   assert.equal(await tart.digest('my-macos'), null, "one of the owner's own has no version");
   assert.equal(await tart.digest('ghcr.io/octo/image:27.2'), null);
+  // Tart says a version's own name back without looking for it.
+  assert.equal(await tart.digest(`ghcr.io/octo/image@${digest}`), null);
 });

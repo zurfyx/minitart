@@ -39,7 +39,7 @@ import {
   UPSTREAM,
   type BuiltImage,
 } from './image.ts';
-import type { Published } from './registry.ts';
+import type { Answer } from './registry.ts';
 import { foldersElsewhere, keepFolders, plist, stableNode } from './service.ts';
 import {
   hostAddresses,
@@ -401,7 +401,7 @@ test('image: a tag is asked of the registry on every build, and its size said be
   const from = 'ghcr.io/cirruslabs/ubuntu:latest';
   const [old, newer] = [`sha256:${'a'.repeat(64)}`, `sha256:${'b'.repeat(64)}`];
   const tart = new FakeTart();
-  const build = async (ref: string, latest: Published | null) => {
+  const build = async (ref: string, latest: Answer) => {
     const said: string[] = [];
     tart.pulled.length = 0;
     await buildImage({
@@ -421,6 +421,10 @@ test('image: a tag is asked of the registry on every build, and its size said be
 
   // Nothing here yet, and a registry that does not say how much there is.
   assert.deepEqual(await build(from, null), [`Downloading ${from}`]);
+  // One only a login can see: Tart has the login, and finds out.
+  tart.digests.set(from, old);
+  assert.deepEqual(await build(from, null), [`Looking for a newer ${from}`]);
+  assert.deepEqual(tart.pulled, [from]);
 
   // The tag's download is here, and the tag has moved on.
   tart.digests.set(from, old);
@@ -429,16 +433,15 @@ test('image: a tag is asked of the registry on every build, and its size said be
   ]);
   assert.deepEqual(tart.pulled, [from], 'the download already here is not taken for the newest');
 
-  // The version here is the newest: Tart is asked, and there is no download to announce.
+  // The version here is the newest.
   tart.digests.set(from, newer);
   assert.deepEqual(await build(from, { digest: newer, bytes: 2_960_000_000 }), []);
-  assert.deepEqual(tart.pulled, [from]);
+  assert.deepEqual(tart.pulled, []);
 
   // One version by its digest never changes, so the registry is not asked for it again.
   const pinned = `ghcr.io/cirruslabs/ubuntu@${old}`;
   await build(pinned, null);
   assert.deepEqual(tart.pulled, [pinned]);
-  tart.digests.set(pinned, old);
   assert.deepEqual(await build(pinned, null), []);
   assert.deepEqual(tart.pulled, []);
 });
@@ -456,7 +459,7 @@ test('image: with no registry, a build uses the download already here, and says 
     name: 'minitart-base-linux',
     network: 'softnet' as const,
     runner: parseRunnerRelease(release, 'linux'),
-    published: async (): Promise<Published | null> => null,
+    published: async (): Promise<Answer> => 'unreachable',
     print: () => {},
     step: (line: string) => said.push(line),
     sleep: async () => {},
@@ -481,6 +484,9 @@ test('image: with no registry, a build uses the download already here, and says 
   tart.failNext('pull', new Error('tart pull: no space left'));
   const answered = async () => ({ digest: `sha256:${'b'.repeat(64)}`, bytes: 1 });
   await assert.rejects(buildImage({ ...options, published: answered }), /no space left/);
+  // So with one that says no version: a private image, or a tag that is gone.
+  tart.failNext('pull', new Error('tart pull: not found'));
+  await assert.rejects(buildImage({ ...options, published: async () => null }), /not found/);
   assert.ok(tart.vms.has('minitart-base-linux'), 'the image jobs use stays');
 });
 
@@ -498,6 +504,10 @@ test('image: one of the owner’s own is used as it is, and one that is gone is 
     sleep: async () => {},
   };
   await assert.rejects(buildImage(options), /no image named my-macos on this Mac.*--from/);
+  await assert.rejects(
+    buildImage({ ...options, from: `ghcr.io/octo/image:27.2@sha256:${'a'.repeat(64)}` }),
+    /not an image: it is host\/name:tag/,
+  );
   tart.addImage('my-macos');
   await buildImage(options);
   assert.deepEqual(tart.pulled, []);
@@ -507,7 +517,15 @@ test('image: one of the owner’s own is used as it is, and one that is gone is 
 test('image: a rebuild starts from the image the last build did, the first from the default', () => {
   const name = 'minitart-base-macos';
   const from = 'ghcr.io/cirruslabs/macos-tahoe-xcode:27.2';
-  assert.equal(startingImage({ macos: { name, from } }, 'macos', name), from);
+  const start = (images: unknown, asked?: string) =>
+    startingImage(asked, () => images, 'macos', name);
+  assert.equal(start({ macos: { name, from } }), from);
+  assert.equal(start({ macos: { name, from } }, 'my-macos'), 'my-macos');
+  assert.throws(() => start(undefined, '--x'), /--from takes the name of an image/);
+  // A file that cannot be read is not a Mac with no image: the default could lack Xcode.
+  const unreadable = () => JSON.parse('{ no');
+  assert.throws(() => startingImage(undefined, unreadable, 'macos', name), /images\.json.*--from/);
+  assert.equal(startingImage('my-macos', unreadable, 'macos', name), 'my-macos');
   // Another kind's, another image's, or nothing a build could be given.
   for (const images of [
     undefined,
@@ -518,7 +536,7 @@ test('image: a rebuild starts from the image the last build did, the first from 
     { macos: { name: 'old', from } },
     { macos: { name, from: '--from; rm -rf ~' } },
   ]) {
-    assert.equal(startingImage(images, 'macos', name), UPSTREAM.macos, JSON.stringify(images));
+    assert.equal(start(images), UPSTREAM.macos, JSON.stringify(images));
   }
 });
 

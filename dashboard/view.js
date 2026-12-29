@@ -137,9 +137,9 @@ export function room(state) {
 /**
  * What a kind's image has of the tools minitart looks for, for the kind's section in Settings:
  * the names its build recorded (D11); that it has none of them; or, with no list, that none
- * is recorded, and how a rebuild records one. The rebuild's command is offered only with the
- * image it was built from: one from the default image could leave out what that image
- * brought (Xcode, and every tool with it). `{ text, fix }`, `fix` null but for that command.
+ * is recorded, and how a rebuild records one. The rebuild's command is offered only when it is
+ * recorded what the image was built from: without, a rebuild starts from the default image,
+ * which could leave out what this one brought (Xcode, and every tool with it). `{ text, fix }`, `fix` null but for that command.
  * `null` while the kind has no image, or a minitart from before the lists sends none.
  */
 export function imageTools(state, pool) {

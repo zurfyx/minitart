@@ -33,7 +33,7 @@ export interface Tart {
   list(): Promise<TartVm[]>;
   /** Whether a VM or image of this name exists, without listing. */
   has(name: string): Promise<boolean>;
-  /** The version of a registry image that is on this Mac, `sha256:…`, or null without one. */
+  /** The version of a tag's download on this Mac, `sha256:…`, or null without one. */
   digest(source: string): Promise<string | null>;
   /** Grows the VM's disk. The guest grows its filesystem on boot. */
   resize(name: string, diskGb: number): Promise<void>;
@@ -144,8 +144,10 @@ export class TartCli implements Tart {
 
   async digest(source: string): Promise<string | null> {
     // `tart fqn` reads one link, where `tart list` opens every image there is.
-    const full = await this.#run(['fqn', source]).catch(() => '');
-    return /@(sha256:[0-9a-f]{64})\s*$/.exec(full)?.[1] ?? null;
+    const full = (await this.#run(['fqn', source]).catch(() => '')).trim();
+    // A name that is one version already is said back, on this Mac or not.
+    if (full === source) return null;
+    return /@(sha256:[0-9a-f]{64})$/.exec(full)?.[1] ?? null;
   }
 
   async resize(name: string, diskGb: number): Promise<void> {
