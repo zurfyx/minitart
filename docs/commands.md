@@ -48,7 +48,7 @@ Build the image job VMs are cloned from: linux or macos.
 
 | Flag | What it does |
 | ---- | ------------ |
-| `--from <image>` | The image to start from |
+| `--from <image>` | The image to start from; later builds keep it |
 
 ## `minitart selftest`
 

@@ -38,7 +38,7 @@ export const FLAGS: Flag[] = [
   { name: 'foreground', about: 'run in this window until you stop it, and set nothing up' },
   { name: 'fix', about: "put right what is wrong, asking for the Mac's password when needed" },
   { name: 'now', about: 'do not wait for running jobs; they fail and can be re-run' },
-  { name: 'from', value: '<image>', about: 'the image to start from' },
+  { name: 'from', value: '<image>', about: 'the image to start from; later builds keep it' },
 ];
 
 export const COMMANDS: Command[] = [

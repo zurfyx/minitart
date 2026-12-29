@@ -52,3 +52,19 @@ test('booting a VM says which signal ended it, and none when it ended by itself'
   assert.equal(await tart.boot('exit 1', 'softnet', said), null);
   assert.equal(await new TartCli(join(dir, 'none')).boot('vm', 'softnet', said), null);
 });
+
+test('the version of an image on this Mac is its digest, and none is null', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'minitart-tart-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const bin = join(dir, 'tart');
+  const digest = `sha256:${'a'.repeat(64)}`;
+  writeFileSync(
+    bin,
+    `#!/bin/sh\ncase "$2" in *:latest) echo "ghcr.io/octo/image@${digest}" ;; my-macos) echo "$2" ;; *) exit 2 ;; esac\n`,
+    { mode: 0o755 },
+  );
+  const tart = new TartCli(bin);
+  assert.equal(await tart.digest('ghcr.io/octo/image:latest'), digest);
+  assert.equal(await tart.digest('my-macos'), null, "one of the owner's own has no version");
+  assert.equal(await tart.digest('ghcr.io/octo/image:27.2'), null);
+});

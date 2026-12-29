@@ -193,7 +193,9 @@ enters a VM.
 - **A bug in Softnet or Tart.** Same, for the network. `selftest` catches a
   misconfiguration, not a flaw.
 - **The image's supply chain.** Job VMs start from an image built on your Mac from an
-  upstream image (Cirrus Labs' Ubuntu and macOS images by default), plus:
+  upstream image (Cirrus Labs' Ubuntu and macOS images by default). A tag such as `latest`
+  is whatever its publisher has put there on the day of the build; to fix the version, build
+  `--from` its digest, `name@sha256:…`. To that, the build adds:
   - Ubuntu's packages, from Ubuntu's archive;
   - GitHub's runner, whose download is checked against the checksum GitHub publishes. A
     newer one kept on the Mac (D32) is checked the same way when it downloads, and again

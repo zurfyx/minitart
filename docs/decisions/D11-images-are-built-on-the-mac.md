@@ -26,6 +26,13 @@ setup action (`actions/setup-node` and the rest), and any version in the image w
 wrong one for someone. `pip` is the one convenience: the base already has Python, and
 Ubuntu's Python comes without it.
 
+**What a build starts from** is the image given with `--from`, else the one the last build
+started from, as `images.json` recorded it, else the default. A tag such as `latest` is asked
+of the registry on every build, and downloaded when it stands for another version than the
+one on the Mac. The size is said first. A digest, or a VM of the owner's own, is used as it
+is. When the registry gives no answer, the version already on the Mac is used, and the build
+says so.
+
 minitart publishes no images.
 
 ## Why
@@ -49,12 +56,19 @@ only GitHub's is given the runner's URL and checksum.
 The list of tools is recorded because a job's surprises come from what its image lacks, and
 "far less than GitHub's" is not something a workflow author can check.
 
+A rebuild keeps the image it started from because the command that `doctor` and the dashboard
+give is `minitart image build macos`, and following it must not take Xcode away. It asks the
+registry because patches are the reason to rebuild, and Tart alone uses the download it has.
+
 The image is built in a staging VM and replaces the old one only when both scripts succeed,
 so a failed build leaves a working image.
 
 ## Consequences
 
-- The first macOS build downloads tens of gigabytes.
+- The first macOS build downloads tens of gigabytes, and so does a rebuild when the tag has
+  moved. A tag such as `:27.2` keeps its Xcode, and a digest keeps everything as it was.
+- During a rebuild the Mac holds the image in use and the new one. Tart deletes the older
+  download once the tag has moved.
 - A job VM never upgrades itself: the Linux base removes Ubuntu's unattended-upgrades and
   turns off its apt timers, which would otherwise take dpkg's lock in a VM's first minutes
   and fail a job's own `apt-get install`. The base upgrades every package instead, so a

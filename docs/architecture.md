@@ -114,6 +114,7 @@ is kept.
 | `src/memory.ts`                                                              | What macOS has to spare for a new VM                                                                                            |
 | `src/selftest.ts`                                                            | Boots a VM and checks what it can reach                                                                                         |
 | `src/image.ts`                                                               | Builds the image job VMs are cloned from: the base (`images/*.sh`), GitHub's part (`images/github/*.sh`), and what it has       |
+| `src/registry.ts`                                                            | What a registry has of an image, asked without downloading it: which version a tag stands for, and its size (D11)               |
 | `src/runner-store.ts`                                                        | Keeps the newest runner on the Mac, checked, and sends it into VMs whose image is older (D32)                                   |
 | `src/service.ts`                                                             | Installs the LaunchAgent                                                                                                        |
 | `src/upgrade.ts`                                                             | `minitart upgrade`: drain, upgrade (the menu bar app too, when installed), put right, restart                                   |

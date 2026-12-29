@@ -136,6 +136,9 @@ For iOS and macOS builds, start from one that does:
 minitart image build macos --from ghcr.io/cirruslabs/macos-tahoe-xcode:latest
 ```
 
+To update an image later, run `minitart image build macos`. It starts from the image you chose
+before, in its newest version.
+
 That is far less than GitHub's hosted images, on purpose: an image has what GitHub's has and
 no setup action provides ([D11](docs/decisions/D11-images-are-built-on-the-mac.md)). A job
 that calls `node`, `go` or `cargo` on Linux installs it first, with `actions/setup-node` and

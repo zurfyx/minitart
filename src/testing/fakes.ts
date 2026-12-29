@@ -178,12 +178,16 @@ export class FakeTart implements Tart {
   readonly sent: [name: string, bytes: number][] = [];
   /** While set, a piece of bytes sent into a guest fails. */
   sendFails = false;
+  /** Every image asked of the registry. */
+  readonly pulled: string[] = [];
+  /** The version of each registry image on the Mac, by name. */
+  readonly digests = new Map<string, string>();
   /** Errors the next calls of a command throw, one per call. */
   readonly #failures = new Map<string, Error[]>();
 
   /** Makes the next `times` calls of `command` throw `error`, then behave again. */
   failNext(
-    command: 'list' | 'clone' | 'configure' | 'stop' | 'remove',
+    command: 'list' | 'pull' | 'clone' | 'configure' | 'stop' | 'remove',
     error: Error,
     times = 1,
   ): void {
@@ -238,12 +242,18 @@ export class FakeTart implements Tart {
     return this.vms.has(name);
   }
 
+  async digest(source: string): Promise<string | null> {
+    return this.digests.get(source) ?? null;
+  }
+
   async resize(name: string, diskGb: number): Promise<void> {
     this.#vm(name);
     this.resized.push([name, diskGb]);
   }
 
   async pull(source: string): Promise<void> {
+    this.pulled.push(source);
+    this.#failIfAsked('pull');
     this.addImage(source);
   }
 
