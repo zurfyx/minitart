@@ -198,9 +198,9 @@ Everything else is rebuilt from GitHub and Tart on start.
 - `GET /api/state`, and `GET /api/events` (server-sent events): running, queued, done,
   repos, health, activity, the version minitart is draining to restart as (`restartsAs`, D36),
   how many more VMs of each kind the memory to spare holds
-  (`room`, null when macOS could not be asked), and which tools each kind's image has
-  and what it was built from (`tools`: names from `TOOLS` in `src/image.ts` only, and a plain
-  image reference; each null when `images.json` records none for that image).
+  (`room`, null when macOS could not be asked), which kinds have an image (`images`, null until
+  minitart has looked), and what each image is (`built`): its tools, versions and what it was
+  built from, as `images.json` records them, and whether the registry has a newer version (D11).
 - `GET /api/resources`: the last hour of CPU, memory, network, disk (its space, and the bytes a
   second the whole Mac reads and writes, D33) and GPU, a point every ten seconds
   (a point a minute from before a restart),

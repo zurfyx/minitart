@@ -399,6 +399,9 @@ function drawCounts() {
   $('menu-name').textContent = undone > 0 || troubled ? 'Views, something to do' : 'Views';
 }
 
+/** The focus given back after a live update: it leaves the page where it was scrolled to. */
+const STAY = { preventScroll: true };
+
 /** The image the dialog is open for: its label, `other`, or null. */
 let openImage = null;
 /** What the tiles and the dialog last showed: neither is drawn again for the same. */
@@ -421,7 +424,7 @@ function drawImages() {
     // The tile the keyboard is on keeps the focus through a change.
     const at = [...$('images').children].indexOf(document.activeElement);
     $('images').replaceChildren(...imageTiles(images, { status, size, open: showImage }));
-    if (at !== -1) /** @type {HTMLElement} */ ($('images').children[at])?.focus();
+    if (at !== -1) /** @type {HTMLElement} */ ($('images').children[at])?.focus(STAY);
     // Health's storage names the images too, and may have been drawn before they were known.
     drawStorage();
   }
@@ -446,7 +449,7 @@ function drawImages() {
   const focused = within('button, summary').indexOf(document.activeElement);
   parts.replaceChildren(...(image ? imageParts(image, said) : otherParts()));
   within('details').forEach((one, index) => one.toggleAttribute('open', unfolded[index] === true));
-  if (focused !== -1) /** @type {HTMLElement} */ (within('button, summary')[focused])?.focus();
+  if (focused !== -1) /** @type {HTMLElement} */ (within('button, summary')[focused])?.focus(STAY);
 }
 
 const imageDialog = /** @type {HTMLDialogElement} */ ($('image-dialog'));

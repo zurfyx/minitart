@@ -124,7 +124,7 @@ export function room(state) {
     // A kind with no image to clone, or whose runner GitHub no longer gives jobs, has no slot
     // to start a useful VM in: rebuilding is what it waits for, not memory.
     const stopped = (state.outdated ?? []).some((kind) => kind.pool === pool && kind.past);
-    const free = state.images?.[pool] === false || stopped ? 0 : state.settings[pool].max - used;
+    const free = !state.images?.[pool] || stopped ? 0 : state.settings[pool].max - used;
     if (free > 0) counts.push([POOL[pool], Math.min(free, state.room[pool])]);
   }
   if (counts.length === 0) return null;

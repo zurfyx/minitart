@@ -735,12 +735,19 @@ test('image: a newer version is told from the one an image was built from, asked
   const unsaid = { ...image, digest: null, builtAt: 1000 };
   tart.digests.set(from, old);
   tart.pulledAt.set(from, 2000);
+  now += 25 * 60 * minute;
   await updates.check([unsaid]);
   assert.equal(updates.latest(unsaid), null);
   tart.pulledAt.set(from, 1500);
   const later = { ...unsaid, builtAt: 1800 };
+  now += 25 * 60 * minute;
   await updates.check([later]);
   assert.deepEqual(updates.latest(later), { newer: true, bytes: 8 });
+
+  // Built in the future, by a clock set back since: not asked for every minute.
+  asked.length = 0;
+  await updates.check([{ ...image, builtAt: now + 60 * minute }]);
+  assert.equal(asked.length, 0);
 
   // One version for good, and an image of this Mac: no registry is asked.
   asked.length = 0;

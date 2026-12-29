@@ -22,7 +22,7 @@ export class ImageUpdates {
   /** What each registry said, and when it was asked. */
   readonly #latest = new Map<string, Published & { askedAt: number }>();
   /** What an image was built from, for a record that does not say, by `from` and `builtAt`. */
-  readonly #guessed = new Map<string, string | null>();
+  readonly #guessed = new Map<string, string>();
   readonly #askAt = new Map<string, number>();
 
   constructor(
@@ -42,17 +42,17 @@ export class ImageUpdates {
       const ref = from === null ? null : parseRef(from);
       // The owner's own image is in no registry, and a digest is one version for good.
       if (from === null || ref === null || ref.digest !== null) continue;
-      const key = `${from} ${builtAt}`;
-      if (image.digest === null && builtAt !== null && !this.#guessed.has(key)) {
-        // The download it was built from, if it is still the one on the Mac.
-        this.#guessed.set(key, await this.#tart.digest(from, builtAt));
-      }
       const now = this.#now();
       const known = this.#latest.get(from);
       const rebuilt = known !== undefined && this.#stale(image, known);
       if (now < (this.#askAt.get(from) ?? 0) && !rebuilt) continue;
       // Set first: this is called every minute, and an answer can take longer.
       this.#askAt.set(from, now + RETRY_MS);
+      if (image.digest === null && builtAt !== null) {
+        // The download it was built from, if it is still the one on the Mac.
+        const here = await this.#tart.digest(from, builtAt);
+        if (here !== null) this.#guessed.set(`${from} ${builtAt}`, here);
+      }
       if (rebuilt) this.#latest.delete(from);
       const latest = await this.#published(from);
       if (latest === null || latest === 'unreachable') continue;
@@ -67,7 +67,9 @@ export class ImageUpdates {
       image.digest !== null &&
       image.digest !== latest.digest &&
       image.builtAt !== null &&
-      image.builtAt >= latest.askedAt
+      image.builtAt >= latest.askedAt &&
+      // A clock set back since would have it asked for every minute.
+      image.builtAt <= this.#now()
     );
   }
 

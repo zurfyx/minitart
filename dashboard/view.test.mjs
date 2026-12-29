@@ -26,6 +26,7 @@ function state(overrides = {}) {
     app: { slug: 'minitart', htmlUrl: 'https://github.com/apps/minitart' },
     repos: [{ fullName: 'octo/app', state: 'watching' }],
     vms: [],
+    images: { linux: true, macos: true },
     queued: [],
     done: [],
     blocked: null,
@@ -96,6 +97,8 @@ test('room: how many more VMs of each kind could start, by memory and by free sl
   // Two Linux slots and one macOS slot, all free.
   assert.equal(room(state({ room: { linux: 2, macos: 1 } })), 'Room for 2 Linux or 1 macOS');
   assert.equal(room(state({ room: { linux: 2, macos: 0 } })), 'Room for 2 Linux, no macOS');
+  // Not looked for yet: nothing is promised.
+  assert.equal(room(state({ room: { linux: 2, macos: 1 }, images: null })), null);
   assert.equal(room(state({ room: { linux: 0, macos: 1 } })), 'Room for 1 macOS, no Linux');
   assert.equal(room(state({ room: { linux: 0, macos: 0 } })), 'No room for another VM');
   // The memory holds more than there are slots: the slots are the most.
