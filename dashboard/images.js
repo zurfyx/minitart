@@ -33,6 +33,12 @@ function code(text) {
   return h('div', { class: 'command' }, line, copy);
 }
 
+/** What a first build starts from, when nothing says otherwise (UPSTREAM in src/image.ts). */
+const FIRST = {
+  macos: ' It has the newest Xcode, and downloads about 70 GB.',
+  linux: ' It is Ubuntu, and downloads about 3 GB.',
+};
+
 const part = (title, ...children) => h('section', {}, h('h3', {}, title), ...children);
 const say = (text) => h('p', {}, text);
 const next = (steps) =>
@@ -119,7 +125,7 @@ export function imageParts(image, { size, download, free, choice, ask }) {
         : [
             say(
               image.missing
-                ? `Only ${mac ? 'macOS' : 'Linux'} jobs need it.`
+                ? `Only ${mac ? 'macOS' : 'Linux'} jobs need it.${image.from === null ? FIRST[image.pool] : ''}`
                 : image.newer
                   ? 'There is a newer version of the image it starts from.'
                   : 'Building it again brings the latest packages.',
