@@ -653,7 +653,7 @@ test('image: a rebuild starts from the image the last build did, the first from 
   assert.equal(start({ macos: { name, from } }), from);
   assert.equal(start({ macos: { name, from } }, 'my-macos'), 'my-macos');
   assert.throws(() => start(undefined, '--x'), /--from takes the name of an image/);
-  // A file that cannot be read is not a Mac with no image: the default could lack Xcode.
+  // A file that cannot be read is not a Mac with no image: the default may not be what it had.
   const unreadable = () => JSON.parse('{ no');
   assert.throws(() => startingImage(undefined, unreadable, 'macos', name), /images\.json.*--from/);
   assert.equal(startingImage('my-macos', unreadable, 'macos', name), 'my-macos');

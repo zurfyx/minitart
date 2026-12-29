@@ -373,7 +373,7 @@ export async function firstStart(deps: FirstStartDeps): Promise<number> {
   };
   const macos = () => {
     if (!failing('image-macos')) return;
-    print('For macOS jobs, build their image too. It downloads tens of gigabytes:');
+    print('For macOS jobs, build their image too. It has Xcode, and downloads about 70 GB:');
     print('  minitart image build macos');
   };
 

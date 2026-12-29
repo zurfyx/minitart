@@ -109,7 +109,7 @@ and on GitHub choose "Only select repositories" and pick yours. Back in the dash
 ### 3. For macOS jobs
 
 ```bash
-minitart image build macos   # downloads tens of gigabytes the first time
+minitart image build macos   # with Xcode: downloads about 70 GB the first time
 ```
 
 To see for yourself what a job can reach, run `minitart selftest`. [docs/setup.md](docs/setup.md)
@@ -129,11 +129,12 @@ automatic login is on, and that needs FileVault off. Which you prefer is yours t
 ### What a job starts with
 
 The Linux image is Ubuntu with a 50 GB disk, Docker, `build-essential` (gcc, g++, make), `git`, `curl`, `jq`,
-Python with `pip`, and `gh`. The macOS image is Cirrus Labs' base image, which has no Xcode.
-For iOS and macOS builds, start from one that does:
+Python with `pip`, and `gh`. The macOS image is Cirrus Labs' newest one with Xcode: the newest
+iOS simulator, Homebrew, fastlane, Node, Ruby and `gh`. For macOS jobs without Xcode, their base
+image is less than half the download:
 
 ```bash
-minitart image build macos --from ghcr.io/cirruslabs/macos-tahoe-xcode:latest
+minitart image build macos --from ghcr.io/cirruslabs/macos-tahoe-base:latest
 ```
 
 That is far less than GitHub's hosted images, on purpose: an image has what GitHub's has and

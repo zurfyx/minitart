@@ -10,7 +10,8 @@ logged in to GitHub, or a choice that is the owner's.
 
 - An Apple silicon Mac on macOS 26 or newer, that stays on.
 - Homebrew, which brings Node. From a checkout instead, Node 24 or newer (`node --version`).
-- About 30 GB of free disk for Linux jobs. For macOS jobs, 60 GB more, or 100 GB with Xcode.
+- About 30 GB of free disk for Linux jobs. For macOS jobs, 100 GB more, or 60 GB
+  without Xcode.
   Updating an image takes as much again until it finishes.
 
 ## 1. Install and start (**Owner**, password)
@@ -68,17 +69,20 @@ list. It goes to the App's page on GitHub.
 ## 3. Build the macOS image, for macOS jobs
 
 ```bash
-minitart image build macos     # downloads tens of gigabytes the first time
+minitart image build macos     # downloads about 70 GB the first time
 ```
 
-For jobs that need Xcode, start from an image that has it:
+It has the newest Xcode there is an image for. To stay on one Xcode, name its version:
 
 ```bash
-minitart image build macos --from ghcr.io/cirruslabs/macos-tahoe-xcode:latest
+minitart image build macos --from ghcr.io/cirruslabs/macos-tahoe-xcode:27.2
 ```
 
-`latest` has the newest Xcode there is an image for. To stay on one Xcode, name its version
-in place of `latest`, such as `:27.2`.
+If no job needs Xcode, start from the base image, a download of about 30 GB:
+
+```bash
+minitart image build macos --from ghcr.io/cirruslabs/macos-tahoe-base:latest
+```
 
 If you need only one kind of job, set the other to 0 VMs in the dashboard's **Settings**.
 

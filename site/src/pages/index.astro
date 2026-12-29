@@ -15,9 +15,7 @@ import { FOLLOWED, HEADLINE_ALT } from '../moment.ts';
 import { SITE } from '../repo-docs.ts';
 import '../styles/landing.css';
 
-const XCODE_IMAGE = [
-  'minitart image build macos --from ghcr.io/cirruslabs/macos-tahoe-xcode:latest',
-];
+const MACOS_IMAGE = ['minitart image build macos'];
 const LINUX_TOOLS = ['Docker', 'gcc, g++, make', 'git', 'curl', 'jq', 'Python with pip', 'gh'];
 const MACOS_TOOLS = ['xcodebuild', 'Swift', 'fastlane', 'Homebrew', 'Node', 'Ruby', 'git', 'gh'];
 // `minitart selftest` in its own words (src/main.ts), a line of each kind it prints.
@@ -194,10 +192,10 @@ const SELFTEST = [
             <ul class="tools" role="list">
               {MACOS_TOOLS.map((tool) => <li>{tool}</li>)}
             </ul>
-            <p>Once you build its image from one that has Xcode:</p>
+            <p>Once you build its image:</p>
             <Command
-              lines={XCODE_IMAGE}
-              what="the command that builds a macOS image with Xcode"
+              lines={MACOS_IMAGE}
+              what="the command that builds the macOS image"
               small
             />
           </div>

@@ -10,10 +10,13 @@ import { parseRef, type Answer } from './registry.ts';
 import type { Pool } from './settings.ts';
 import type { Network, Tart } from './tart.ts';
 
-/** Where a kind's first image starts from when `--from` is not given. */
+/**
+ * Where a kind's first image starts from when `--from` is not given. For macOS that has Xcode:
+ * it is what a macOS job is for, and no setup action installs it (D11).
+ */
 export const UPSTREAM: Record<Pool, string> = {
   linux: 'ghcr.io/cirruslabs/ubuntu:latest',
-  macos: 'ghcr.io/cirruslabs/macos-tahoe-base:latest',
+  macos: 'ghcr.io/cirruslabs/macos-tahoe-xcode:latest',
 };
 
 const RUNNER_ASSET: Record<Pool, string> = { linux: 'linux-arm64', macos: 'osx-arm64' };

@@ -5,8 +5,8 @@ Status: `DECIDED`
 ## Decision
 
 `minitart image build linux|macos` makes the image job VMs are cloned from: it clones an
-upstream image (Cirrus Labs' Ubuntu and macOS base images by default, any Tart image with
-`--from`), boots it, runs two scripts in it, and keeps the result as `minitart-base-<kind>`:
+upstream image (by default Cirrus Labs' Ubuntu, and their macOS image with the newest Xcode; any
+Tart image with `--from`), boots it, runs two scripts in it, and keeps the result as `minitart-base-<kind>`:
 
 - **The base**, `images/<kind>.sh`: the system as jobs need it, and the tools any CI job may
   assume. On Linux that is Docker, `build-essential`, `git`, `curl`, `jq`, and Python with
@@ -28,6 +28,10 @@ setup action (`actions/setup-node` and the rest), and any version in the image w
 wrong one for someone. `pip` is the one convenience: the base already has Python, and
 Ubuntu's Python comes without it.
 
+**The macOS image has Xcode** unless the owner starts from another. It passes the rule above:
+GitHub's image has it, and no setup action installs it, only picks one that is there. It has one
+Xcode and one iOS simulator, the newest, where GitHub's keeps several of each.
+
 **What a build starts from** is the image given with `--from`, else the one the last build
 started from, as `images.json` recorded it, else the default. A tag such as `latest` is asked
 of the registry on every build, and downloaded when it stands for another version than the
@@ -42,6 +46,11 @@ counted as something to do, since jobs run as well on the image in use.
 minitart publishes no images.
 
 ## Why
+
+The macOS default has Xcode because it is what most macOS jobs are for, and its lack only shows
+as a job that fails after an image was downloaded and built. Cirrus Labs' base image is 27 GB to
+download and 40 GB on the disk, and the one with Xcode 71 and 83 (December 2026). Whoever needs
+no Xcode saves that with `--from`, once.
 
 A published image would be a thing to maintain, to trust and to keep patched, and it would
 be most of the project. Short scripts on top of an image someone else maintains are
@@ -71,7 +80,7 @@ copy of it starts its runner, so a failed build leaves a working image.
 
 ## Consequences
 
-- The first macOS build downloads tens of gigabytes, and so does a rebuild when the tag has
+- The first macOS build downloads about 70 GB, and so does a rebuild when the tag has
   moved. A tag such as `:27.2` keeps its Xcode, and a digest keeps everything as it was.
 - During a rebuild the Mac holds the image in use and the new one. Tart deletes the older
   download once the tag has moved.
