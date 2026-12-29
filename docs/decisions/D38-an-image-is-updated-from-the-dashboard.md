@@ -9,11 +9,14 @@ Each image's dialog in Settings has a button: "Update now" when its registry has
 `minitart image build <kind>` runs ([D11](D11-images-are-built-on-the-mac.md)).
 
 **The page says which kind, and nothing else.** The image a build starts from is the one the last
-build did, or the default. Choosing another is `--from`, typed on the Mac.
+build did, or the default. Choosing another is `--from`, typed on the Mac. The name jobs' VMs
+are cloned from is not the page's to change either: only `settings.json` names another. An image
+that minitart did not build, named there, is never replaced by one that it does.
 
 **The new image is tried before it replaces the old one.** A copy of it is booted as a job's VM is,
 and its runner must say the version that was installed. If that fails, or anything before it, the
-image jobs use stays. A build from a terminal does the same.
+image jobs use stays. A build from a terminal does the same. The old image is moved
+aside, and deleted last, so there is one at any moment that something can fail.
 
 **Jobs come with it, and it takes its turn:**
 

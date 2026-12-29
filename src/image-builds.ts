@@ -48,7 +48,7 @@ interface Running {
 export class ImageBuilds {
   readonly #deps: ImageBuildsDeps;
   #running: Running | null = null;
-  readonly #failed = new Map<Pool, string>();
+  readonly #failed = new Map<Pool, { why: string; at: number }>();
 
   constructor(deps: ImageBuildsDeps) {
     this.#deps = deps;
@@ -105,7 +105,7 @@ export class ImageBuilds {
       if (abort.signal.aborted) {
         this.#deps.manager().say('info', `The update of the ${NAME[pool]} image was stopped`);
       } else {
-        this.#failed.set(pool, why.slice(0, 300));
+        this.#failed.set(pool, { why: why.slice(0, 300), at: Date.now() });
         this.#deps.manager().say('warn', `The ${NAME[pool]} image was not updated: ${why}`);
       }
     } finally {
@@ -135,12 +135,13 @@ export class ImageBuilds {
     await this.#running?.ended;
   }
 
-  view(pool: Pool): UpdateView | null {
+  /** `builtAt`: when the kind's image was built, which a failure before it is no news of. */
+  view(pool: Pool, builtAt: number | null = null): UpdateView | null {
     if (this.#running?.pool === pool) {
       return { phase: this.#running.phase, percent: this.#running.percent };
     }
     const failed = this.#failed.get(pool);
-    return failed === undefined ? null : { failed };
+    return !failed || (builtAt !== null && builtAt >= failed.at) ? null : { failed: failed.why };
   }
 
   /** Whether an update runs: minitart does not restart by itself under it (D36). */
@@ -149,9 +150,10 @@ export class ImageBuilds {
   }
 
   /** The VM the update has, or waits to have, for the manager to leave it its room. */
-  get vm(): { pool: Pool; starts: boolean } | null {
+  get vm(): { pool: Pool; starts: boolean; waits: boolean } | null {
     if (this.#running === null || this.#running.phase === 'downloading') return null;
     const { pool, vmAt } = this.#running;
-    return { pool, starts: vmAt === null || Date.now() - vmAt < STARTS_MS };
+    const starts = vmAt === null || Date.now() - vmAt < STARTS_MS;
+    return { pool, starts, waits: this.#running.phase === 'waiting' };
   }
 }

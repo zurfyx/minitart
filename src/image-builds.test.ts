@@ -138,12 +138,13 @@ test('no update begins while no VM may start, or while minitart drains', () => {
 });
 
 test('a macOS update takes one of the two macOS VMs: a job runs in the other', async () => {
-  const { github, tart, asked, builds, manager, ask } = world();
+  const { github, tart, mac, asked, builds, manager, ask } = world();
   const jobs = ['one', 'two', 'three'].map((name) =>
     github.queue('octo/app', ['minitart-macos'], name),
   );
   await manager.tick();
   await settle();
+  const macs = () => tart.runners().filter((name) => name.startsWith('minitart-macos'));
   const [first, second] = tart.runners();
   assert.ok(first && second);
   assert.equal(tart.runners().length, 2);
@@ -157,12 +158,21 @@ test('a macOS update takes one of the two macOS VMs: a job runs in the other', a
   void hooks.room().then(() => (room = true));
   await settle();
   assert.equal(room, false, 'both are jobs’');
+  // Until one ends, it holds no memory back from the jobs it does not compete with.
+  const spare = manager.settings.linux.memoryMb;
+  mac.memory = { availableMb: spare, pressure: false };
+  for (const name of tart.runners()) {
+    github.take(name);
+    tart.print(name, 'Running job: one');
+  }
+  github.queue('octo/app', ['minitart-linux'], 'beside them');
+  await manager.tick();
+  await settle();
+  const linux = tart.runners().filter((name) => name.startsWith('minitart-linux'));
+  assert.equal(linux.length, 1);
+  mac.memory = null;
 
   // One ends: its slot is the update's, though a job waits.
-  const taken = github.take(first);
-  tart.print(first, `Running job: ${taken?.name}`);
-  github.take(second);
-  tart.print(second, 'Running job: two');
   tart.print(first, 'Job one completed with result: Succeeded');
   github.complete(jobs[0]!);
   tart.exit(first, 0);
@@ -171,7 +181,7 @@ test('a macOS update takes one of the two macOS VMs: a job runs in the other', a
   await new Promise((resolve) => setTimeout(resolve, 20));
   await settle();
   assert.equal(room, true);
-  assert.deepEqual(tart.runners(), [second]);
+  assert.deepEqual(macs(), [second]);
   hooks.phase('building');
   await manager.tick();
   const waits = manager.snapshot().queued.find((job) => job.name === 'three');
@@ -182,7 +192,7 @@ test('a macOS update takes one of the two macOS VMs: a job runs in the other', a
   await settle();
   await manager.tick();
   await settle();
-  assert.equal(tart.runners().length, 2);
+  assert.equal(macs().length, 2);
   await manager.stop();
 });
 
@@ -204,11 +214,38 @@ test('an update waits for memory, and jobs leave it what it has not taken yet', 
   await manager.tick();
   await settle();
   assert.equal(tart.runners().length, 0, 'what is free is the update’s');
+  assert.equal(
+    manager.snapshot().queued[0]?.note,
+    'The memory to spare is for the update of the Linux image',
+  );
   mac.memory = { availableMb: 2 * need, pressure: false };
   await manager.tick();
   await settle();
   assert.equal(tart.runners().length, 1);
   await manager.stop();
+});
+
+test('a macOS VM that could not be deleted counts against the two', async () => {
+  const { tart, manager, github } = world();
+  tart.addImage('minitart-macos-00000a');
+  tart.failNext('remove', new Error('busy'), 5);
+  await manager.start();
+  await settle();
+  github.queue('octo/app', ['minitart-macos'], 'one');
+  await manager.tick();
+  await settle();
+  assert.equal(tart.runners().length, 1);
+  assert.equal(manager.fits('macos'), false);
+  await manager.stop();
+});
+
+test('a failure is no news of an image that was built since', async () => {
+  const { asked, builds, ask } = world();
+  ask({ pool: 'linux', update: true });
+  asked[0]?.end(new Error('no space left'));
+  await settle();
+  assert.deepEqual(builds.view('linux', Date.now() - 60_000), { failed: 'no space left' });
+  assert.equal(builds.view('linux', Date.now() + 1), null);
 });
 
 test('minitart that ends stops the update, and waits until its VM is gone', async () => {

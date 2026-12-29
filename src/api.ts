@@ -93,8 +93,8 @@ export function createApi(deps: ApiDeps): Api {
     const images = deps.built?.({ linux: linux.image, macos: macos.image });
     if (images === undefined) return null;
     return {
-      linux: { ...images.linux, update: deps.builds?.view('linux') ?? null },
-      macos: { ...images.macos, update: deps.builds?.view('macos') ?? null },
+      linux: { ...images.linux, update: deps.builds?.view('linux', images.linux.builtAt) ?? null },
+      macos: { ...images.macos, update: deps.builds?.view('macos', images.macos.builtAt) ?? null },
     };
   };
   const state = () => ({

@@ -89,7 +89,14 @@ import {
   ownPlist,
   uninstallService,
 } from './service.ts';
-import { defaultSettings, mergeSettings, POOLS, type Pool, type Settings } from './settings.ts';
+import {
+  defaultSettings,
+  IMAGES,
+  mergeSettings,
+  POOLS,
+  type Pool,
+  type Settings,
+} from './settings.ts';
 import { readTailnet, type TailnetName } from './tailnet.ts';
 import { TartCli, type Network, type Tart } from './tart.ts';
 import {
@@ -296,6 +303,14 @@ async function buildClaimed(
   options: Parameters<typeof buildKind>[3],
 ): Promise<void> {
   const name = settings[pool].image;
+  const known = builtRecords(home, { linux: settings.linux.image, macos: settings.macos.image });
+  const own = name === IMAGES[pool] || known[pool].builtAt !== null;
+  if (!own && (await new TartCli().has(name))) {
+    // The owner made it, and named it in settings.json: a build would delete it.
+    throw new Error(
+      `minitart did not build ${name}, so it does not replace it. To build from it, take \`image\` out of settings.json and run: minitart image build ${pool} --from ${name}`,
+    );
+  }
   const from = startingImage(options.from, () => home.readJson('images.json'), pool, name);
   (options.step ?? options.print)(`Starting from ${from}`);
   const runner = await latestRunner(pool);
@@ -688,20 +703,26 @@ function thisMac(options: {
       };
     },
     buildImage: async (pool, hooks) => {
-      const settings = running.settings();
-      const { cpu, memoryMb } = settings[pool];
-      await buildKind(home, settings, pool, { ...hooks, network, size: { cpu, memoryMb } });
+      const size = () => {
+        const { cpu, memoryMb } = running.settings()[pool];
+        return { cpu, memoryMb };
+      };
+      await buildKind(home, running.settings(), pool, { ...hooks, network, size });
       check().catch((error: unknown) => console.error(error));
     },
     tidy: async () => {
+      const vms = await tart.list();
       for (const pool of POOLS) {
+        // A build by an older minitart, in a terminal, holds no lock: its VM is left to it.
+        const going = vms.some((vm) => vm.running && vm.name === `minitart-build-${pool}`);
+        if (going && !existsSync(buildLock(home, pool))) continue;
         // This process has not begun a build: a lock with its number is an earlier one's.
         const release = claim(
           buildLock(home, pool),
           (pid) => pid !== process.pid && buildRuns(pid),
         );
         if (release === null) continue;
-        await removeLeftBuild(tart, pool).finally(release);
+        await removeLeftBuild(tart, pool, running.settings()[pool].image).finally(release);
       }
     },
     memory: () => memory,
@@ -919,6 +940,11 @@ async function start(flags: { port: number; network: Network; demo: boolean }): 
     pruneHistory();
   }, 60_000);
 
+  // Before the page can ask for a build.
+  await host.tidy().catch((error: unknown) => {
+    manager.warn(`Could not delete what a build left: ${(error as Error).message}`);
+  });
+
   const server = createDashboardServer({
     manager,
     github: host.github,
@@ -985,9 +1011,6 @@ async function start(flags: { port: number; network: Network; demo: boolean }): 
   };
   process.on('SIGINT', () => shutdown('SIGINT'));
   process.on('SIGTERM', () => shutdown('SIGTERM'));
-  await host.tidy().catch((error: unknown) => {
-    manager.warn(`Could not delete what a build left: ${(error as Error).message}`);
-  });
   try {
     await manager.start();
   } catch (error) {

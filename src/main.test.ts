@@ -224,3 +224,16 @@ test('a rebuild starts from the image the last one did, and an unreadable record
   assert.match(await build('--from=--x'), /--from takes the name of an image/);
   assert.equal(mac.calls().includes('clone'), false);
 });
+
+test('an image minitart did not build is not replaced by one that it does', async (t) => {
+  const mac = emptyMac(t);
+  mkdirSync(mac.home);
+  writeFileSync(join(mac.home, 'settings.json'), JSON.stringify({ linux: { image: 'my-linux' } }));
+  const vm = join(mac.home, '..', '.tart', 'vms', 'my-linux');
+  mkdirSync(vm, { recursive: true });
+  writeFileSync(join(vm, 'config.json'), '{}');
+  const run = mac.run('image', 'build', 'linux');
+  await run.ended;
+  assert.match(run.output(), /did not build my-linux.*--from my-linux/);
+  assert.doesNotMatch(mac.calls(), /delete|rename|clone/);
+});

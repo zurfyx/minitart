@@ -8,7 +8,7 @@ import type { History, MinitartEvent, Today } from './history.ts';
 import type { Memory } from './memory.ts';
 import { deadlineClause, deadlinePassed, SOON_MS, type Deadline } from './runner-deadline.ts';
 import { QUEUE_FIELDS, type MinuteQueue } from './samples.ts';
-import { POOLS, type Pool, type Settings } from './settings.ts';
+import { MACOS_VM_LIMIT, POOLS, type Pool, type Settings } from './settings.ts';
 import type { Network, Tart } from './tart.ts';
 
 const KIND: Record<Pool, string> = { linux: 'Linux', macos: 'macOS' };
@@ -335,7 +335,7 @@ export interface ManagerDeps {
    * The VM an image is being built in, or waits to be: a macOS one has one of the two macOS
    * lets a Mac run, and while it `starts` it has taken none of its memory yet (D38).
    */
-  building?: () => { pool: Pool; starts: boolean } | null;
+  building?: () => { pool: Pool; starts: boolean; waits: boolean } | null;
   /** The version of minitart running, for the events kept (D30). */
   version?: string;
   /**
@@ -352,8 +352,6 @@ const RECENT_JOBS = 20;
 const HOUR_MS = 60 * 60_000;
 const LOG_LIMIT = 300;
 const VM_LOG_LIMIT = 2000;
-/** As many macOS VMs as macOS lets one Mac run. */
-const MACOS_VMS = 2;
 /** How many finished VMs keep their output for the dashboard: two rounds of a full Mac. */
 const PAST_LOGS = 60;
 const BOOT_TIMEOUT_MS: Record<Pool, number> = { linux: 120_000, macos: 300_000 };
@@ -812,6 +810,10 @@ export class Manager {
           this.#short = memory.pressure
             ? 'macOS says this Mac is short of memory'
             : `This Mac has ${gb(Math.max(0, leftMb))} GB of memory to spare and a ${KIND[launch.pool]} VM needs ${gb(needMb)} GB`;
+          const update = this.#deps.building?.()?.pool;
+          if (!memory.pressure && update && leftMb + this.#updateAsideMb() >= needMb) {
+            this.#short = `The memory to spare is for the update of the ${KIND[update]} image`;
+          }
           this.#shortFor = memory.pressure ? null : launch.pool;
           break;
         }
@@ -996,8 +998,15 @@ export class Manager {
    * as its job uses it, so one that has no job yet has taken almost none of it.
    */
   #setAsideMb(): number {
+    return this.#jobsAsideMb() + this.#updateAsideMb();
+  }
+
+  /** The memory of an image's update that is about to start its VM: not while that waits for a slot. */
+  #updateAsideMb(): number {
     const building = this.#deps.building?.() ?? null;
-    return this.#jobsAsideMb() + (building?.starts ? this.#settings[building.pool].memoryMb : 0);
+    if (!building?.starts) return 0;
+    if (building.waits && building.pool === 'macos' && this.#macosFull()) return 0;
+    return this.#settings[building.pool].memoryMb;
   }
 
   #jobsAsideMb(): number {
@@ -1147,15 +1156,20 @@ export class Manager {
     const macos = limit('macos');
     return {
       linux: limit('linux'),
-      macos: this.#deps.building?.()?.pool === 'macos' ? Math.min(macos, MACOS_VMS - 1) : macos,
+      macos:
+        this.#deps.building?.()?.pool === 'macos' ? Math.min(macos, MACOS_VM_LIMIT - 1) : macos,
     };
+  }
+
+  /** Whether every macOS VM that macOS lets one Mac run is there. */
+  #macosFull(): boolean {
+    return this.#slots().filter((slot) => slot.pool === 'macos').length >= MACOS_VM_LIMIT;
   }
 
   /** Whether the VM an image is built in fits beside the jobs' now, as a job's would (D22). */
   fits(pool: Pool): boolean {
     if (this.#stopping || this.#unlisted || this.#blocked() !== null) return false;
-    const macs = [...this.#vms.values()].filter((vm) => vm.pool === 'macos').length;
-    if (pool === 'macos' && macs >= MACOS_VMS) return false;
+    if (pool === 'macos' && this.#macosFull()) return false;
     const memory = this.#deps.memory?.() ?? null;
     if (memory === null) return true;
     return (

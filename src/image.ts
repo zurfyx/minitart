@@ -77,8 +77,9 @@ export interface BuildOptions {
   phase?: (phase: Phase) => void;
   /** Settles once there is room for the build's VM; it boots at once when not given. */
   room?: () => Promise<void>;
-  /** The size of the build's VM; the upstream image's own when not given. */
-  size?: { cpu: number; memoryMb: number };
+  /** The size of the build's VM, asked once there is room for it; the upstream image's own when
+   * not given. */
+  size?: () => { cpu: number; memoryMb: number };
 }
 
 export interface BuiltImage {
@@ -384,15 +385,55 @@ function readyCheck(version: string): string {
 /** The VMs of a build: the one the image is made in, and the copy that is tried. */
 const buildVms = (pool: Pool) => [`minitart-build-${pool}`, `minitart-check-${pool}`] as const;
 
-/** Deletes the VMs of a build that did not get to: its minitart was ended by force. */
-export async function removeLeftBuild(tart: Tart, pool: Pool): Promise<Set<string>> {
+/** The image a new one takes the place of, while it does. */
+const replacedBy = (pool: Pool) => `minitart-old-${pool}`;
+
+/**
+ * Puts right what a build left that did not get to, its minitart ended by force: its VMs are
+ * deleted, and an old image that was making way for the new one is `name` again.
+ */
+export async function removeLeftBuild(tart: Tart, pool: Pool, name: string): Promise<Set<string>> {
   const existing = new Set((await tart.list()).map((vm) => vm.name));
+  const old = replacedBy(pool);
+  if (existing.has(old)) {
+    if (existing.has(name)) await tart.remove(old);
+    else {
+      await tart.rename(old, name);
+      existing.add(name);
+    }
+  }
   for (const left of buildVms(pool)) {
     if (!existing.has(left)) continue;
     await tart.stop(left).catch(() => {});
     await tart.remove(left);
   }
   return existing;
+}
+
+/**
+ * Puts the new image where the old one is. The old one is moved aside and goes last, so there is
+ * one whatever fails: Tart itself is missing for a moment while Homebrew upgrades it (D36).
+ */
+async function replaceImage(options: BuildOptions, staging: string, had: boolean): Promise<void> {
+  const { tart, pool, name } = options;
+  const sleep = options.sleep ?? ((ms: number) => new Promise((r) => setTimeout(r, ms)));
+  const old = replacedBy(pool);
+  if (had) await tart.rename(name, old);
+  try {
+    await tart.rename(staging, name);
+  } catch (error) {
+    for (let left = 10; had && left > 0; left--) {
+      try {
+        await tart.rename(old, name);
+        break;
+      } catch {
+        await sleep(1000);
+      }
+    }
+    throw error;
+  }
+  // Left over, it takes its space until the next build: the new image is in place.
+  if (had) await tart.remove(old).catch(() => {});
 }
 
 export async function buildImage(options: BuildOptions): Promise<void> {
@@ -406,7 +447,7 @@ export async function buildImage(options: BuildOptions): Promise<void> {
     await tart.stop(vm).catch(() => {});
     await tart.remove(vm).catch(() => {});
   };
-  const existing = await removeLeftBuild(tart, pool);
+  const existing = await removeLeftBuild(tart, pool, name);
   options.phase?.('downloading');
   await fetchImage(options, existing, step);
   signal?.throwIfAborted();
@@ -427,7 +468,7 @@ export async function buildImage(options: BuildOptions): Promise<void> {
     options.phase?.('building');
     await tart.clone(from, staging);
     if (pool === 'linux') await tart.resize(staging, LINUX_DISK_GB);
-    if (options.size) await tart.configure(staging, options.size);
+    if (options.size) await tart.configure(staging, options.size());
     step(`Booting ${staging}`);
     await bootUp(options, staging);
     step('Installing the base');
@@ -496,9 +537,12 @@ export async function buildImage(options: BuildOptions): Promise<void> {
   } finally {
     signal?.removeEventListener('abort', halt);
   }
-  // The old image goes only once the new one is whole.
-  if (existing.has(name)) await tart.remove(name);
-  await tart.rename(staging, name);
+  try {
+    await replaceImage(options, staging, existing.has(name));
+  } catch (error) {
+    await discard(staging);
+    throw error;
+  }
   options.record?.({
     runner: runner.version,
     from,

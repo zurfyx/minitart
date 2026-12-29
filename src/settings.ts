@@ -194,7 +194,7 @@ export function mergeSettings(
     };
     return {
       max: integer(given(value['max'], base[name].max), `${name}.max`, 0, limit),
-      image: imageName(given(value['image'], base[name].image), `${name}.image`),
+      image: image(value['image'], name),
       cpu: integer(
         given(value['cpu'], given(old('cpu'), base[name].cpu)),
         `${name}.cpu`,
@@ -208,6 +208,12 @@ export function mergeSettings(
         maxMemoryMb,
       ),
     };
+  };
+  /** Only the file names another image: the page cannot choose what jobs run in (D38). */
+  const image = (value: unknown, kind: Pool) => {
+    const named = imageName(given(value, base[kind].image), `${kind}.image`);
+    if (saved || named === base[kind].image) return named;
+    throw new SettingsError(`${kind}.image is chosen on the Mac, in settings.json`);
   };
   const next: Settings = {
     linux: pool('linux', LINUX_VM_LIMIT),

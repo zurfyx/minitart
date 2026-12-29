@@ -30,6 +30,7 @@ test('settings: each number is accepted at its bounds and refused one past them'
     { linux: { max: 0 } },
     { linux: { max: 8, memoryMb: 4096 } },
     { macos: { max: 0 } },
+    { linux: { image: 'minitart-base-linux' } },
   ];
   for (const patch of accepted) mergeSettings(base, patch, mini);
   const refused: unknown[] = [
@@ -48,6 +49,9 @@ test('settings: each number is accepted at its bounds and refused one past them'
     { linux: { max: -1 } },
     { linux: { max: 9 } },
     { pollSeconds: Number.NaN },
+    // What jobs run in is chosen on the Mac (D38).
+    { linux: { image: 'my-linux' } },
+    { linux: { image: 'minitart-base-macos' } },
   ];
   for (const patch of refused) {
     assert.throws(() => mergeSettings(base, patch, mini), SettingsError, JSON.stringify(patch));

@@ -472,14 +472,17 @@ test('image: a build that is stopped leaves the old image, wherever it was', asy
 test('image: the build waits for its room, and its VM has the size of a job’s', async () => {
   const tart = new FakeTart();
   const options = rebuild(tart);
+  let size = { cpu: 4, memoryMb: 8192 };
   let ready = () => {};
   const building = buildImage({
     ...options,
-    size: { cpu: 3, memoryMb: 6144 },
+    size: () => size,
     room: () => new Promise((resolve) => (ready = resolve)),
   });
   await new Promise((resolve) => setTimeout(resolve, 5));
   assert.equal(tart.networks.length, 0, 'nothing boots yet');
+  // Changed while it waited: the room is for the size there is then.
+  size = { cpu: 3, memoryMb: 6144 };
   ready();
   await building;
   assert.deepEqual(tart.sizes.get('minitart-build-linux'), { cpu: 3, memoryMb: 6144 });
@@ -490,8 +493,39 @@ test('image: what a build left that was ended by force is deleted', async () => 
   for (const name of ['minitart-build-linux', 'minitart-check-linux', 'minitart-build-macos']) {
     tart.addImage(name);
   }
-  await removeLeftBuild(tart, 'linux');
+  await removeLeftBuild(tart, 'linux', 'minitart-base-linux');
   assert.deepEqual([...tart.vms.keys()], ['minitart-build-macos']);
+
+  // Ended as the new one took the old one's place: the old one is the image again.
+  tart.addImage('minitart-old-linux');
+  const old = tart.vms.get('minitart-old-linux');
+  tart.addImage('minitart-build-linux');
+  await removeLeftBuild(tart, 'linux', 'minitart-base-linux');
+  assert.deepEqual([...tart.vms.keys()].sort(), ['minitart-base-linux', 'minitart-build-macos']);
+  assert.equal(tart.vms.get('minitart-base-linux'), old);
+
+  // Ended after that: only the old one is left to delete.
+  tart.addImage('minitart-old-linux');
+  await removeLeftBuild(tart, 'linux', 'minitart-base-linux');
+  assert.equal(tart.vms.get('minitart-base-linux'), old);
+  assert.ok(!tart.vms.has('minitart-old-linux'));
+});
+
+test('image: a new one that cannot be put in place leaves the old one there', async () => {
+  const tart = new FakeTart();
+  const options = rebuild(tart);
+  const old = tart.vms.get('minitart-base-linux');
+  const rename = tart.rename.bind(tart);
+  // Tart is gone as the new image is renamed, and for a moment after.
+  let gone = 0;
+  tart.rename = async (from, to) => {
+    if (from === 'minitart-build-linux') gone = 3;
+    if (gone-- > 0) throw new Error('spawn tart ENOENT');
+    return rename(from, to);
+  };
+  await assert.rejects(buildImage(options), /ENOENT/);
+  assert.equal(tart.vms.get('minitart-base-linux'), old);
+  assert.equal(tart.vms.size, 2, 'the old image and the download');
 });
 
 test('image: a tag is asked of the registry on every build, and its size said before a download', async () => {
