@@ -81,6 +81,20 @@ test('registry: anything but a whole answer is no answer', async () => {
   const half: Fetch = async (url, init) =>
     url.includes('/token') ? offline() : registry().fetch(url, init);
   assert.equal(await published('ghcr.io/octo/image:latest', half), 'unreachable');
+  // Lost halfway through the manifest.
+  const cut: Fetch = async (url, init) => {
+    const response = await registry().fetch(url, init);
+    if (!url.includes('/manifests/') || !response.ok) return response;
+    return new Response(
+      new ReadableStream({
+        start(body) {
+          body.enqueue(new TextEncoder().encode(MANIFEST.slice(0, 20)));
+          body.error(new TypeError('terminated'));
+        },
+      }),
+    );
+  };
+  assert.equal(await published('ghcr.io/octo/image:latest', cut), 'unreachable');
   const missing = async () => new Response('', { status: 404 });
   assert.equal(await published('ghcr.io/octo/image:latest', missing), null);
 });

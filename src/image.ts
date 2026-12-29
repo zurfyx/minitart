@@ -217,7 +217,7 @@ export function startingImage(
   } catch {
     // Not the default: it could leave out what the owner chose, such as Xcode.
     throw new Error(
-      `images.json cannot be read, so what the ${pool} image was built from is not known: say it with --from, such as ${UPSTREAM[pool]}`,
+      `images.json cannot be read, so what the ${pool} image was built from is not known. Say it: minitart image build ${pool} --from ${UPSTREAM[pool]}, or the image you chose`,
     );
   }
   const record =
@@ -253,7 +253,7 @@ async function fetchImage(
       throw new Error(`${from} is not an image: it is host/name:tag, or host/name@sha256:…`);
     }
     throw new Error(
-      `There is no image named ${from} on this Mac. Give another with --from: one of \`tart list\`, or a registry's, such as ${UPSTREAM[options.pool]}`,
+      `There is no image named ${from} on this Mac. Name one of \`tart list\`, or a registry's: minitart image build ${options.pool} --from ${UPSTREAM[options.pool]}`,
     );
   }
   if (image.digest !== null && existing.has(from)) return;

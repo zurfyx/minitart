@@ -52,8 +52,10 @@ export async function published(ref: string, fetchImpl: Fetch = fetch): Promise<
   const send: Fetch = async (to, init) => {
     try {
       const response = await fetchImpl(to, { ...init, signal: AbortSignal.timeout(TIMEOUT_MS) });
+      // Read whole here: a connection lost halfway is no answer either.
+      const text = await response.text();
       down = response.status >= 500;
-      return response;
+      return new Response(text, { status: response.status, headers: response.headers });
     } catch (error) {
       down = true;
       throw error;
