@@ -182,6 +182,8 @@ export class FakeTart implements Tart {
   readonly pulled: string[] = [];
   /** The version of each registry image on the Mac, by name. */
   readonly digests = new Map<string, string>();
+  /** When each of them came to the Mac, for those that say. */
+  readonly pulledAt = new Map<string, number>();
   /** Errors the next calls of a command throw, one per call. */
   readonly #failures = new Map<string, Error[]>();
 
@@ -242,7 +244,8 @@ export class FakeTart implements Tart {
     return this.vms.has(name);
   }
 
-  async digest(source: string): Promise<string | null> {
+  async digest(source: string, before = Number.POSITIVE_INFINITY): Promise<string | null> {
+    if ((this.pulledAt.get(source) ?? 0) >= before) return null;
     return this.digests.get(source) ?? null;
   }
 

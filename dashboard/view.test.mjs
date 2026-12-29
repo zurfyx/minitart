@@ -313,6 +313,9 @@ test('an image: what it is, and whether there is a newer version', () => {
   assert.equal(image.command, 'minitart image build macos');
   assert.deepEqual(image.xcode, { image: XCODE, version: '27.2', stays: false });
 
+  const major = macImage({ about: { xcode: 'Xcode 27.0' } });
+  assert.deepEqual([major.title, major.xcode.version], ['Xcode 27.0', '27']);
+
   const newer = macImage({ latest: { newer: true, bytes: 7 } });
   assert.deepEqual([newer.status, newer.bytes], [['newer'], 7]);
   // The registry was not asked yet, or gave no answer: not "up to date".

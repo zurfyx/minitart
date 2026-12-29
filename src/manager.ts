@@ -210,8 +210,8 @@ export interface Snapshot {
   today: Today;
   repos: RepoView[];
   settings: Settings;
-  /** Which kinds have an image to clone. */
-  images: Record<Pool, boolean>;
+  /** Which kinds have an image to clone, or null until minitart has looked. */
+  images: Record<Pool, boolean> | null;
   log: LogLine[];
   /** GitHub's own reason for the last failed poll, if the last poll failed. */
   githubError: string | null;
@@ -426,6 +426,7 @@ export class Manager {
   #reposAt = 0;
   #images: Record<Pool, boolean> = { linux: false, macos: false };
   #imagesAt = 0;
+  #imagesFound = false;
   #githubError: string | null = null;
   #backoffUntil = 0;
   #tickFailed = false;
@@ -680,8 +681,15 @@ export class Manager {
   /** One round: read the queue, start VMs for it, stop the VMs nothing needs. */
   async tick(): Promise<void> {
     const github = this.#deps.github();
-    if (!github || this.#stopping) return;
+    if (this.#stopping) return;
     const now = this.#now();
+    if (!github) {
+      // The page shows the images before there is an App.
+      const before = this.#imagesAt;
+      await this.#refreshImages(now);
+      if (this.#imagesAt !== before) this.#changed();
+      return;
+    }
     if (now < this.#backoffUntil) {
       // Nothing is being decided, so nothing is being held back for memory either.
       this.#short = null;
@@ -916,7 +924,7 @@ export class Manager {
         error: this.#repoErrors.get(repo.fullName) ?? null,
       })),
       settings: this.#settings,
-      images: { ...this.#images },
+      images: this.#imagesFound ? { ...this.#images } : null,
       log: [...this.#log],
       githubError: this.#githubError,
       poll: this.#poll,
@@ -1156,6 +1164,7 @@ export class Manager {
         this.#images[pool] = await this.#deps.tart.has(this.#settings[pool].image);
       }
       this.#imagesAt = now;
+      this.#imagesFound = true;
     } catch (error) {
       this.#say('warn', `Could not look for the images: ${message(error)}`);
     }

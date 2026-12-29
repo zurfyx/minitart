@@ -37,7 +37,7 @@ says so.
 
 **Once a day the registry is asked** whether the tag has moved, and Settings say "Newer version"
 when it has, with the size of the download. Nothing is downloaded by itself, and it is not
-something to do: the image there is works as well as it did.
+counted as something to do, since jobs run as well on the image in use.
 
 minitart publishes no images.
 

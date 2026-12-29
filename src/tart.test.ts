@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -65,6 +65,18 @@ test('the version of an image on this Mac is its digest, and none is null', asyn
   );
   const tart = new TartCli(bin);
   assert.equal(await tart.digest('ghcr.io/octo/image:latest'), digest);
+  // Where Tart keeps the tag: a link, as old as its last move.
+  const tags = join(dir, 'home', 'cache', 'OCIs', 'ghcr.io', 'octo', 'image');
+  mkdirSync(tags, { recursive: true });
+  symlinkSync(join(tags, digest), join(tags, 'latest'));
+  const before = process.env['TART_HOME'];
+  process.env['TART_HOME'] = join(dir, 'home');
+  t.after(() => {
+    if (before === undefined) delete process.env['TART_HOME'];
+    else process.env['TART_HOME'] = before;
+  });
+  assert.equal(await tart.digest('ghcr.io/octo/image:latest', Date.now() + 60_000), digest);
+  assert.equal(await tart.digest('ghcr.io/octo/image:latest', Date.now() - 60_000), null);
   assert.equal(await tart.digest('my-macos'), null, "one of the owner's own has no version");
   assert.equal(await tart.digest('ghcr.io/octo/image:27.2'), null);
   // Tart says a version's own name back without looking for it.

@@ -51,6 +51,7 @@ export function imageTiles(images, { status, size, open }) {
         {
           type: 'button',
           class: 'image-tile',
+          'data-image': image.label,
           'aria-haspopup': 'dialog',
           onclick: () => open(image.label),
         },
@@ -73,6 +74,7 @@ export function imageTiles(images, { status, size, open }) {
       {
         type: 'button',
         class: 'image-tile other',
+        'data-image': 'other',
         'aria-haspopup': 'dialog',
         onclick: () => open('other'),
       },
@@ -82,15 +84,20 @@ export function imageTiles(images, { status, size, open }) {
   ];
 }
 
-/** What the dialog says of one image. `free` and `size` are written out, or null. */
-export function imageParts(image, { size, download, free }) {
+/**
+ * What the dialog says of one image. `free` and `size` are written out, or null. `choice` is
+ * the caller's to keep while the dialog is open: what was picked in it.
+ */
+export function imageParts(image, { size, download, free, choice }) {
   const mac = image.pool === 'macos';
   const steps = [
     image.missing || image.newer
       ? 'minitart downloads the image it starts from.'
       : image.own
         ? 'minitart starts from your image as you left it.'
-        : 'minitart downloads a newer version, if there is one.',
+        : image.fixed
+          ? 'minitart starts from the version it is pinned to.'
+          : 'minitart downloads a newer version, if there is one.',
     mac
       ? 'It builds yours in a VM of its own. macOS runs two macOS VMs at most, so leave one free.'
       : 'It builds yours in a VM of its own, while jobs keep running.',
@@ -119,7 +126,8 @@ export function imageParts(image, { size, download, free }) {
       next(steps),
     ),
   ];
-  if (image.xcode && !image.missing) parts.push(part('Choose the Xcode version', xcode(image)));
+  if (image.xcode && !image.missing)
+    parts.push(part('Choose the Xcode version', xcode(image, choice)));
   if (!image.missing) {
     parts.push(
       part(
@@ -162,10 +170,10 @@ function flow(image, mac, size) {
 }
 
 /** The newest Xcode, or one that stays: what each does, and its command. */
-function xcode({ xcode: { image, version, stays } }) {
+function xcode({ xcode: { image, version, stays } }, choice) {
   const root = h('div');
   const draw = (stay) => {
-    const choice = (value, text) =>
+    const option = (value, text) =>
       h(
         'button',
         { type: 'button', 'aria-pressed': String(stay === value), onclick: () => pick(value) },
@@ -175,8 +183,8 @@ function xcode({ xcode: { image, version, stays } }) {
       h(
         'div',
         { class: 'choice', role: 'group', 'aria-label': 'Xcode version' },
-        choice(false, 'Newest'),
-        choice(true, version ? `Stay on ${version}` : 'Stay on one'),
+        option(false, 'Newest'),
+        option(true, version ? `Stay on ${version}` : 'Stay on one'),
       ),
       say(
         !stay
@@ -191,10 +199,11 @@ function xcode({ xcode: { image, version, stays } }) {
     );
   };
   const pick = (value) => {
+    choice.stays = value;
     draw(value);
     root.querySelector('[aria-pressed="true"]')?.focus();
   };
-  draw(stays);
+  draw(choice.stays ?? stays);
   return root;
 }
 

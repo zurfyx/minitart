@@ -404,6 +404,8 @@ let openImage = null;
 /** What the tiles and the dialog last showed: neither is drawn again for the same. */
 let imagesShown = '';
 let imageShown = '';
+/** What was picked in the dialog, while it is open. */
+let imageChoice = {};
 
 function drawImages() {
   const disk = resources?.disk ?? null;
@@ -420,6 +422,8 @@ function drawImages() {
     const at = [...$('images').children].indexOf(document.activeElement);
     $('images').replaceChildren(...imageTiles(images, { status, size, open: showImage }));
     if (at !== -1) /** @type {HTMLElement} */ ($('images').children[at])?.focus();
+    // Health's storage names the images too, and may have been drawn before they were known.
+    drawStorage();
   }
   if (openImage === null) return;
   const image = images.find((one) => one.label === openImage) ?? null;
@@ -427,6 +431,7 @@ function drawImages() {
     size: image && size(image),
     download: image?.bytes ? bytes(image.bytes) : null,
     free: disk ? bytes(disk.freeBytes) : null,
+    choice: imageChoice,
   };
   // The free space is written as it was when the dialog opened: it changes all the time.
   const now = JSON.stringify([openImage, image, said.size, said.download]);
@@ -434,13 +439,22 @@ function drawImages() {
   imageShown = now;
   $('image-title').textContent = image?.label ?? 'Use another image';
   $('image-status').replaceChildren(image?.status ? status(...image.status) : '');
-  $('image-parts').replaceChildren(...(image ? imageParts(image, said) : otherParts()));
+  // What was unfolded, and where the keyboard is, stay through a change.
+  const parts = $('image-parts');
+  const within = (what) => [...parts.querySelectorAll(what)];
+  const unfolded = within('details').map((one) => /** @type {HTMLDetailsElement} */ (one).open);
+  const focused = within('button, summary').indexOf(document.activeElement);
+  parts.replaceChildren(...(image ? imageParts(image, said) : otherParts()));
+  within('details').forEach((one, index) => one.toggleAttribute('open', unfolded[index] === true));
+  if (focused !== -1) /** @type {HTMLElement} */ (within('button, summary')[focused])?.focus();
 }
 
 const imageDialog = /** @type {HTMLDialogElement} */ ($('image-dialog'));
 function showImage(label) {
   openImage = label;
   imageShown = '';
+  imageChoice = {};
+  $('image-parts').replaceChildren();
   drawImages();
   imageDialog.showModal();
   imageDialog.scrollTop = 0;
@@ -877,6 +891,14 @@ for (const dialog of [logDialog, imageDialog]) {
   });
 }
 imageDialog.addEventListener('close', () => {
+  // The tile it was opened from may have been drawn again since: the browser has lost it then.
+  const at = document.activeElement;
+  if (at === document.body || imageDialog.contains(at)) {
+    const tile = [...$('images').children].find(
+      (one) => /** @type {HTMLElement} */ (one).dataset.image === openImage,
+    );
+    /** @type {HTMLElement | undefined} */ (tile)?.focus();
+  }
   openImage = null;
 });
 logDialog.addEventListener('close', () => {
@@ -2023,7 +2045,7 @@ function openFind() {
 /** Closes the search, then does what was picked, if anything: over a log, the log goes too. */
 function closeFind(then) {
   if (finder.open) finder.close();
-  if (then && logDialog.open) logDialog.close();
+  if (then) for (const dialog of [logDialog, imageDialog]) if (dialog.open) dialog.close();
   then?.();
 }
 

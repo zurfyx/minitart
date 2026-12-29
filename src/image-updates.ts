@@ -19,9 +19,10 @@ export class ImageUpdates {
   readonly #tart: Pick<Tart, 'digest'>;
   readonly #published: (ref: string) => Promise<Answer>;
   readonly #now: () => number;
-  readonly #latest = new Map<string, Published>();
-  /** The version of each download on the Mac, for images whose record does not say theirs. */
-  readonly #here = new Map<string, string | null>();
+  /** What each registry said, and when it was asked. */
+  readonly #latest = new Map<string, Published & { askedAt: number }>();
+  /** What an image was built from, for a record that does not say, by `from` and `builtAt`. */
+  readonly #guessed = new Map<string, string | null>();
   readonly #askAt = new Map<string, number>();
 
   constructor(
@@ -34,29 +35,48 @@ export class ImageUpdates {
     this.#now = now;
   }
 
-  /** Asks the registry of each image whose day has passed. */
+  /** Asks the registry of each image whose day has passed, or that was built since. */
   async check(images: Iterable<ImageRecord>): Promise<void> {
-    for (const { from } of images) {
+    for (const image of images) {
+      const { from, builtAt } = image;
       const ref = from === null ? null : parseRef(from);
       // The owner's own image is in no registry, and a digest is one version for good.
       if (from === null || ref === null || ref.digest !== null) continue;
-      if (this.#now() < (this.#askAt.get(from) ?? 0)) continue;
+      const key = `${from} ${builtAt}`;
+      if (image.digest === null && builtAt !== null && !this.#guessed.has(key)) {
+        // The download it was built from, if it is still the one on the Mac.
+        this.#guessed.set(key, await this.#tart.digest(from, builtAt));
+      }
+      const now = this.#now();
+      const known = this.#latest.get(from);
+      const rebuilt = known !== undefined && this.#stale(image, known);
+      if (now < (this.#askAt.get(from) ?? 0) && !rebuilt) continue;
       // Set first: this is called every minute, and an answer can take longer.
-      this.#askAt.set(from, this.#now() + RETRY_MS);
+      this.#askAt.set(from, now + RETRY_MS);
+      if (rebuilt) this.#latest.delete(from);
       const latest = await this.#published(from);
       if (latest === null || latest === 'unreachable') continue;
-      this.#here.set(from, await this.#tart.digest(from));
-      this.#latest.set(from, latest);
-      this.#askAt.set(from, this.#now() + DAY_MS);
+      this.#latest.set(from, { ...latest, askedAt: now });
+      this.#askAt.set(from, now + DAY_MS);
     }
+  }
+
+  /** Whether the image was built, from another version, after the registry was asked. */
+  #stale(image: ImageRecord, latest: Published & { askedAt: number }): boolean {
+    return (
+      image.digest !== null &&
+      image.digest !== latest.digest &&
+      image.builtAt !== null &&
+      image.builtAt >= latest.askedAt
+    );
   }
 
   /** What the registry had when last asked, or null when that is not known. */
   latest(image: ImageRecord): Latest | null {
     if (image.from === null) return null;
     const latest = this.#latest.get(image.from);
-    const built = image.digest ?? this.#here.get(image.from) ?? null;
-    if (latest === undefined || built === null) return null;
+    const built = image.digest ?? this.#guessed.get(`${image.from} ${image.builtAt}`) ?? null;
+    if (latest === undefined || built === null || this.#stale(image, latest)) return null;
     return { newer: latest.digest !== built, bytes: latest.bytes };
   }
 }

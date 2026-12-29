@@ -199,13 +199,18 @@ export function imageView(state, pool) {
     newer,
     bytes: newer ? latest.bytes : null,
     own,
+    fixed: digest !== null && digest !== undefined,
     from,
     // An Xcode of Cirrus Labs' is chosen by its image's tag.
     xcode:
       mac && name && /^ghcr\.io\/cirruslabs\/macos-[a-z-]+-xcode$/.test(name)
         ? {
             image: name,
-            version: tag && tag !== 'latest' ? tag : (about.xcode?.slice(6) ?? null),
+            // Cirrus Labs' tag for Xcode 27.0 is `27`.
+            version:
+              tag && tag !== 'latest'
+                ? tag
+                : (about.xcode?.slice(6).replace(/^(\d+)\.0$/, '$1') ?? null),
             stays: tag !== 'latest',
           }
         : null,

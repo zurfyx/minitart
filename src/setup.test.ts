@@ -368,6 +368,7 @@ test('image: built in a staging VM, and the old image goes only once the new one
     sleep: async () => {},
   };
   const built: BuiltImage[] = [];
+  tart.digests.set(options.from, `sha256:${'a'.repeat(64)}`);
   await buildImage(options);
   assert.deepEqual([...tart.vms.keys()].sort(), [
     'ghcr.io/cirruslabs/ubuntu:latest',
@@ -376,6 +377,7 @@ test('image: built in a staging VM, and the old image goes only once the new one
   assert.deepEqual(tart.networks, ['softnet']);
   assert.deepEqual(tart.resized, [['minitart-build-linux', 50]]);
   assert.equal(built[0]?.runner, '2.338.2');
+  assert.equal(built[0]?.digest, `sha256:${'a'.repeat(64)}`);
   // The base first, then GitHub's layer; only the layer is told which runner to install.
   const scripts = tart.commands
     .filter((command) => command[1] === '/bin/bash')
@@ -556,6 +558,9 @@ test('image: what the finished image has is looked for and kept with it', async 
         execOptions?.onLine?.(line);
       }
     }
+    if (command[2] === aboutSearch('linux')) {
+      execOptions?.onLine?.('minitart-about system Ubuntu 24.04');
+    }
     return exec(name, command, execOptions);
   };
   const built: BuiltImage[] = [];
@@ -573,6 +578,7 @@ test('image: what the finished image has is looked for and kept with it', async 
     sleep: async () => {},
   });
   assert.deepEqual(built[0]?.tools, ['git', 'gh']);
+  assert.deepEqual(built[0]?.about, { system: 'Ubuntu 24.04' });
   assert.ok(printed.includes('The image has: git, gh'));
 
   // A search that could not run keeps the image, with no list rather than an empty one.
@@ -714,11 +720,27 @@ test('image: a newer version is told from the one an image was built from, asked
   // Rebuilt meanwhile: up to date at once, with nothing asked.
   assert.deepEqual(updates.latest({ ...image, digest: newer }), { newer: false, bytes: 7 });
 
-  // A record with no version of its own: the download it was built from says it.
+  // Rebuilt from one newer still than the registry had: asked again at once, and until it
+  // answers nothing is said.
+  const newest = `sha256:${'c'.repeat(64)}`;
+  const rebuilt = { ...image, digest: newest, builtAt: now };
+  assert.equal(updates.latest(rebuilt), null);
+  answer = { digest: newest, bytes: 8 };
+  await updates.check([rebuilt]);
+  assert.equal(asked.length, 3);
+  assert.deepEqual(updates.latest(rebuilt), { newer: false, bytes: 8 });
+
+  // A record with no version of its own: the download it was built from says it, unless a
+  // later one has taken its place, as a build that then failed leaves it.
+  const unsaid = { ...image, digest: null, builtAt: 1000 };
   tart.digests.set(from, old);
-  now += 60 * minute;
-  await updates.check([image]);
-  assert.deepEqual(updates.latest({ ...image, digest: null }), { newer: true, bytes: 7 });
+  tart.pulledAt.set(from, 2000);
+  await updates.check([unsaid]);
+  assert.equal(updates.latest(unsaid), null);
+  tart.pulledAt.set(from, 1500);
+  const later = { ...unsaid, builtAt: 1800 };
+  await updates.check([later]);
+  assert.deepEqual(updates.latest(later), { newer: true, bytes: 8 });
 
   // One version for good, and an image of this Mac: no registry is asked.
   asked.length = 0;

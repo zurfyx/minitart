@@ -116,6 +116,22 @@ test('a queued job gets a VM, and the VM is deleted when the job ends', async ()
   assert.ok(manager.vmLog(name)?.some((line) => line.includes('Running job: test')));
 });
 
+test('the images are looked for before there is an App, and not told as missing until then', async () => {
+  const tart = new FakeTart();
+  tart.addImage('minitart-base-linux');
+  const manager = new Manager({
+    github: () => null,
+    tart,
+    network: 'softnet',
+    settings: defaultSettings(machine),
+    saveSettings: () => {},
+    history: new MemoryHistory(),
+  });
+  assert.equal(manager.snapshot().images, null);
+  await manager.tick();
+  assert.deepEqual(manager.snapshot().images, { linux: true, macos: false });
+});
+
 test('the page is sent the last hour of jobs and today’s figures, not the whole history', async () => {
   const { manager, history } = setup();
   const now = Date.parse('2026-11-18T10:00:00Z');
