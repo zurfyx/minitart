@@ -102,7 +102,7 @@ export const DEMO_BUILT: Record<Pool, BuiltView> = {
     from: MACOS_FROM,
     digest: `sha256:${'b'.repeat(64)}`,
     builtAt: Date.now() - 6 * DAY_MS,
-    about: { system: 'macOS 26.2', xcode: 'Xcode 27.2', simulator: 'iOS 27.2' },
+    about: { system: 'macOS 26.6', xcode: 'Xcode 27.2', simulator: 'iOS 27.2' },
     latest: { newer: true, bytes: 70_800_000_000 },
   },
 };
