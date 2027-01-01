@@ -30,22 +30,35 @@ const title = file === 'README.md' ? 'minitart docs' : `${titleOf(body)} · mini
 <Page title={title} description={current?.about || descriptionOf(body)} path={path}>
   <div class="docs">
     <nav class="sidebar" aria-label="Documentation">
-      {
-        nav.map((group) => (
-          <section>
-            <h2>{group.label}</h2>
-            <ul>
-              {group.pages.map((page) => (
-                <li>
-                  <a href={page.link} aria-current={page.link === path ? 'page' : undefined}>
-                    {page.label}
-                  </a>
-                </li>
-              ))}
-            </ul>
-          </section>
-        ))
-      }
+      {/* Open without a script, and wherever there is room beside the page. */}
+      <details open>
+        <summary>Menu</summary>
+        {
+          nav.map((group) => (
+            <section>
+              <h2>{group.label}</h2>
+              <ul>
+                {group.pages.map((page) => (
+                  <li>
+                    <a href={page.link} aria-current={page.link === path ? 'page' : undefined}>
+                      {page.label}
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ))
+        }
+      </details>
+      <script is:inline>
+        {
+          const menu = document.currentScript.previousElementSibling;
+          const narrow = matchMedia('(max-width: 760px)');
+          const fit = () => (menu.open = !narrow.matches);
+          fit();
+          narrow.addEventListener('change', fit);
+        }
+      </script>
     </nav>
     <article>
       {current && <p class="eyebrow">{current.group}</p>}

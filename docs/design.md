@@ -189,6 +189,8 @@ follow `prefers-color-scheme`; the dark values are chosen, not inverted.
   text no wider than it reads well. From 1300px the pictures reach past the page's edges.
 - **The line is drawn as it scrolls into view**, the one motion on the page that no change of
   state causes, and off under `prefers-reduced-motion` like the rest.
+- **The docs menu** is folded under **Menu** on a phone, so that a page begins with its own words. It is
+  open beside the page where there is room, and without JavaScript.
 
 ## Icons
 
