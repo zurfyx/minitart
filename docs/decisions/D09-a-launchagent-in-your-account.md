@@ -31,6 +31,6 @@ unreliable. And one account means one home folder and no switching users to debu
 
 ## Consequences
 
-- The Mac must be logged in (automatic login) and must not sleep. `minitart doctor` checks
-  sleep.
+- The Mac must be logged in (automatic login) and must not sleep while it has
+  jobs. minitart keeps it awake ([D40](D40-minitart-keeps-the-mac-awake.md)).
 - Stopping the service deletes every VM; running jobs fail as "runner lost".

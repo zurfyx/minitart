@@ -57,6 +57,8 @@ export interface CostSettings {
 export interface Machine {
   cpus: number;
   memoryBytes: number;
+  /** Whether it has a battery of its own, as a laptop does. Absent when not known. */
+  battery?: boolean;
 }
 
 /** A kind of VM: how many may exist at once, the image each is cloned from, and its size. */
@@ -87,6 +89,8 @@ export interface Settings {
   cost: CostSettings;
   /** How many days of the charts' minutes are kept; null keeps them all. */
   keepChartsDays: number | null;
+  /** Keep this Mac awake for as long as minitart runs, or only while jobs do (D40). */
+  keepAwake: boolean;
 }
 
 const GB = 1024 ** 3;
@@ -128,6 +132,8 @@ export function defaultSettings(machine: Machine): Settings {
     allowPublicRepos: false,
     repos: [],
     keepChartsDays: null,
+    // A laptop that never slept would run flat on its battery.
+    keepAwake: machine.battery !== true,
     cost: {
       // Each provider at what a workflow gets by default there; the owner picks others.
       compare: PROVIDERS.map((one) => ({
@@ -229,6 +235,7 @@ export function mergeSettings(
       const days = given(input['keepChartsDays'], base.keepChartsDays);
       return days === null ? null : integer(days, 'keepChartsDays', 1, 36_500);
     })(),
+    keepAwake: boolean(given(input['keepAwake'], base.keepAwake), 'keepAwake'),
     cost: input['cost'] === undefined ? base.cost : costSettings(input['cost'], base.cost, saved),
   };
   // Each value can be in range while the whole is not: the VMs run at the same time.

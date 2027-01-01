@@ -70,6 +70,7 @@ How expensive is this to get wrong?
 | [D37](D37-the-first-start-sets-the-mac-up.md)        | The first `minitart start` sets the Mac up, after one question, and hands over to the service               | MED    | `PROPOSED` |
 | [D38](D38-an-image-is-updated-from-the-dashboard.md) | A button updates the image a kind has, and choosing another stays a command                                 | MED    | `DECIDED`  |
 | [D39](D39-a-card-over-a-name.md)                     | A card over a name says who it is, and what they ran on this Mac                                            | LOW    | `DECIDED`  |
+| [D40](D40-minitart-keeps-the-mac-awake.md)           | minitart keeps the Mac awake, always or only for its jobs, and never changes the Mac's own sleep setting    | LOW    | `DECIDED`  |
 | [D16](D16-how-minitart-is-installed.md)              | minitart is installed with Homebrew, released from every green main, and upgraded by `minitart upgrade`     | MED    | `DECIDED`  |
 
 ## Tier 3: how the repo is worked on

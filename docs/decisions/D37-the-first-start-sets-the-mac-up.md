@@ -38,9 +38,9 @@ starts nothing.
 | `--demo`                  | Runs in the window, and neither sets up nor looks at this Mac           |
 
 **The order is the safety.** Tart and Softnet, then Softnet's permission, then the firewall
-rule, then sleep. A step that fails ends the setup there. No image is built, since that boots a
+rule. A step that fails ends the setup there. No image is built, since that boots a
 VM, and no service is started. The next `minitart start` checks again, so what is done is not
-done twice. A Mac that cannot be kept awake is the exception: it is said, and minitart starts.
+done twice.
 
 The firewall script writes the file of its LaunchDaemon last, once pf has loaded the rules, and
 removes an older one first. The checks look for that file, so a script that fails or is

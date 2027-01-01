@@ -140,10 +140,26 @@ test('untrusted input is refused, not coerced', () => {
     { keepChartsDays: 0 },
     { keepChartsDays: 7.5 },
     { keepChartsDays: '30' },
+    { keepAwake: 'no' },
+    { keepAwake: null },
   ];
   for (const patch of bad) {
     assert.throws(() => mergeSettings(base, patch, mini), SettingsError, JSON.stringify(patch));
   }
+});
+
+test('this Mac is kept awake unless turned off, and a file from before says nothing of it', () => {
+  const base = defaultSettings(mini);
+  assert.equal(base.keepAwake, true);
+  assert.equal(mergeSettings(base, { pollSeconds: 9 }, mini, { saved: true }).keepAwake, true);
+  // On its battery, a laptop that never slept would run flat.
+  const laptop = defaultSettings({ ...mini, battery: true });
+  assert.equal(laptop.keepAwake, false);
+  assert.equal(mergeSettings(laptop, { pollSeconds: 9 }, mini, { saved: true }).keepAwake, false);
+  assert.equal(mergeSettings(laptop, { keepAwake: true }, mini, { saved: true }).keepAwake, true);
+  const off = mergeSettings(base, { keepAwake: false }, mini);
+  assert.equal(off.keepAwake, false);
+  assert.equal(mergeSettings(off, {}, mini).keepAwake, false, 'kept when not named');
 });
 
 test('cost: every provider compared at its defaults, and only known providers and runners', () => {

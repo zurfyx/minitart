@@ -78,10 +78,9 @@ anything:
 
 - it installs [Tart](https://tart.run) and Softnet, the network filter, from their own tap;
 - it lets Softnet run as root;
-- it adds a firewall rule that keeps VMs off the Mac's own services;
-- it stops the Mac from sleeping.
+- it adds a firewall rule that keeps VMs off the Mac's own services.
 
-The last three need the Mac's password, once. Then it builds the image for Linux jobs, from
+The last two need the Mac's password, once. Then it builds the image for Linux jobs, from
 Ubuntu (a 3 GB download), and keeps minitart running in the background, from every login. A
 step that fails is named, and `minitart start` again carries on from there.
 
@@ -121,6 +120,10 @@ To upgrade, `minitart upgrade`: it waits for running jobs, upgrades minitart, Ta
 Softnet together (and the menu bar app, if you have it), and asks for your password once
 to put Softnet's permission back and install a newer firewall rule when there is one.
 After a plain `brew upgrade`, minitart finishes its running jobs and restarts itself.
+
+minitart keeps the Mac awake while it runs, so that it can take a job at any time. On a Mac with a
+battery it does so only while jobs run. The dashboard's **Settings** change that, and the Mac's own
+sleep setting stays as it is.
 
 The Mac has to stay logged in. After a restart nothing runs until someone logs in, unless
 automatic login is on, and that needs FileVault off. Which you prefer is yours to choose;

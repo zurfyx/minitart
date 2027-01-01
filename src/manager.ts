@@ -399,6 +399,8 @@ const STOPS = {
 type StopCode = keyof typeof STOPS;
 /** How long minitart remembers when it first saw a job queued: past GitHub's own day in a queue and six hours of running. */
 const SEEN_MS = 36 * 60 * 60_000;
+/** How long jobs that only wait count as work to do, since one last ran or a new one came (D40). */
+const WAITING_MS = 60 * 60_000;
 /** An error kept with a VM is cut to this: it says what went wrong, not all of it. */
 const ERROR_CHARS = 200;
 
@@ -468,6 +470,8 @@ export class Manager {
   #drainBy: Drainer | null = null;
   /** When a poll first saw each of minitart's jobs queued, by job id (D30). */
   readonly #seen = new Map<number, number>();
+  /** When a job last ran here, or a new one was seen. */
+  #newsAt = Number.NEGATIVE_INFINITY;
   /** Why jobs waited, per minute, until the minute is kept with the charts' (D30). */
   readonly #minutes = new Map<number, MinuteQueue>();
   /** Set once minitart has said it stopped, so that it is said once. */
@@ -699,6 +703,7 @@ export class Manager {
       // Nothing is being decided, so nothing is being held back for memory either.
       this.#short = null;
       this.#noteRound({ jobs: [...this.#jobs.values()].flat(), backoff: true });
+      this.#changed();
       return;
     }
 
@@ -838,6 +843,29 @@ export class Manager {
   /** The kinds that jobs wait for a VM of. */
   queuedPools(): Set<Pool> {
     return new Set(this.#waiting([...this.#jobs.values()].flat()).map((job) => job.pool));
+  }
+
+  /**
+   * Whether there is a job's work to do, which a sleeping Mac would not (D40): a VM that runs its job,
+   * until it is gone, and for an hour what only waits. That is a VM whose job has not come, and a job
+   * that waits for a slot, for memory or for another try: GitHub may not be there to say that the job
+   * is gone, and the VM may never boot. Not a job that waits for its owner: nothing here would start
+   * it, however long the Mac stayed awake.
+   */
+  get working(): boolean {
+    const vms = [...this.#vms.values()];
+    if (vms.some((vm) => vm.jobAt !== null)) return true;
+    if (this.#now() - this.#newsAt > WAITING_MS) return false;
+    if (vms.length > 0) return true;
+    if (this.#holding() !== null) return false;
+    const stopped = new Set(
+      this.#outdated()
+        .filter((kind) => kind.past)
+        .map((kind) => kind.pool),
+    );
+    return [...this.queuedPools()].some(
+      (pool) => this.#images[pool] && this.#settings[pool].max > 0 && !stopped.has(pool),
+    );
   }
 
   /** The jobs that wait for a label no minitart runner has, and nobody runs (schedule.ts). */
@@ -1235,7 +1263,9 @@ export class Manager {
       for (const job of jobs.flat()) {
         if (job.status !== 'queued' || this.#seen.has(job.id)) continue;
         const pool = route(job.labels);
-        if (pool === 'linux' || pool === 'macos') this.#seen.set(job.id, seen);
+        if (pool !== 'linux' && pool !== 'macos') continue;
+        this.#seen.set(job.id, seen);
+        this.#newsAt = seen;
       }
       this.#repoErrors.delete(repo);
     } catch (error) {
@@ -1573,6 +1603,7 @@ export class Manager {
       }
     }
     this.#vms.delete(vm.name);
+    if (vm.jobAt !== null) this.#newsAt = this.#now();
     // Only now: a sweep skips the VMs the manager still knows.
     if (vm.removeFailed) {
       this.#leftBehind.add(vm.name);

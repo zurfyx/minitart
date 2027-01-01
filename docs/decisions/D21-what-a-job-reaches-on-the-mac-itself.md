@@ -54,7 +54,7 @@ replace.
 
 ## Consequences
 
-- A third `sudo` step in the setup, after Softnet's and the one that stops sleep.
+- A second `sudo` step in the setup, after Softnet's.
 - Softnet gives every VM a network of its own, a `/29` it picks, and macOS names the
   interfaces as they come (`bridge100`, `bridge101`, …), giving a new VM the lowest number
   that is free. Checked again on Softnet 0.26: one VM, one interface, and a VM started after

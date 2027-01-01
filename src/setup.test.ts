@@ -18,6 +18,7 @@ import {
   atLeast,
   blockedBy,
   FIREWALL_VERSION,
+  heldAwakeFor,
   firewallMissing,
   fixable,
   softnetPin,
@@ -101,6 +102,76 @@ test('doctor: a Mac that sleeps is flagged', () => {
   assert.ok(!neverSleeps(' displaysleep         0'));
 });
 
+/** `pmset -g assertions` on a Mac where caffeinate holds for `pid`, among other programs' holds. */
+const assertions = (pid: number) => `Assertion status system-wide:
+   PreventUserIdleSystemSleep     1
+Listed by owning process:
+   pid 366(powerd): [0x000d573000108afd] 00:00:12 InternalPreventDisplaySleep named: "x"
+\tTimeout will fire in 288 secs Action=TimeoutActionTurnOff
+   pid 70(caffeinate): [0x000d58cb0007a005] 00:09:01 PreventUserIdleDisplaySleep named: "x"
+\tCreated for PID: 4000.
+   pid 71(caffeinate): [0x000d58cb0007a006] 00:00:01 PreventUserIdleSystemSleep named: "caffeinate command-line tool"
+\tDetails: caffeinate asserting on behalf of Process ID ${pid}
+\tCreated for PID: ${pid}.
+   pid 72(music): [0x000d58cb0007a007] 00:00:01 PreventUserIdleSystemSleep named: "x"
+\tCreated for PID: 5000.
+`;
+
+test('doctor: who holds this Mac awake is read from macOS', () => {
+  assert.deepEqual(heldAwakeFor(assertions(4242)), [4242]);
+  assert.deepEqual(heldAwakeFor('Assertion status system-wide:\n'), []);
+});
+
+test('doctor: sleep is said as it is now, and never changed for the owner', async () => {
+  const sleep = async (over: {
+    never?: boolean;
+    held?: number;
+    command?: string;
+    keepAwake?: boolean;
+    manager?: number | 'another' | 'older';
+  }) => {
+    const checks = await runChecks({
+      network: 'softnet',
+      settings: { ...settings, keepAwake: over.keepAwake ?? true },
+      images: null,
+      hasApp: true,
+      ...(over.manager === undefined ? {} : { manager: over.manager }),
+      run: async (command, args) => {
+        if (command === 'ps') return over.command ?? '/usr/bin/other\n';
+        if (command !== 'pmset') return null;
+        if (args[1] === 'assertions') return assertions(over.held ?? 1);
+        return ` sleep  ${over.never ? 0 : 1} (sleep prevented by caffeinate)\n`;
+      },
+    });
+    const check = checks.find((one) => one.id === 'sleep');
+    assert.ok(check);
+    assert.equal(check.sudo, undefined);
+    assert.equal(check.commands, undefined);
+    return [check.ok ? 'ok' : check.optional ? 'note' : 'fix', check.detail] as const;
+  };
+  const start = 'node /opt/homebrew/opt/minitart/libexec/src/main.ts start\n';
+  // The Mac's own setting, whoever made it: an older minitart did.
+  assert.deepEqual(await sleep({ never: true }), ['ok', 'This Mac never sleeps by itself']);
+  assert.equal((await sleep({ never: true, keepAwake: false }))[0], 'ok');
+  // The manager looks for its own hold, and `doctor` for a minitart's.
+  assert.deepEqual(await sleep({ manager: 42, held: 42 }), ['ok', 'minitart keeps this Mac awake']);
+  assert.equal((await sleep({ manager: 42, held: 43 }))[0], 'fix');
+  assert.equal((await sleep({ manager: 'another', held: 43, command: start }))[0], 'ok');
+  assert.equal((await sleep({ manager: 'another', held: 43 }))[0], 'fix', "another program's hold");
+  // `doctor --fix` in an upgrade runs before the older minitart is restarted.
+  assert.match((await sleep({ manager: 'older' })).join(' '), /^note .*until minitart restarts/);
+  // On a port nobody looked at.
+  assert.equal((await sleep({ held: 43, command: start }))[0], 'ok');
+  assert.match((await sleep({})).join(' '), /^note .*until minitart runs/);
+  // Off is the owner's choice, and true while it holds for a job too.
+  for (const held of [1, 42]) {
+    assert.match(
+      (await sleep({ manager: 42, keepAwake: false, held })).join(' '),
+      /^note .*may sleep between jobs, and jobs then wait until it wakes/,
+    );
+  }
+});
+
 test('doctor: each thing that is missing comes with the command that fixes it', async () => {
   const checks = await runChecks({
     network: 'softnet',
@@ -121,7 +192,7 @@ test('doctor: each thing that is missing comes with the command that fixes it', 
   assert.equal(byId['image-linux']?.ok, true);
   assert.equal(byId['image-macos']?.fix, 'minitart image build macos');
   assert.equal(byId['github']?.ok, false);
-  assert.equal(byId['sleep']?.fix, 'sudo pmset -a sleep 0');
+  assert.deepEqual([byId['sleep']?.fix, byId['sleep']?.optional], [null, true], 'not running');
 
   const unsafe = await runChecks({
     network: 'shared',
@@ -1378,7 +1449,7 @@ test('doctor: a fix that is only a command can be run for the owner, and a newer
   ]);
   assert.equal(byId['firewall']?.sudo?.[0]?.[0], 'sh');
   assert.match(byId['firewall']?.sudo?.[0]?.[1] ?? '', /\/firewall\/install\.sh$/);
-  assert.deepEqual(byId['sleep']?.sudo, [['pmset', '-a', 'sleep', '0']]);
+  assert.equal(byId['sleep']?.sudo, undefined, "the Mac's own setting is never changed");
   // Things only the owner can do are never run for them.
   assert.equal(byId['github']?.sudo, undefined);
   assert.deepEqual(
