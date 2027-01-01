@@ -8,6 +8,7 @@ import { parseArgs } from 'node:util';
 import { spawnSync } from 'node:child_process';
 import { existsSync, statSync } from 'node:fs';
 import { DEMO_APP, DEMO_IMAGE, demoGitHubUsage, demoSettings, demoWorld } from './demo.ts';
+import { DEMO_PEOPLE } from './demo-people.ts';
 import {
   allPass,
   applyFixes,
@@ -50,6 +51,7 @@ import {
   type ImageRecord,
 } from './image.ts';
 import { ImageUpdates } from './image-updates.ts';
+import { People, type PeopleSource } from './people.ts';
 import { published } from './registry.ts';
 import { brewInstalled, Replaced, underBrewService, type Installed } from './replaced.ts';
 import { RunnerStore, runnersRun, sendRunner } from './runner-store.ts';
@@ -467,6 +469,8 @@ interface Host {
   githubUsage: () => ApiUsage | null;
   /** GitHub, through the App. */
   github: () => GitHub | null;
+  /** Who a login is on GitHub, for the card over a name (D39). */
+  people: PeopleSource;
   /** Keeps the App the dashboard's setup created, and uses it from then on. */
   saveApp: (app: AppCredentials) => void;
   settings: Settings;
@@ -662,6 +666,7 @@ function thisMac(options: {
     app: () => app,
     githubUsage: () => meter.usage(),
     github: () => github,
+    people: new People({ github: () => github, repo: running.repo, fetch: metered }),
     saveApp: (created) => {
       home.writeJson('app.json', created);
       app = created;
@@ -786,6 +791,7 @@ function demoMac(running: Started): Host {
     app: () => DEMO_APP,
     githubUsage: demoGitHubUsage,
     github: () => demo.github,
+    people: DEMO_PEOPLE,
     saveApp: () => {},
     settings: demoSettings(machine),
     saveSettings: () => {},
@@ -961,6 +967,7 @@ async function start(flags: { port: number; network: Network; demo: boolean }): 
     },
     restartsAs: () => replaced?.restartsAs ?? null,
     githubUsage: host.githubUsage,
+    people: host.people,
     built: host.built,
     builds,
     resources: () => charts.view(),

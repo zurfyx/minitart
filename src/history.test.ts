@@ -231,6 +231,34 @@ for (const [kind, make] of [
     assert.deepEqual(history.results({ text: 'ci' }), { success: 3 });
   });
 
+  test(`${kind}: what one login ran, by the whole login, since a time`, () => {
+    const history = make();
+    const by = (n: number, endedMinutesAgo: number, actor: string, extra = {}) =>
+      job(n, endedMinutesAgo, { job: { ...job(n, 0).job, actor }, ...extra });
+    history.add(by(1, 300, 'mona'));
+    // The same person: a login is one whatever its case, and its newest job says how it is written.
+    history.add(by(2, 20, 'Mona'));
+    // With no time its runner took it, its VM's time counts.
+    history.add(by(3, 10, 'mona', { jobAt: undefined }));
+    history.add(by(4, 5, 'monalisa'));
+    history.add(job(6, 3));
+    assert.deepEqual(history.ranBy('MONA', NOW - 60 * MIN), {
+      login: 'mona',
+      jobs: 2,
+      ms: 4 * MIN + 5 * MIN,
+      lastAt: NOW - 10 * MIN,
+    });
+    // One with nothing since then is still known.
+    const none = { login: 'mona', jobs: 0, ms: 0, lastAt: NOW - 10 * MIN };
+    assert.deepEqual(history.ranBy('mona', NOW), none);
+    assert.equal(history.ranBy('hubot', 0), null);
+    assert.equal(history.ranBy('', 0), null);
+    // The Jobs view finds the same ones.
+    const found = history.page({ offset: 0, limit: 10, by: 'mona', since: NOW - 60 * MIN });
+    assert.deepEqual([found.total, found.jobs.map((one) => one.job.name)], [2, ['job 3', 'job 2']]);
+    assert.deepEqual(history.results({ by: 'mona', text: 'job 1' }), { success: 1 });
+  });
+
   test(`${kind}: how many jobs ended each way, of every repo or of one`, () => {
     const history = make();
     history.add(job(1, 30)); // octo/app

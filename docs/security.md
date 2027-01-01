@@ -174,7 +174,10 @@ enters a VM.
   for any service on the Mac. minitart refuses requests Tailscale marks as coming through
   Funnel, but it cannot see every tunnel.
 - Requests under any other `Host` are refused, so a web page cannot read the dashboard by
-  pointing a name of its own at `127.0.0.1`. Changes also need a same-origin `Origin`.
+  pointing a name of its own at `127.0.0.1`. Changes also need a same-origin `Origin`. Every answer
+  tells the browser it is for this page alone (`Cross-Origin-Resource-Policy`), so a page elsewhere
+  cannot tell one answer from another. What it asks of `/api/` is refused before it is looked at, so
+  the time an answer takes tells it nothing either.
 - **The menu bar app** talks only to the dashboard at `127.0.0.1`. It reads `/api/state` and
   posts `/api/drain`. Its other actions are commands you could type. It opens Terminal on
   `minitart start`, `minitart doctor --fix`, `minitart upgrade`, or
@@ -188,6 +191,10 @@ enters a VM.
   ([D38](decisions/D38-an-image-is-updated-from-the-dashboard.md)).
 - Job, workflow and repo names come from GitHub and are written to the page as text, never
   as HTML. The page loads nothing from anywhere else.
+- **The picture on the card over a name is one that someone uploaded to GitHub.** minitart fetches
+  it, from GitHub's host for them and no other, and serves it only if it begins as a PNG, a JPEG, a
+  GIF or a WebP does. GitHub is asked about nobody who ran no job here
+  ([D39](decisions/D39-a-card-over-a-name.md)).
 
 ## What is not covered
 

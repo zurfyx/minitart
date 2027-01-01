@@ -70,6 +70,32 @@ test('the App JWT is signed with the key and expires within ten minutes', () => 
   assert.ok(valid);
 });
 
+test('a profile is asked for by login, in one place of the address, and never another', async () => {
+  const { fetch, calls } = fakeFetch({
+    'GET /users/dependabot%5Bbot%5D': () =>
+      json(
+        { name: null, avatar_url: 'https://avatars.githubusercontent.com/in/1?v=4' },
+        { etag: '"1"' },
+      ),
+  });
+  const client = new GitHubClient(
+    { repos: async () => [], token: async (repo) => `token of ${repo}` },
+    fetch,
+  );
+  assert.deepEqual(await client.profile('octo/app', 'dependabot[bot]'), {
+    name: null,
+    avatar: 'https://avatars.githubusercontent.com/in/1?v=4&s=80',
+  });
+  assert.equal(calls[0]?.headers['authorization'], 'Bearer token of octo/app');
+  // A profile has more than the card shows: none of it stays in the client's own memory.
+  await client.profile('octo/app', 'dependabot[bot]');
+  assert.equal(calls[1]?.headers['if-none-match'], undefined);
+  for (const login of ['../app', 'mona/repos', 'mona?x=1', '']) {
+    await assert.rejects(client.profile('octo/app', login), /Not a login/);
+  }
+  assert.equal(calls.length, 2);
+});
+
 test('the allowlist is the repos the App is installed on', async () => {
   const { fetch, calls } = fakeFetch({
     'GET /app/installations': () => json([{ id: 7 }]),

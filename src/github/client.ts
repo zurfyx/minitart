@@ -1,8 +1,16 @@
 // The GitHub REST client: plain fetch, no SDK (D07). Reads are conditional (ETag), so a poll
 // that finds nothing new costs nothing against the rate limit.
 
+import { isLogin, parseProfile } from '../people.ts';
 import { parseDeprecation } from '../runner-deadline.ts';
-import { GitHubError, type GitHub, type Job, type JobStatus, type Repo } from './types.ts';
+import {
+  GitHubError,
+  type GitHub,
+  type Job,
+  type JobStatus,
+  type Profile,
+  type Repo,
+} from './types.ts';
 
 const API = 'https://api.github.com';
 
@@ -197,6 +205,14 @@ export class GitHubClient implements GitHub {
     );
   }
 
+  async profile(repo: string, login: string): Promise<Profile> {
+    if (!isLogin(login)) throw new Error(`Not a login: ${login}`);
+    // Not through #get, which keeps what it reads: a profile has more than is asked for here.
+    const path = `/users/${encodeURIComponent(login)}`;
+    const response = await this.#send(repo, 'GET', path, undefined, AbortSignal.timeout(10_000));
+    return parseProfile(await response.json());
+  }
+
   /** Every page of a list, a hundred items at a time, up to a thousand. */
   async #pages(
     repo: string,
@@ -238,10 +254,17 @@ export class GitHubClient implements GitHub {
     this.#actors.set(run.id, typeof login === 'string' ? login : '');
   }
 
-  async #send(repo: string, method: string, path: string, body?: unknown): Promise<Response> {
+  async #send(
+    repo: string,
+    method: string,
+    path: string,
+    body?: unknown,
+    signal?: AbortSignal,
+  ): Promise<Response> {
     const token = await this.#auth.token(repo);
     const init: RequestInit = { method, headers: githubHeaders(token) };
     if (body !== undefined) init.body = JSON.stringify(body);
+    if (signal !== undefined) init.signal = signal;
     const response = await this.#fetch(`${API}${path}`, init);
     return expectOk(response, `${method} ${path}`);
   }

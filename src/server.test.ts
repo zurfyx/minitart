@@ -12,6 +12,7 @@ import { defaultSettings } from './settings.ts';
 import type { TailnetName } from './tailnet.ts';
 import { FakeGitHub, FakeTart, SERVED } from './testing/fakes.ts';
 import { MemoryHistory } from './history.ts';
+import type { PeopleSource } from './people.ts';
 
 const machine = { cpus: 15, memoryBytes: 64 * 1024 ** 3 };
 
@@ -30,9 +31,12 @@ async function setup(
     app?: AppCredentials | null;
     tailnet?: TailnetName[];
     dashboardDir?: string;
+    people?: PeopleSource;
+    history?: MemoryHistory;
   } = {},
 ) {
   const github = new FakeGitHub();
+  const history = options.history ?? new MemoryHistory();
   github.repoList = [{ fullName: 'octo/app', private: true }];
   const tart = new FakeTart();
   tart.addImage('minitart-base-linux');
@@ -42,7 +46,7 @@ async function setup(
     network: 'softnet',
     settings: { ...defaultSettings(machine), repos: SERVED },
     saveSettings: () => {},
-    history: new MemoryHistory(),
+    history,
     sleep: () => new Promise((resolve) => setImmediate(resolve)),
   });
   let app = options.app ?? null;
@@ -83,6 +87,8 @@ async function setup(
     dashboardDir: options.dashboardDir ?? fileURLToPath(new URL('../dashboard/', import.meta.url)),
     isLocal: () => options.local ?? true,
     tailnet: () => options.tailnet ?? [],
+    history,
+    ...(options.people ? { people: options.people } : {}),
     fetch: async (url) => {
       conversions.push(url);
       return Response.json({
@@ -450,4 +456,63 @@ test('the page is still served once its files are deleted, as a `brew upgrade` d
     assert.equal(response.status, 200, path);
     assert.ok((await response.arrayBuffer()).byteLength > 0, path);
   }
+});
+
+test('a person’s picture is served by minitart itself, for this page alone', async () => {
+  const bytes = Uint8Array.of(0x89, 0x50, 0x4e, 0x47);
+  const at = Date.now();
+  const history = new MemoryHistory([
+    {
+      vm: 'minitart-linux-00000a',
+      repo: 'octo/app',
+      pool: 'linux',
+      job: { id: 1, name: 'test', workflow: 'CI', url: '', actor: 'mona' },
+      conclusion: 'success',
+      startedAt: at - 1000,
+      endedAt: at,
+    },
+  ]);
+  const { origin } = await setup({
+    history,
+    people: {
+      look: () => ({ person: null, asking: null }),
+      photo: (login) => (login === 'mona' ? { type: 'image/png', bytes } : null),
+    },
+  });
+  const photo = await fetch(`${origin}/api/people/mona/photo`);
+  assert.equal(photo.status, 200);
+  assert.equal(photo.headers.get('content-type'), 'image/png');
+  assert.equal(photo.headers.get('x-content-type-options'), 'nosniff');
+  // A page on another site could tell who runs jobs here by which addresses answer, if any
+  // answer could be told from another: a browser fails them all the same for it.
+  for (const path of [
+    '/api/people/mona/photo',
+    '/api/people/hubot/photo',
+    '/api/people/mona',
+    '/api/people/hubot',
+    '/api/state',
+    '/nothing',
+    '/app.js',
+    '/',
+  ]) {
+    const { headers } = await fetch(`${origin}${path}`);
+    assert.equal(headers.get('cross-origin-resource-policy'), 'same-origin', path);
+  }
+  assert.deepEqual(new Uint8Array(await photo.arrayBuffer()), bytes);
+  // Nor by how long an answer takes: another site's question is refused before it is looked at.
+  for (const path of ['/api/people/mona?wait=1', '/api/people/hubot?wait=1', '/api/jobs?q=mona']) {
+    for (const [site, status] of [
+      ['cross-site', 403],
+      ['same-site', 403],
+      ['same-origin', path.includes('hubot') ? 404 : 200],
+      // Typed in the address bar.
+      ['none', path.includes('hubot') ? 404 : 200],
+    ] as const) {
+      const response = await fetch(`${origin}${path}`, { headers: { 'sec-fetch-site': site } });
+      assert.equal(response.status, status, `${path} from ${site}`);
+    }
+  }
+  // The page still loads nothing from anywhere else.
+  const page = await fetch(origin);
+  assert.doesNotMatch(page.headers.get('content-security-policy') ?? '', /img-src|https:\/\/a/);
 });

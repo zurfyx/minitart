@@ -34,6 +34,7 @@ export const STATIC: Record<string, [file: string, type: string]> = {
   '/cost.js': ['cost.js', 'text/javascript; charset=utf-8'],
   '/find.js': ['find.js', 'text/javascript; charset=utf-8'],
   '/images.js': ['images.js', 'text/javascript; charset=utf-8'],
+  '/people.js': ['people.js', 'text/javascript; charset=utf-8'],
   '/style.css': ['style.css', 'text/css; charset=utf-8'],
   '/tokens.css': ['tokens.css', 'text/css; charset=utf-8'],
   '/favicon.svg': ['favicon.svg', 'image/svg+xml'],
@@ -52,6 +53,9 @@ const SECURITY_HEADERS = {
   'content-security-policy':
     "default-src 'self'; form-action https://github.com; frame-ancestors 'none'; base-uri 'none'",
   'x-content-type-options': 'nosniff',
+  // A page on another site can send a request here and not read the answer. With this, a browser
+  // also does not tell it whether there was one: who runs jobs here, say, by whose picture loads.
+  'cross-origin-resource-policy': 'same-origin',
   'referrer-policy': 'no-referrer',
   'cache-control': 'no-store',
 };
@@ -99,6 +103,18 @@ export function createDashboardServer(deps: ServerDeps): Server {
     }
     const url = new URL(request.url ?? '/', origin);
     const path = url.pathname;
+    // Another site's page cannot read an answer, but it could time one: a login with jobs here
+    // takes longer than one without. A browser says where a request came from, `none` for one
+    // typed in its address bar.
+    const from = request.headers['sec-fetch-site'];
+    if (
+      path.startsWith('/api/') &&
+      from !== undefined &&
+      from !== 'same-origin' &&
+      from !== 'none'
+    ) {
+      return send(response, 403, 'Wrong origin');
+    }
 
     if (request.method === 'GET') {
       const file = files.get(path);
@@ -229,7 +245,14 @@ function send(response: ServerResponse, status: number, text: string): void {
 
 function answer(response: ServerResponse, reply: Reply): void {
   if ('json' in reply) json(response, reply.status, reply.json);
-  else send(response, reply.status, reply.text);
+  else if ('text' in reply) send(response, reply.status, reply.text);
+  else {
+    response.writeHead(reply.status, {
+      ...SECURITY_HEADERS,
+      'content-type': reply.type,
+    });
+    response.end(reply.bytes);
+  }
 }
 
 function json(response: ServerResponse, status: number, value: unknown): void {
