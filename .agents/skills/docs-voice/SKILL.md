@@ -20,9 +20,10 @@ saying why.
 ## Who reads what
 
 - `README.md` is for someone deciding whether to run minitart: what it is, what it promises,
-  how to set it up. It is also the site's `/docs`.
-- `docs/setup.md`, `docs/tailnet.md`, `docs/moving-from-github.md` and `docs/security.md`
-  are for someone running it. `docs/commands.md` is made from `src/cli.ts` and never edited
+  how to set it up. It is also the site's `/docs`. `docs/is-it-for-you.md` is for the same
+  reader: when something else fits better, and the questions asked before installing.
+- `docs/setup.md`, `docs/tailnet.md`, `docs/moving-from-github.md`, `docs/testflight.md` and
+  `docs/security.md` are for someone running it. `docs/commands.md` is made from `src/cli.ts` and never edited
   by hand (`changing-the-cli`).
 - The other pages of `docs/` and `docs/decisions/` are for whoever changes minitart. GitHub
   shows them; the site does not.
@@ -42,6 +43,20 @@ saying why.
 - `minitart` is lowercase, the product and the command alike. Tart, Softnet, GitHub and
   Tailscale are written as their makers write them. British spelling: licence, colour.
 - Names in examples are made up (`octo/app`); the owner's repos never appear.
+
+## The landing page
+
+`site/src/pages/index.astro` has to win someone over in a few seconds, so it is written the way you
+would tell a friend. The rules above hold, with these on top:
+
+- Use contractions: can't, what's, you'd. `README.md`'s opening and `docs/is-it-for-you.md` do too.
+- A heading makes sense alone, to someone who reads only the headings. It says what you get or what
+  to do, and nothing in the text under it hangs off it half-said.
+- Say why someone would want it before how it works, and say each thing once.
+- "It" has one owner in a paragraph. Name the job, the Mac or minitart again when in doubt.
+- Claims stay true. Their exceptions go in the diagram and on `docs/security.md`.
+- A measured time may be given, with the machine it was measured on.
+- Nothing is called fastest or cheaper, and no other provider is run down.
 
 ## Formatting
 

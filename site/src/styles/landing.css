@@ -394,6 +394,33 @@ footer {
   text-wrap: balance;
 }
 
+/* What it is for, in three columns. */
+
+.work > h2 {
+  text-align: center;
+}
+
+.work ul {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 20px 40px;
+  margin-top: 28px;
+}
+
+.work li {
+  padding-top: 18px;
+  border-top: 1px solid var(--rule-strong);
+}
+
+.work h3 {
+  font-size: 20px;
+  letter-spacing: -0.01em;
+}
+
+.work li p {
+  margin-top: 4px;
+}
+
 /* One job, down a line from its workflow to its machine's end. */
 
 .story {
@@ -1238,6 +1265,20 @@ dd {
   .glass {
     height: calc(var(--w) * 2.02);
     border-radius: calc(var(--w) * 0.13);
+  }
+
+  .work > h2 {
+    text-align: left;
+  }
+
+  .work ul {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+    margin-top: 18px;
+  }
+
+  .work li {
+    padding-top: 14px;
   }
 
   .caption {

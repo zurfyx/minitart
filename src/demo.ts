@@ -32,18 +32,22 @@ const WORK: [repo: string, label: string, workflow: string, job: string, seconds
  * the VM was cloned, took its job and ended.
  */
 const PAST: [work: number, cloned: number, took: number, ended: number][] = [
-  [0, 58, 56.6, 47],
-  [1, 58, 57.4, 54.8],
-  [2, 58, 57.3, 52.9],
-  [5, 57.5, 56.9, 55.4],
-  [3, 46.5, 45.1, 37],
-  [1, 34, 33.4, 31],
-  [2, 34, 33.3, 29.4],
-  [6, 33.8, 33.2, 29.9],
-  [0, 33.5, 32.1, 24.2],
-  [4, 21, 20.4, 18.9],
-  [5, 12, 11.4, 10.1],
+  [0, 58, 57.4, 47],
+  [1, 58, 57.75, 54.8],
+  [2, 58, 57.7, 52.9],
+  [5, 57.5, 57.25, 55.4],
+  [3, 46.5, 45.9, 37],
+  [1, 34, 33.75, 31],
+  [2, 34, 33.7, 29.4],
+  [6, 33.8, 33.5, 29.9],
+  [0, 33.5, 32.9, 24.2],
+  [4, 21, 20.75, 18.9],
+  [5, 12, 11.75, 10.1],
 ];
+/** From a VM's making to its job, in minutes, as measured on a Mac mini. */
+const START = { macos: 0.6, linux: 0.25 };
+/** From GitHub's queue to minitart making a VM: the next look at GitHub, when a slot is free. */
+const SEEN = 0.07;
 const STEPS = [
   'Set up job',
   'Run actions/checkout',
@@ -351,7 +355,8 @@ export function demoWorld(machine: Machine): {
         conclusion: n === 2 ? 'failure' : n === 7 ? 'cancelled' : 'success',
         startedAt: at(cloned),
         jobAt: at(took),
-        queuedAt: at(cloned + (n % 3) * 0.4 + 0.1),
+        // Now and then every slot was in use, and it waited for one.
+        queuedAt: at(cloned + SEEN + (n % 5 === 4 ? 0.9 : 0)),
         endedAt: at(ended),
       },
     ];
@@ -376,9 +381,9 @@ export function demoWorld(machine: Machine): {
       },
       conclusion:
         n % 11 === 3 ? 'failure' : n % 29 === 7 ? 'cancelled' : n % 47 === 5 ? 'lost' : 'success',
-      startedAt: at(took + 0.6),
+      startedAt: at(took + START[pool]),
       jobAt: at(took),
-      queuedAt: at(took + 0.3 + (n % 5) * 0.4),
+      queuedAt: at(took + START[pool] + SEEN + (n % 5 === 4 ? 1.3 : 0)),
       endedAt: at(ended),
     });
   }
@@ -408,9 +413,9 @@ export function demoWorld(machine: Machine): {
           actor: ACTORS[n % ACTORS.length] ?? 'mona',
         },
         conclusion: n % 13 === 4 ? 'failure' : n % 31 === 9 ? 'cancelled' : 'success',
-        startedAt: took - 36_000,
+        startedAt: took - START[pool] * 60_000,
         jobAt: took,
-        queuedAt: took - 20_000,
+        queuedAt: took - (START[pool] + SEEN + (n % 6 === 2 ? 1.5 : 0)) * 60_000,
         endedAt: Math.round(ended),
       });
     }

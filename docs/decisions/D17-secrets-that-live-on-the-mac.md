@@ -27,13 +27,16 @@ Two other ways were considered:
 
 Both trade the model's one clear line (nothing of the Mac's is in a VM) for a convenience.
 GitHub's secrets are the mechanism workflows already have, they are scoped per repo and
-per environment, and an environment can require approval before a job gets them.
+per environment, and an environment can refuse them to a job on any branch or tag you have not
+named.
 
 ## Consequences
 
 - A workflow moves between this Mac and GitHub's runners without changing how it gets its
   secrets.
-- The secret lives on GitHub. For a signing key, put it in an environment with required
-  reviewers, so a pull request's job cannot ask for it.
+- The secret lives on GitHub. For a signing key, put it in an environment limited to the branch or
+  the tags you release from, so a pull request's job cannot ask for it
+  ([Upload to TestFlight](../testflight.md)). On a private repo that needs GitHub Pro or Team, and
+  an approval before each use (required reviewers) needs GitHub Enterprise.
 - The VM's keychain is new for every job: the workflow creates a keychain, imports the
   certificate and deletes nothing, because the VM is deleted.

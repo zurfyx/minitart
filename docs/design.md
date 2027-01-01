@@ -158,8 +158,8 @@ follow `prefers-color-scheme`; the dark values are chosen, not inverted.
 
 - **It follows one job.** The job at the top of the dashboard's list is ringed in the picture,
   and the page goes down a line from its workflow to its VM and to the VM's end
-  ([D35](decisions/D35-the-site-publishes-the-docs.md)). The sections after it are for whoever
-  wants to check, compare or install.
+  ([D35](decisions/D35-the-site-publishes-the-docs.md)). Before it, three short columns say why
+  you'd want that on your own Mac. The sections after it are for whoever wants to check, compare or install.
 - **Raspberry is that job, and a filled button.** Its ring, its name, the line, its VM and what
   the VM reaches are `--accent`. What the VM does not reach is `--muted`.
 - **The rose tint** (`--rose`, in `site/src/styles/landing.css`) is the ground of what belongs

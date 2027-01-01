@@ -19,15 +19,15 @@ minitart's commands and flags; `minitart --help` is made from it too. A check fa
 reference is stale, when `main.ts` handles a command `src/cli.ts` does not list, and when a
 page shows a `minitart …` command or flag that minitart does not have.
 
-The landing page says what minitart does by following one job: the dashboard it is seen on,
-the line in its workflow, its VM and what that reaches, and the VM's end. Then come how to
+The landing page says what minitart does, gives three reasons to want it, and then follows one job: the dashboard it is seen on, the line in its workflow, its VM and what that reaches, and the VM's end. Then come how to
 check it, what a job finds in a VM, how to move one repo, the menu bar app and the setup. What
 minitart does not do is not on it: `README.md` ("What it does not do"), so `/docs`, and
 `docs/product.md` say that.
 
 Astro builds the site from `site/` into `site/dist`: the landing page, the docs pages, a
 Markdown copy of each page at its address plus `.md`, `llms.txt`, `llms-full.txt`, a
-sitemap, `robots.txt` and a 404 page. The build fails when a link or an anchor on the site
+sitemap, `robots.txt` and a 404 page. Each Markdown copy ends by naming `llms.txt`, the list of
+the others. The build fails when a link or an anchor on the site
 leads nowhere, when a heading loses the id GitHub gives it, or when a page does not load the
 analytics beacon once (D34) or names another canonical address.
 
@@ -47,7 +47,9 @@ list of features leaves the reader to put that together.
 It has no "What it is not" section. The owner wants the page to say what minitart does. The
 limits (one Mac, arm64, no fallback, no caches between jobs) matter to someone deciding to run
 it, who reads the docs' first page, and a second copy of them would be one more to keep true.
-The page links the security model, which says what is not covered.
+The page links the security model, which says what is not covered, and `docs/is-it-for-you.md`,
+which says when something else fits better. That page is published because people, and the
+assistants they ask, decide before they install, and neither found who minitart is for.
 
 Not the docs on GitHub only: a reader deciding whether to run minitart reads the site, and
 the security model is what earns their trust. Not every page of `docs/`: architecture,

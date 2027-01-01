@@ -8,19 +8,19 @@ export const INSTALL = ['brew install zurfyx/tap/minitart', 'minitart start'];
 export const INSTALL_APP = ['brew install zurfyx/tap/minitart zurfyx/tap/minitart-app'];
 
 export const FIRST_START = {
-  lead: 'The second line sets the Mac up the first time you run it.',
+  lead: 'The second one asks before it changes anything.',
   steps: [
     {
-      title: 'It asks once',
-      text: 'It lists what it will change, then installs Tart and Softnet and protects the network. It keeps the Mac awake for its jobs.',
+      title: 'Say yes',
+      text: 'It lists what it’ll change, and why. Say no and nothing changes. Say yes and it asks for your Mac’s password once.',
     },
     {
-      title: 'It builds the Linux image',
-      text: 'A 3 GB download the first time. The macOS image is a separate, larger one.',
+      title: 'Wait for Linux',
+      text: 'A 3 GB download, the first time. macOS can wait until you want it.',
     },
     {
-      title: 'It opens the dashboard',
-      text: 'Connect GitHub there, and choose your repos.',
+      title: 'Pick your repos',
+      text: 'Connect GitHub in the dashboard, then switch on the ones you want.',
     },
   ],
 };

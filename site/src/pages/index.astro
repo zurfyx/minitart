@@ -15,9 +15,20 @@ import { FOLLOWED, HEADLINE_ALT } from '../moment.ts';
 import { SITE } from '../repo-docs.ts';
 import '../styles/landing.css';
 
+const TITLE = 'minitart: run GitHub Actions on the Mac you already own';
 const MACOS_IMAGE = ['minitart image build macos'];
 const LINUX_TOOLS = ['Docker', 'gcc, g++, make', 'git', 'curl', 'jq', 'Python with pip', 'gh'];
-const MACOS_TOOLS = ['xcodebuild', 'Swift', 'fastlane', 'Homebrew', 'Node', 'Ruby', 'git', 'gh'];
+const MACOS_TOOLS = [
+  'iOS, watchOS, tvOS and visionOS simulators',
+  'xcodebuild',
+  'Swift',
+  'fastlane',
+  'Homebrew',
+  'Node',
+  'Ruby',
+  'git',
+  'gh',
+];
 // `minitart selftest` in its own words (src/main.ts), a line of each kind it prints.
 const SELFTEST = [
   ['the internet: github.com', 'open', 'reachable'],
@@ -32,15 +43,15 @@ const SELFTEST = [
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>minitart: GitHub Actions runners on your own Mac mini</title>
+    <title>{TITLE}</title>
     <meta
       name="description"
-      content="A very small manager for GitHub Actions runners on your own Mac. Every job runs in a fresh Tart VM that reaches the internet and nothing of yours, and is deleted when the job ends."
+      content="minitart turns your Mac into a self-hosted GitHub Actions runner: Linux and macOS jobs, each in a fresh virtual machine. Free and open source."
     />
-    <meta property="og:title" content="minitart" />
+    <meta property="og:title" content={TITLE} />
     <meta
       property="og:description"
-      content="GitHub Actions runners on your own Mac mini. Every job in a fresh VM, deleted when it ends."
+      content="Every job gets a fresh Linux or macOS virtual machine. No per-minute bill. Free and open source."
     />
     <meta property="og:type" content="website" />
     <meta property="og:url" content={SITE} />
@@ -59,14 +70,17 @@ const SELFTEST = [
 
     <main>
       <section class="hero">
-        <h1>GitHub Actions runners on your own Mac mini.</h1>
+        <h1>Run GitHub Actions on the Mac you already own.</h1>
         <p class="lead">
-          Every job runs in a fresh virtual machine that reaches the internet and nothing of yours.
-          When the job ends, the VM is deleted.
+          Push to GitHub, and your Mac runs the job in a fresh Linux or macOS virtual machine that
+          can’t see your files. No per&#8209;minute bill.
         </p>
         <div class="install">
           <Command lines={INSTALL} what="the install commands" />
-          <p>For Apple silicon Macs on macOS 26 or newer.</p>
+          <p>
+            Free and open source. Needs an Apple silicon Mac you can leave on, with macOS 26 or
+            newer.
+          </p>
         </div>
         <p class="actions">
           <a class="setup-link" href="#set-it-up">Set it up</a>
@@ -101,44 +115,61 @@ const SELFTEST = [
         </div>
         <Phone />
         <div class="caption">
-          <h2>On your desktop, and on your phone</h2>
+          <h2>See every job, from your desk or your phone</h2>
           <p>
-            The same live dashboard on both. Open it from anywhere{' '}
-            <a href="/docs/tailnet">over your tailnet</a>, and add it to your Home Screen.
+            What’s running, what’s waiting and why. Open the dashboard from anywhere{' '}
+            <a href="/docs/tailnet">with Tailscale</a>.
           </p>
         </div>
       </section>
 
+      <section class="work">
+        <h2>Give your Mac a job</h2>
+        <ul role="list">
+          <li>
+            <h3>No minutes to count</h3>
+            <p>GitHub doesn’t charge for jobs on your own machine today. So test every push.</p>
+          </li>
+          <li>
+            <h3>Room for your coding agents</h3>
+            <p>They open pull requests all day. Your Mac works through the pile.</p>
+          </li>
+          <li>
+            <h3>Your Mac stays yours</h3>
+            <p>
+              A job can’t read your files or reach your home network, whoever wrote the code.
+            </p>
+          </li>
+        </ul>
+      </section>
+
       <section class="story">
-        <h2>Follow one of those jobs</h2>
+        <h2>One job, from push to gone</h2>
         <p class="followed"><i class="dot"></i>{FOLLOWED.name}<span>{FOLLOWED.repo}</span></p>
         <ol role="list">
           <li class="asks">
             <pre>jobs:
   test:
-    <b>runs-on: minitart-macos</b></pre>
+-   runs-on: macos-latest
+<b>+   runs-on: minitart-macos</b></pre>
             <div>
-              <h3>It asks for your Mac</h3>
-              <p>
-                With one line in its workflow. Every other job stays where it was. Only repos you
-                have chosen can ask: install the GitHub App on one, then turn it on in the
-                dashboard.
-              </p>
+              <h3>Change one line</h3>
+              <p>This job runs on your Mac now. The others stay where they are.</p>
             </div>
           </li>
           <li class="runs">
-            <h3>It gets a machine of its own</h3>
+            <h3>It gets a machine to itself</h3>
             <p>
-              Cloned from an image in under a second, then booted for this one job. What it can
-              reach from there:
+              Ready about 36 seconds after minitart picks the job up, or 15 for Linux, timed on one Mac
+              mini. The job can reach the internet, and almost nothing else:
             </p>
             <Reach />
           </li>
           <li class="ends">
-            <h3>Then the machine is gone</h3>
+            <h3>Then it’s gone</h3>
             <p>
-              And with it everything the job wrote, installed or left running. The next job starts
-              from the image again.
+              Everything the job wrote, installed or left running goes with it. The next one starts
+              clean.
             </p>
           </li>
         </ol>
@@ -146,12 +177,12 @@ const SELFTEST = [
 
       <section class="split">
         <div>
-          <h2>Check it yourself</h2>
+          <h2>Don’t trust a diagram. Test it.</h2>
           <p>
-            This boots a VM and tries your router and your Mac from inside it.{' '}
+            <code>minitart selftest</code> starts a VM and tries to reach your router and your Mac
+            from inside. If either answers, the test fails.{' '}
             <a href="/docs/security">See the complete security model</a>.
           </p>
-          <p>The code is TypeScript that Node runs as it is, with no runtime dependencies.</p>
         </div>
         <div class="terminal">
           <p><i>$</i> minitart selftest</p>
@@ -167,15 +198,15 @@ const SELFTEST = [
               ))
             }
           </ul>
-          <p>A job reaches the internet and nothing of yours.</p>
+          <p>A job can reach the internet, but not your network or this Mac.</p>
         </div>
       </section>
 
       <section>
-        <h2>Linux and iOS builds, on the same Mac</h2>
+        <h2>Linux and macOS on one Mac</h2>
         <p>
-          Up to two macOS VMs at once, which is Apple’s limit, and up to 26 Linux VMs, as many as
-          the memory holds.
+          Up to 26 Linux jobs at once, memory allowing. Two macOS jobs, because that’s Apple’s
+          limit.
         </p>
         <div class="kinds">
           <div>
@@ -184,7 +215,9 @@ const SELFTEST = [
             <ul class="tools" role="list">
               {LINUX_TOOLS.map((tool) => <li>{tool}</li>)}
             </ul>
-            <p>The rest comes from setup actions, <code>actions/setup-node</code> and the like.</p>
+            <p>
+              Need Node, Go or Rust? Add a setup action, like <code>actions/setup-node</code>.
+            </p>
           </div>
           <div>
             <code>runs-on: minitart-macos</code>
@@ -192,7 +225,10 @@ const SELFTEST = [
             <ul class="tools" role="list">
               {MACOS_TOOLS.map((tool) => <li>{tool}</li>)}
             </ul>
-            <p>Once you build its image:</p>
+            <p>
+              You can <a href="/docs/testflight">ship to TestFlight</a> from here. macOS with Xcode
+              is about 70&nbsp;GB to download, so it has its own command:
+            </p>
             <Command
               lines={MACOS_IMAGE}
               what="the command that builds the macOS image"
@@ -204,22 +240,19 @@ const SELFTEST = [
 
       <section class="split">
         <div>
-          <h2>Start with one repo</h2>
-          <p>
-            Change one line, once. From then on a repository variable says where the job runs,
-            without another commit.
-          </p>
+          <h2>Try it on one job. Undo it any time.</h2>
+          <p>Put the label in a repository variable, and switching back takes no commit.</p>
         </div>
         <div class="switch">
           <pre>{'runs-on: ${{ vars.RUNNER_LINUX || '}<span class="word">'ubuntu-latest'</span>{' }}'}</pre>
           <dl>
             <div>
               <dt>Set <code>RUNNER_LINUX</code> to <code>minitart-linux</code></dt>
-              <dd>It runs on your Mac.</dd>
+              <dd>On your Mac.</dd>
             </div>
             <div>
               <dt>Delete <code>RUNNER_LINUX</code></dt>
-              <dd>It runs on GitHub’s runners again.</dd>
+              <dd>Back on GitHub’s runners.</dd>
             </div>
           </dl>
         </div>
@@ -227,9 +260,11 @@ const SELFTEST = [
 
       <section class="split menu-bar">
         <div>
-          <h2>In your menu bar</h2>
-          <p>A companion to the dashboard: the jobs running and what’s waiting, one click away.</p>
-          <p>Install it, and minitart with it if you don’t have it yet:</p>
+          <h2>The menu bar keeps count</h2>
+          <p>
+            The icon shows how many jobs are running, and a <b>!</b> when minitart needs you.
+          </p>
+          <p>This installs the app and minitart together:</p>
           <Command lines={INSTALL_APP} what="the command that installs the menu bar app" small />
         </div>
         <MenuBar />
@@ -237,7 +272,7 @@ const SELFTEST = [
 
       <section class="split setup" id="set-it-up">
         <div>
-          <h2>Set it up</h2>
+          <h2>Set it up with two commands</h2>
           <p>{FIRST_START.lead}</p>
           <Command lines={INSTALL} what="the install commands" small />
         </div>
@@ -251,7 +286,10 @@ const SELFTEST = [
             ))
           }
         </ol>
-        <p class="actions"><a class="button" href="/docs/setup">Read the full setup</a></p>
+        <p class="actions">
+          <a class="button" href="/docs/setup">Read the full setup</a>
+          <span>Still deciding? <a href="/docs/is-it-for-you">Is minitart for you?</a></span>
+        </p>
       </section>
     </main>
 
