@@ -209,12 +209,6 @@ It writes two files (`/etc/pf.anchors/minitart` and a LaunchDaemon that loads it
 and touches nothing else. Read it first if you like: it is short. Its neighbour,
 `uninstall.sh`, removes it.
 
-**Sleep.** A sleeping Mac runs no jobs:
-
-```bash
-sudo pmset -a sleep 0
-```
-
 **The image for Linux jobs**, a 3 GB download the first time:
 
 ```bash
@@ -226,8 +220,7 @@ minitart image build linux
 stop it, `minitart start --foreground`.
 
 Check: `minitart doctor` shows `ok  Network: Softnet: jobs reach the internet and nothing private`
-and `ok  Firewall: A VM reaches this Mac for DNS only`, and no `FIX` for Tart, Linux image or
-Sleep. Step 4 tests the first two for real. The log of Homebrew's service is
+and `ok  Firewall: A VM reaches this Mac for DNS only`, and no `FIX` for Tart or Linux image. Step 4 tests the first two for real. The log of Homebrew's service is
 `/opt/homebrew/var/log/minitart.log`; the other's is `~/.minitart/logs/manager.log`.
 
 ## A VM of your own gets no address
@@ -329,10 +322,24 @@ keeps it.
 - **Running it as its own macOS user.** It works: do every step above logged in as that
   user, and make it the user that logs in automatically
   ([D09](decisions/D09-a-launchagent-in-your-account.md)).
+- **Sleep.** A sleeping Mac runs no jobs, and does not see that one waits. **Keep this Mac awake**,
+  in the dashboard's Settings, is on for a Mac without a battery: it stays awake while minitart
+  runs. It is off for a Mac with one: that Mac stays awake only while jobs run, and while an image
+  is built. For a job that only waits, it stays awake for an hour. Jobs that come while it sleeps
+  wait until it wakes. Closing a laptop's lid puts it to sleep either way, and the jobs it was
+  running may fail ([D40](decisions/D40-minitart-keeps-the-mac-awake.md)).
+
+  Your Mac's own sleep setting is yours: minitart does not change it. If you once ran
+  `sudo pmset -a sleep 0` for minitart, or a setup did, the Mac stays awake without minitart too.
+  To undo that, say after how many minutes unused it may sleep, on battery and on mains power:
+  `sudo pmset -a sleep 10`. Or run `sudo pmset restoredefaults`, which puts every power setting
+  back to macOS's default, not only this one.
+
 - **Removing it.** `brew services stop minitart` (or `minitart service uninstall`, from a
   checkout or on a port of your own), delete the App on GitHub (Settings,
   Developer settings, GitHub Apps), run the firewall's `uninstall.sh` with `sudo` (it is
   beside `install.sh`, whose path `doctor` printed), then
   `brew uninstall --zap --cask minitart-app` if you have the menu bar app, and
   `brew uninstall minitart`, and delete `~/.minitart` and the two images
-  (`tart delete minitart-base-linux minitart-base-macos`).
+  (`tart delete minitart-base-linux minitart-base-macos`). If your Mac still never sleeps, see
+  **Sleep** above.

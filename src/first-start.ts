@@ -5,8 +5,9 @@
 import { spawnSync } from 'node:child_process';
 import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createInterface } from 'node:readline';
-import { blockedBy, START, type ApplyOptions, type Check } from './doctor.ts';
+import { atLeast, blockedBy, START, type ApplyOptions, type Check } from './doctor.ts';
 import { serviceArgs, type Install, type Service } from './upgrade.ts';
+import { DEVELOPMENT } from './version.ts';
 
 /**
  * Whether a person typed this in a terminal and can answer a question. A pipe, a file, a CI
@@ -28,7 +29,7 @@ export function typedInTerminal(
 /** One change the setup makes to the Mac, as it is said before it is made. */
 export interface Change {
   /** The check that passes once it is made. */
-  id: 'tart' | 'network' | 'firewall' | 'sleep';
+  id: 'tart' | 'network' | 'firewall';
   /** What `applyFixes` may run for it: nothing that is not here is run. */
   runs: ('commands' | 'sudo')[];
   what: string;
@@ -71,13 +72,6 @@ export function changes(checks: readonly Check[]): Change[] {
       what: "Add a firewall rule, loaded each time the Mac starts. It keeps jobs off what this Mac itself serves. VMs of your own on macOS's shared network may get no address behind it.",
     });
   }
-  if (canRun(of('sleep'), 'sudo')) {
-    found.push({
-      id: 'sleep',
-      runs: ['sudo'],
-      what: 'Stop this Mac from sleeping by itself. A sleeping Mac runs no jobs.',
-    });
-  }
   return found;
 }
 
@@ -88,7 +82,7 @@ function doing(check: Check, kind: 'commands' | 'sudo', both: boolean): string {
     return 'Installing Softnet';
   }
   if (check.id === 'network') return 'Letting Softnet run as root';
-  return check.id === 'firewall' ? 'Adding the firewall rule' : 'Keeping this Mac awake';
+  return 'Adding the firewall rule';
 }
 
 /** What answers on a port of this Mac. */
@@ -129,6 +123,17 @@ export async function whatAnswers(port: number, fetchImpl = fetch): Promise<Answ
   }
 }
 
+/**
+ * What `doctor`, in version `version`, knows of the minitart that answers. An older one keeps no Mac
+ * awake: `minitart upgrade` restarts it as this version, after its `doctor --fix`.
+ */
+export function managerThere(answer: Answer, version: string): { manager?: 'another' | 'older' } {
+  if (typeof answer !== 'object') return {};
+  const older =
+    version !== DEVELOPMENT && (answer.version === null || !atLeast(answer.version, version));
+  return { manager: older ? 'older' : 'another' };
+}
+
 export interface FirstStartDeps {
   install: Install;
   /** This minitart's. */
@@ -139,6 +144,8 @@ export interface FirstStartDeps {
   defaultPort: number;
   /** Whether minitart's files or Tart's are somewhere Homebrew's service would not look. */
   elsewhere: boolean;
+  /** Whether this Mac is to stay awake between jobs too (D40). */
+  keepAwake: boolean;
   /** The port the last minitart listened on, if known. */
   lastPort: number | null;
   /** The LaunchAgent of `minitart service install`, when there is one. */
@@ -269,6 +276,11 @@ async function setUp(deps: FirstStartDeps, before: Check[]): Promise<Check[] | n
       ? 'Then it builds the image for Linux jobs, from Ubuntu (a 3 GB download), and\nruns in the background, now and from every login.'
       : 'Then it runs in the background, now and from every login.',
   );
+  print(
+    deps.keepAwake
+      ? 'It keeps this Mac awake while it runs, so that it can take a job at any time.\nSettings, on the dashboard, changes that.'
+      : 'It keeps this Mac awake only while jobs run: jobs wait while it sleeps.\nSettings, on the dashboard, changes that.',
+  );
   print("Each command is shown as it runs. You are asked for this Mac's password once.");
   print('');
   if (!(await deps.ask('Go ahead? [y/N] '))) {
@@ -279,17 +291,7 @@ async function setUp(deps: FirstStartDeps, before: Check[]): Promise<Check[] | n
         ? 'Nothing was changed, and minitart was not started.'
         : `Nothing was changed. The minitart that is running stays: ${address(running.port)}`,
     );
-    if (wanted.some((change) => change.id !== 'sleep')) {
-      print('Without this, no job runs: minitart starts no VM until its network is closed.');
-    } else {
-      print('Without this, jobs stop whenever this Mac sleeps.');
-      const { own, port } = service(deps);
-      const minitart = deps.install.kind === 'brew' ? 'minitart' : 'node src/main.ts';
-      const start = own
-        ? `${minitart} service install --port ${port}`
-        : 'brew services start minitart';
-      if (running === null) print(`To run minitart anyway: \`${start}\``);
-    }
+    print('Without this, no job runs: minitart starts no VM until its network is closed.');
     print(`To set the Mac up later, run \`${START}\` again.`);
     return null;
   }
@@ -317,7 +319,7 @@ async function setUp(deps: FirstStartDeps, before: Check[]): Promise<Check[] | n
   for (const check of left) {
     print(`Not done yet. ${check.title}: ${check.ok ? 'its command failed' : check.detail}.`);
   }
-  if (left.some((check) => check.id !== 'sleep')) {
+  if (left.length > 0) {
     print(`minitart was not started, and no VM runs until this is done. ${AGAIN}`);
     return null;
   }

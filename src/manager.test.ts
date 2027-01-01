@@ -2164,3 +2164,116 @@ test("a send that throws is said, and the image's runner runs (D32)", async () =
       ),
   );
 });
+
+test('there is work from a job that waits until its VM is deleted, with no gap before the next', async () => {
+  let memory = { availableMb: 1000, pressure: false };
+  const { github, tart, manager, settle } = setup({ deps: { memory: () => memory } });
+  const saw: boolean[] = [];
+  await manager.tick();
+  assert.equal(manager.working, false);
+  const first = github.queue('octo/app', ['minitart-linux'], 'test');
+  await manager.tick();
+  assert.deepEqual([manager.snapshot().vms.length, manager.working], [0, true], 'waits for memory');
+  memory = { availableMb: 64_000, pressure: false };
+  await manager.tick();
+  manager.onChange(() => saw.push(manager.working));
+  await settle();
+  const [name] = tart.runners();
+  assert.ok(name);
+  github.take(name);
+  tart.print(name, '2026-11-18 10:00:05Z: Running job: test');
+  await manager.tick();
+  github.queue('octo/app', ['minitart-linux'], 'next');
+  tart.print(name, '2026-11-18 10:00:09Z: Job test completed with result: Succeeded');
+  github.complete(first);
+  await manager.tick();
+  tart.exit(name, 0);
+  await settle();
+  assert.ok(saw.length > 3 && saw.every(Boolean));
+});
+
+test('a job that waits for its owner is no work to do', async () => {
+  const waits = async (options: Parameters<typeof setup>[0], before = (_: Manager) => {}) => {
+    const { github, manager, tart } = setup(options);
+    await manager.tick();
+    before(manager);
+    github.queue('octo/app', ['minitart-macos'], 'ios');
+    await manager.tick();
+    assert.equal(manager.snapshot().queued.length, 1);
+    assert.equal(tart.runners().length, 0);
+    return manager.working;
+  };
+  const macos = { ...defaultSettings(machine).macos };
+  assert.equal(await waits({ settings: { macos: { ...macos, max: 0 } } }), false, 'turned off');
+  assert.equal(
+    await waits({ settings: { macos: { ...macos, image: 'gone' } } }),
+    false,
+    'no image',
+  );
+  assert.equal(await waits({ deps: { blocked: () => 'not set up' } }), false, 'not closed');
+  assert.equal(await waits({}, (manager) => manager.setDraining(true)), false, 'draining');
+});
+
+test('a job that only waits is work to do for an hour, and a new one for another', async () => {
+  const MINUTE = 60_000;
+  const memory = { availableMb: 1000, pressure: false };
+  const { github, manager, advance } = setup({ deps: { memory: () => memory } });
+  const after = async (minutes: number) => {
+    advance(minutes * MINUTE);
+    await manager.tick();
+    return manager.working;
+  };
+  github.queue('octo/app', ['minitart-linux'], 'test');
+  assert.equal(await after(0), true);
+  // The jobs last seen are kept while GitHub cannot be asked: they may be long gone.
+  github.failure = new Error('no route to host');
+  assert.equal(await after(59), true);
+  assert.equal(await after(2), false);
+  assert.equal(await after(48 * 60), false);
+  github.failure = null;
+  assert.equal(await after(1), false, 'the same job is no news');
+  github.queue('octo/app', ['minitart-linux'], 'another');
+  assert.equal(await after(1), true);
+  assert.equal(await after(61), false);
+  // Told to wait by GitHub, nothing is asked, and the hour still ends.
+  github.queue('octo/app', ['minitart-linux'], 'third');
+  assert.equal(await after(1), true);
+  let told = true;
+  manager.onChange(() => (told = manager.working));
+  github.failure = new GitHubError(403, 'rate limited', manager.snapshot().now + 5 * 60 * MINUTE);
+  await after(1);
+  await after(61);
+  assert.equal(told, false);
+});
+
+test('a VM whose job never comes is work to do for an hour, and one that runs its job always', async () => {
+  const { github, tart, manager, advance, settle } = setup();
+  github.queue('octo/app', ['minitart-linux'], 'test');
+  const later = async (minutes: number) => {
+    for (let i = 0; i < minutes; i += 2) {
+      advance(2 * 60_000);
+      await manager.tick();
+      await settle();
+    }
+  };
+  await later(50);
+  assert.equal(manager.working, true);
+  // No runner ever reaches GitHub: each VM is given up, and another is tried.
+  await later(20);
+  while (manager.snapshot().vms.length === 0) await later(2);
+  assert.equal(manager.working, false);
+  const name = tart.runners().at(-1);
+  assert.ok(name);
+  github.take(name);
+  tart.print(name, '2026-11-18 10:00:05Z: Running job: test');
+  assert.equal(manager.working, true);
+  await later(5 * 60);
+  assert.equal(manager.snapshot().vms.length, 1);
+  assert.equal(manager.working, true);
+  tart.exit(name, 0);
+  await settle();
+  // For the job that may follow.
+  github.queue('octo/app', ['minitart-linux'], 'next');
+  await manager.tick();
+  assert.equal(manager.working, true);
+});

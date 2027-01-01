@@ -7,6 +7,8 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { spawnSync } from 'node:child_process';
 import { existsSync, statSync } from 'node:fs';
+import { Awake, awakeWhile, hasBattery } from './awake.ts';
+import { oneAtATime } from './one-at-a-time.ts';
 import { DEMO_APP, DEMO_IMAGE, demoGitHubUsage, demoSettings, demoWorld } from './demo.ts';
 import { DEMO_PEOPLE } from './demo-people.ts';
 import {
@@ -29,6 +31,7 @@ import {
   firstStart,
   Progress,
   typedInTerminal,
+  managerThere,
   whatAnswers,
   type FirstStartDeps,
 } from './first-start.ts';
@@ -121,13 +124,22 @@ const KEPT_VM_LOGS = 50;
 
 const machine = { cpus: availableParallelism(), memoryBytes: totalmem() };
 
+/** Whether this Mac has a battery, asked of macOS once: no, when it does not answer. */
+let batteryIs: boolean | null = null;
+function battery(): boolean {
+  batteryIs ??= hasBattery(
+    spawnSync('pmset', ['-g', 'batt'], { encoding: 'utf8', timeout: 3000 }).stdout,
+  );
+  return batteryIs;
+}
+
 /**
  * The saved settings. A file that no longer holds (a rule that came with an update, a file
  * edited by hand) must not keep minitart from starting, and must not be lost to the next
  * save either: it is moved aside, and minitart starts on the defaults, which serve no repo.
  */
 function loadSettings(home: Home, warn: (text: string) => void = console.warn): Settings {
-  const defaults = defaultSettings(machine);
+  const defaults = defaultSettings({ ...machine, battery: battery() });
   try {
     const saved = home.readJson('settings.json');
     return saved === undefined
@@ -396,6 +408,7 @@ function fromTerminal(port: number, portAsked: boolean): FirstStartDeps {
     portAsked,
     defaultPort: Number(flag('port').default),
     elsewhere: Object.keys(foldersElsewhere()).length > 0,
+    keepAwake: settings.keepAwake,
     lastPort: typeof last === 'number' && Number.isInteger(last) ? last : null,
     ownPlist: own,
     claim: () => {
@@ -414,11 +427,13 @@ function fromTerminal(port: number, portAsked: boolean): FirstStartDeps {
       const progress = new Progress();
       let built = false;
       try {
-        await buildKind(home, settings, 'linux', {
-          network: 'softnet',
-          print: (line) => progress.detail(line),
-          step: (line) => progress.step(line),
-        });
+        await awakeWhile(() =>
+          buildKind(home, settings, 'linux', {
+            network: 'softnet',
+            print: (line) => progress.detail(line),
+            step: (line) => progress.step(line),
+          }),
+        );
         built = true;
       } finally {
         progress.end(!built);
@@ -526,6 +541,8 @@ interface Host {
   madeUp?: boolean;
   /** The dashboard listens on this port. */
   listening?: (port: number) => void;
+  /** Whether there is a job's work to do, said on every change (D40). */
+  working?: (now: boolean) => void;
   /** What to say once the dashboard listens, if anything. */
   greeting: () => string | null;
   stop: () => void;
@@ -593,7 +610,6 @@ function thisMac(options: {
   const install = installKind(fileURLToPath(import.meta.url));
   let health: Check[] = [];
   const updates = new ImageUpdates(tart, published);
-  let checking = false;
   let latestVersion: string | null = null;
   let newestAt = 0;
   // The runner releases and GitHub's dates are read once a day, and kept (runner-deadline.ts).
@@ -612,41 +628,43 @@ function thisMac(options: {
       .then(() => check())
       .catch((error: unknown) => options.note((error as Error).message));
   };
-  const check = async (): Promise<void> => {
-    // One at a time: each check runs a few commands.
-    if (checking) return;
-    checking = true;
-    try {
-      // The newest minitart is asked for once a day.
-      if (Date.now() - newestAt > 24 * 60 * 60_000) {
-        latestVersion = await newestMinitart();
-        newestAt = Date.now();
-      }
-      if (Date.now() - storedAt > 60 * 60_000) keepNewestRunner();
-      const { linux, macos } = running.settings();
-      // On its own: a registry slow to answer must not hold the checks up.
-      void updates
-        .check(Object.values(builtRecords(home, { linux: linux.image, macos: macos.image })))
-        .catch((error: unknown) => console.error(error));
-      const have = runnersRun(builtRunners(home), store, delivered);
-      // Kept as they were until the manager knows a repo to ask GitHub with; it checks again
-      // right after its first poll.
-      deadlines = (await readDeadlines(runnerDates, have, github, running.repo())) ?? deadlines;
-      health = await runChecks({
-        network,
-        settings: running.settings(),
-        images: await images(tart, running.settings()),
-        neverBuilt: unbuilt(home),
-        hasApp: app !== null,
-        runners: { have, latest: runnerDates.latest, deadlines },
-        versions: { running: VERSION, latest: latestVersion },
-        tailnet: running.tailnet(),
-        fromBrew: install.kind === 'brew',
-      });
-    } finally {
-      checking = false;
+  // One at a time: each check runs a few commands.
+  const check: () => Promise<void> = oneAtATime(async () => {
+    // The newest minitart is asked for once a day.
+    if (Date.now() - newestAt > 24 * 60 * 60_000) {
+      latestVersion = await newestMinitart();
+      newestAt = Date.now();
     }
-  };
+    if (Date.now() - storedAt > 60 * 60_000) keepNewestRunner();
+    const { linux, macos } = running.settings();
+    // On its own: a registry slow to answer must not hold the checks up.
+    void updates
+      .check(Object.values(builtRecords(home, { linux: linux.image, macos: macos.image })))
+      .catch((error: unknown) => console.error(error));
+    const have = runnersRun(builtRunners(home), store, delivered);
+    // Kept as they were until the manager knows a repo to ask GitHub with; it checks again
+    // right after its first poll.
+    deadlines = (await readDeadlines(runnerDates, have, github, running.repo())) ?? deadlines;
+    health = await runChecks({
+      network,
+      manager: process.pid,
+      settings: running.settings(),
+      images: await images(tart, running.settings()),
+      neverBuilt: unbuilt(home),
+      hasApp: app !== null,
+      runners: { have, latest: runnerDates.latest, deadlines },
+      versions: { running: VERSION, latest: latestVersion },
+      tailnet: running.tailnet(),
+      fromBrew: install.kind === 'brew',
+    });
+  });
+
+  const settings = loadSettings(home, options.note);
+  const awake = new Awake({
+    warn: options.note,
+    changed: () => void check().catch((error: unknown) => console.error(error)),
+  });
+  awake.need('always', settings.keepAwake).catch((error: unknown) => console.error(error));
 
   let memory: Memory | null = null;
   let readingFree = false;
@@ -673,11 +691,14 @@ function thisMac(options: {
       github = connect(created);
       check().catch((error: unknown) => console.error(error));
     },
-    settings: loadSettings(home, options.note),
-    saveSettings: (settings) => {
-      home.writeJson('settings.json', settings);
+    settings,
+    saveSettings: (next) => {
+      home.writeJson('settings.json', next);
       // The health line follows a settings change without waiting a minute.
-      check().catch((error: unknown) => console.error(error));
+      awake
+        .need('always', next.keepAwake)
+        .then(check)
+        .catch((error: unknown) => console.error(error));
     },
     history,
     health: () => withQueue(health, running.queued()),
@@ -717,7 +738,15 @@ function thisMac(options: {
         const { cpu, memoryMb } = running.settings()[pool];
         return { cpu, memoryMb };
       };
-      await buildKind(home, running.settings(), pool, { ...hooks, network, size });
+      // Jobs hold the Mac themselves while the build waits for its turn among them.
+      await awake.during((waiting) =>
+        buildKind(home, running.settings(), pool, {
+          ...hooks,
+          network,
+          size,
+          room: () => waiting(hooks.room),
+        }),
+      );
       check().catch((error: unknown) => console.error(error));
     },
     tidy: async () => {
@@ -770,7 +799,10 @@ function thisMac(options: {
     },
     greeting: () =>
       blockedBy(health, network) ?? (app ? null : 'open it on this Mac to create the GitHub App.'),
-    stop: () => {},
+    // A minute longer than until GitHub is next asked, for the job that follows.
+    working: (now) => awake.jobs(now, 60_000 + running.settings().pollSeconds * 1000),
+    // The VMs are still to be deleted: the hold ends with this process.
+    stop: () => awake.leave(),
   };
 }
 
@@ -876,6 +908,7 @@ async function start(flags: { port: number; network: Network; demo: boolean }): 
     log: (line: LogLine) =>
       console.log(`${stamp(line.at)} ${line.level === 'warn' ? 'WARN ' : ''}${line.text}`),
   });
+  if (host.working) manager.onChange(() => host.working?.(manager.working));
   say = (text) => manager.warn(text);
   for (const text of early) say(text);
 
@@ -1109,6 +1142,7 @@ async function main(): Promise<number> {
         (await readDeadlines(runnerDates, have, repo ? github : null, repo ?? null)) ?? {};
       return runChecks({
         network,
+        ...managerThere(await whatAnswers(port), VERSION),
         sharedService: serviceArgs(ownPlist() ?? '').includes('--unsafe-shared-network'),
         settings,
         images: await images(new TartCli(), settings),
@@ -1216,11 +1250,13 @@ async function main(): Promise<number> {
         `minitart: the firewall rule is not installed, so the VM that builds the image can reach what this Mac serves to every network. \`${missing}\` installs it.`,
       );
     }
-    await buildKind(home, settings, pool, {
-      ...(typeof values.from === 'string' ? { from: values.from } : {}),
-      network,
-      print: (line) => console.log(line),
-    });
+    await awakeWhile(() =>
+      buildKind(home, settings, pool, {
+        ...(typeof values.from === 'string' ? { from: values.from } : {}),
+        network,
+        print: (line) => console.log(line),
+      }),
+    );
     return 0;
   }
 

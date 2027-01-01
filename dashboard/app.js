@@ -962,6 +962,8 @@ function settingsChange() {
   }
   if (value('poll') !== filled.pollSeconds) patch.pollSeconds = value('poll');
   if (value('idle') !== filled.idleSeconds) patch.idleSeconds = value('idle');
+  const awake = settingsForm.elements.awake.checked;
+  if (awake !== filled.keepAwake) patch.keepAwake = awake;
   const allowPublic = settingsForm.elements.public.checked;
   if (allowPublic !== filled.allowPublicRepos) patch.allowPublicRepos = allowPublic;
   const keep = settingsForm.elements.keepCharts.value;
@@ -982,6 +984,7 @@ function fillSettings(settings) {
   }
   form.elements.poll.value = settings.pollSeconds;
   form.elements.idle.value = settings.idleSeconds;
+  form.elements.awake.checked = settings.keepAwake;
   form.elements.public.checked = settings.allowPublicRepos;
   const keep = form.elements.keepCharts;
   const days = settings.keepChartsDays === null ? '' : String(settings.keepChartsDays);
@@ -1017,7 +1020,8 @@ settingsForm.addEventListener('submit', (event) => {
       // The form shows what is saved now, others' changes since included.
       fillSettings(saved.settings);
       editing();
-      $('settings-note').textContent = 'Saved. New VMs use it.';
+      $('settings-note').textContent =
+        patch.linux || patch.macos ? 'Saved. New VMs use it.' : 'Saved.';
     },
     (error) => {
       saveButton.disabled = false;

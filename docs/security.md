@@ -53,8 +53,8 @@ by hand. Whichever way it went, `doctor` says when the bit is missing.
 
 The first `minitart start` in a terminal sets this up, and `minitart doctor --fix` repairs it.
 Both run these as root, asking for the Mac's password: make Softnet
-setuid root; install the firewall rule below (its pf anchor, and a LaunchDaemon that loads
-it at boot); and `pmset -a sleep 0`. They run the firewall script from minitart's Homebrew
+setuid root, and install the firewall rule below (its pf anchor, and a LaunchDaemon that loads
+it at boot). They run the firewall script from minitart's Homebrew
 folder, which your account can write to. Where Tart or Softnet is missing, they first tell
 Homebrew to trust those two formulae of `openai/tools`, and install them.
 

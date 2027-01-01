@@ -18,6 +18,7 @@ import {
   changes,
   claim,
   firstStart,
+  managerThere,
   Progress,
   typedInTerminal,
   whatAnswers,
@@ -38,7 +39,6 @@ function pretendMac(
     softnet?: string | null;
     setuid?: boolean;
     firewall?: boolean;
-    awake?: boolean;
     linux?: boolean;
     connected?: boolean;
     /** What the firewall's file begins with, once it is there. */
@@ -50,7 +50,6 @@ function pretendMac(
     softnet: null as string | null,
     setuid: false,
     firewall: false,
-    awake: false,
     linux: false,
     connected: false,
     rules: `# ${FIREWALL_VERSION}.`,
@@ -88,7 +87,7 @@ function pretendMac(
       run: async (command) => {
         if (command === 'tart') return mac.tart ? '2.42.0\n' : null;
         if (command === 'softnet') return mac.softnet;
-        return command === 'pmset' ? ` sleep ${mac.awake ? 0 : 1}\n` : null;
+        return command === 'pmset' ? ' sleep 1\n' : null;
       },
       softnet: () =>
         mac.softnet === null
@@ -117,7 +116,6 @@ function pretendMac(
     if (line === 'brew install openai/tools/softnet') mac.softnet = 'softnet 0.26.0';
     if (line.startsWith('sudo chmod u+s')) mac.setuid = true;
     if (/^sudo sh .*firewall\/install\.sh$/.test(line)) mac.firewall = true;
-    if (line === 'sudo pmset -a sleep 0') mac.awake = true;
     if (line.startsWith('brew services start')) up(4141);
     return 0;
   };
@@ -129,6 +127,7 @@ function pretendMac(
     portAsked: false,
     defaultPort: 4141,
     elsewhere: false,
+    keepAwake: true,
     lastPort: null,
     ownPlist: null,
     claim: () => true,
@@ -165,7 +164,6 @@ const SET_UP = {
   softnet: 'softnet 0.26.0',
   setuid: true,
   firewall: true,
-  awake: true,
   linux: true,
   connected: true,
 };
@@ -173,7 +171,6 @@ const ROOT = [
   `sudo chown root ${SOFTNET}`,
   `sudo chmod u+s ${SOFTNET}`,
   'sudo sh firewall/install.sh',
-  'sudo pmset -a sleep 0',
 ];
 const BREW = [
   'brew trust --formula openai/tools/tart openai/tools/softnet',
@@ -205,9 +202,9 @@ test('the first start says what it changes, asks once, sets the Mac up, and hand
     /Softnet run as root/,
     /firewall rule/,
     /VMs of your own on macOS's shared network may get no address/,
-    /Stop this Mac from sleeping/,
     /builds the image for Linux jobs, from Ubuntu \(a 3 GB download\)/,
     /in the background, now and from every login/,
+    /keeps this Mac awake while it runs, so that it can take a job at any time.*Settings/,
     /password once/,
   ]) {
     assert.match(told, change);
@@ -222,6 +219,14 @@ test('the first start says what it changes, asks once, sets the Mac up, and hand
   const text = said.join('\n');
   assert.match(text, /minitart image build macos/, 'the macOS download is named, never begun');
   assert.doesNotMatch(text, /fix/i, 'nothing is to be fixed on a new Mac');
+});
+
+test('a Mac that is to sleep between jobs is told so', async () => {
+  const { deps, said } = pretendMac();
+  await firstStart({ ...deps, keepAwake: false });
+  const text = said.join(' ').replace(/\s+/g, ' ');
+  assert.match(text, /keeps this Mac awake only while jobs run.*Settings/);
+  assert.doesNotMatch(text, /at any time/);
 });
 
 test('a Mac already set up is asked nothing, and a second start finds the first', async () => {
@@ -245,9 +250,9 @@ test("the firewall's first rule closes the Mac too: a newer one adds no question
   assert.deepEqual([ran, asked], [['brew services start zurfyx/tap/minitart'], []]);
 
   // Not even when something else is asked for: it was not listed.
-  const awake = pretendMac({ ...SET_UP, rules: v1, awake: false });
-  assert.equal(await firstStart(awake.deps), 0);
-  assert.ok(!awake.ran.some((line) => line.includes('install.sh')));
+  const softnet = pretendMac({ ...SET_UP, rules: v1, setuid: false });
+  assert.equal(await firstStart(softnet.deps), 0);
+  assert.ok(!softnet.ran.some((line) => line.includes('install.sh')));
 });
 
 test('a partly set up Mac is told of, and changed in, only what is left', async () => {
@@ -266,35 +271,16 @@ test('"no" changes nothing, starts nothing, and says what will not work', async 
   assert.equal(await firstStart(deps), 1);
   assert.deepEqual(ran, []);
   assert.match(said.join('\n'), /Nothing was changed.*\nWithout this, no job runs/);
-
-  const awake = pretendMac({ ...SET_UP, awake: false });
-  awake.control.yes = false;
-  assert.equal(await firstStart(awake.deps), 1);
-  assert.match(
-    awake.said.join('\n'),
-    /jobs stop whenever this Mac sleeps.*\n.*brew services start minitart/,
-  );
 });
 
-test('"no" to a Mac kept awake never leads to a second minitart, and names the right service', async () => {
-  const no = async (over: Partial<FirstStartDeps>, runs?: number) => {
-    const { deps, said, control, ports, found } = pretendMac({ ...SET_UP, awake: false });
-    control.yes = false;
-    if (runs !== undefined) ports.set(runs, found(true));
-    assert.equal(await firstStart({ ...deps, ...over }), 1);
-    return said.join('\n');
-  };
-  const running = await no({ lastPort: 4200 }, 4200);
-  assert.match(running, /The minitart that is running stays: http:\/\/127\.0\.0\.1:4200/);
-  assert.doesNotMatch(running, /not started|To run minitart/);
-  assert.match(
-    await no({ port: 4200, portAsked: true }),
-    /anyway: `minitart service install --port 4200`/,
-  );
-  assert.match(
-    await no({ install: { kind: 'git', root: '/m' } }),
-    /anyway: `node src\/main\.ts service install --port 4141`/,
-  );
+test('"no" beside a minitart that runs says that it stays', async () => {
+  const { deps, said, control, ports, found } = pretendMac({ ...SET_UP, firewall: false });
+  control.yes = false;
+  ports.set(4200, found(true));
+  assert.equal(await firstStart({ ...deps, lastPort: 4200 }), 1);
+  const text = said.join('\n');
+  assert.match(text, /The minitart that is running stays: http:\/\/127\.0\.0\.1:4200/);
+  assert.doesNotMatch(text, /not started/);
 });
 
 test('a step that fails is named, no VM starts, and the next start carries on from there', async () => {
@@ -377,11 +363,16 @@ test('what the owner must know of the minitart that runs is said with "already r
   assert.doesNotMatch(unsafe, /sees that this Mac is set up/);
 });
 
-test('a Mac that may not be kept awake still starts, and says so', async () => {
-  const { deps, said, failing } = pretendMac();
-  failing.add('sudo pmset');
-  assert.equal(await firstStart(deps), 0);
-  assert.match(said.join('\n'), /Not done yet\. Sleep:/);
+test('doctor tells a minitart that will be restarted as this version from one of this version', () => {
+  const { found } = pretendMac();
+  const at = (version: string | null) => ({ ...found(true), version });
+  assert.deepEqual(managerThere('nothing', '0.2.0'), {});
+  assert.deepEqual(managerThere('another program', '0.2.0'), {});
+  assert.deepEqual(managerThere(at('0.2.0'), '0.2.0'), { manager: 'another' });
+  assert.deepEqual(managerThere(at('0.1.9'), '0.2.0'), { manager: 'older' });
+  assert.deepEqual(managerThere(at(null), '0.2.0'), { manager: 'older' });
+  // A checkout is no version to restart as.
+  assert.deepEqual(managerThere(at('0.1.9'), '0.0.0-dev'), { manager: 'another' });
 });
 
 test('an image that does not build is not a start, and only it is done again', async () => {
@@ -398,11 +389,11 @@ test('an image that does not build is not a start, and only it is done again', a
 test('only what was agreed to is run: a check that starts failing meanwhile waits', async () => {
   const { deps, mac, ran } = pretendMac({ ...SET_UP, firewall: false });
   deps.ask = async () => {
-    mac.awake = false;
+    mac.setuid = false;
     return true;
   };
   await firstStart(deps);
-  assert.ok(!ran.some((line) => line.includes('pmset')));
+  assert.ok(!ran.some((line) => line.includes('chmod')));
 });
 
 test('a Softnet that the setup cannot put right is said before anything is asked', async () => {
@@ -489,7 +480,7 @@ test('only a person at a terminal is asked: not launchd, a pipe, a file or CI', 
 });
 
 test('installing brings a Softnet that cannot run as root yet: that is said with the rest', async () => {
-  const { deps } = pretendMac({ awake: true, firewall: true });
+  const { deps } = pretendMac({ firewall: true });
   assert.deepEqual(
     changes(await deps.check()).map((change) => change.id),
     ['tart', 'network'],

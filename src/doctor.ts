@@ -108,6 +108,12 @@ export interface Softnet {
 export interface DoctorInput {
   network: Network;
   settings: Settings;
+  /**
+   * The minitart that runs here: its process number when it is this one, 'another' when one
+   * answers, 'older' when that is a version before this one. Absent when none does, or nobody
+   * looked.
+   */
+  manager?: number | 'another' | 'older';
   /** Names of the VMs and images Tart has, or `null` when Tart could not be asked. */
   images: ReadonlySet<string> | null;
   hasApp: boolean;
@@ -207,6 +213,70 @@ export function softnetIsSetuidRoot(file: { uid: number; mode: number }): boolea
 /** macOS's `pmset -g` prints ` sleep  0` when the Mac never sleeps on its own. */
 export function neverSleeps(pmset: string): boolean {
   return /^\s*sleep\s+0\b/m.test(pmset);
+}
+
+/**
+ * The processes `caffeinate -i` holds this Mac awake for, as `pmset -g assertions` lists them:
+ * each hold on a line of its own, and on those under it whom it is for.
+ */
+export function heldAwakeFor(assertions: string): number[] {
+  const pids: number[] = [];
+  let hold = false;
+  for (const line of assertions.split('\n')) {
+    if (/^\s*pid \d+\(/.test(line)) {
+      hold = /\(caffeinate\):.* PreventUserIdleSystemSleep /.test(line);
+    }
+    const pid = /^\s*Created for PID: (\d+)\b/.exec(line)?.[1];
+    if (hold && pid !== undefined) pids.push(Number(pid));
+  }
+  return pids;
+}
+
+/** Whether this Mac stays awake for its jobs, from what macOS says now (D40). */
+async function sleepCheck(
+  input: DoctorInput,
+  pmset: string,
+  run: (command: string, args: string[]) => Promise<string | null>,
+): Promise<Check> {
+  const say = (detail: string, fix: string | null, more: Partial<Check>): Check => ({
+    id: 'sleep',
+    ok: false,
+    title: 'Sleep',
+    detail,
+    fix,
+    ...more,
+  });
+  if (neverSleeps(pmset)) return say('This Mac never sleeps by itself', null, { ok: true });
+  if (!input.settings.keepAwake) {
+    return say(
+      'This Mac may sleep between jobs, and jobs then wait until it wakes',
+      'To keep it awake all the time, turn on Keep this Mac awake in Settings, on the dashboard',
+      { optional: true },
+    );
+  }
+  // macOS is asked first: a minitart may listen where nobody looked.
+  const held = heldAwakeFor((await run('pmset', ['-g', 'assertions'])) ?? '');
+  let own = held.includes(Number(input.manager));
+  if (typeof input.manager !== 'number') {
+    for (const pid of held) {
+      const command = await run('ps', ['-o', 'command=', '-p', String(pid)]);
+      own ||= /main\.ts\b.*\bstart\b/.test(command ?? '');
+    }
+  }
+  if (!own && (input.manager === undefined || input.manager === 'older')) {
+    const then = input.manager === 'older' ? 'restarts' : 'runs';
+    return say(`This Mac may sleep until minitart ${then}: it then keeps it awake`, null, {
+      optional: true,
+    });
+  }
+  if (!own) {
+    return say(
+      'This Mac may sleep, and a sleeping Mac runs no jobs: minitart does not keep it awake',
+      'Activity, on the Health view of the dashboard, says why. minitart tries again each minute',
+      {},
+    );
+  }
+  return say('minitart keeps this Mac awake', null, { ok: true });
 }
 
 export async function runChecks(input: DoctorInput): Promise<Check[]> {
@@ -381,17 +451,7 @@ export async function runChecks(input: DoctorInput): Promise<Check[]> {
   });
 
   const pmset = await run('pmset', ['-g']);
-  if (pmset !== null) {
-    const awake = neverSleeps(pmset);
-    checks.push({
-      id: 'sleep',
-      ok: awake,
-      title: 'Sleep',
-      detail: awake ? 'This Mac stays awake' : 'This Mac sleeps, and a sleeping Mac runs no jobs',
-      fix: awake ? null : 'sudo pmset -a sleep 0',
-      ...(awake ? {} : { sudo: [['pmset', '-a', 'sleep', '0']] }),
-    });
-  }
+  if (pmset !== null) checks.push(await sleepCheck(input, pmset, run));
 
   // Tart runs VMs from a logged-in session, so after a restart nothing runs until someone
   // logs in. Automatic login fixes that and needs FileVault off: the owner's trade to make.

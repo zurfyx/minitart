@@ -111,6 +111,8 @@ is kept.
 | `src/settings.ts`                                                            | Defaults from the machine; validation of what the dashboard saves                                                                        |
 | `src/doctor.ts`                                                              | Is this Mac set up the way the security model assumes, and the commands that make it so                                                  |
 | `src/first-start.ts`                                                         | `minitart start` typed in a terminal: the setup, one question, and the hand-over to the service (D37)                                    |
+| `src/awake.ts`                                                               | Keeps the Mac awake while minitart runs, or only for jobs and image builds (D40)                                                         |
+| `src/one-at-a-time.ts`                                                       | One run of the checks at a time, and one more when they are asked for meanwhile                                                          |
 | `src/memory.ts`                                                              | What macOS has to spare for a new VM                                                                                                     |
 | `src/selftest.ts`                                                            | Boots a VM and checks what it can reach                                                                                                  |
 | `src/image.ts`                                                               | Builds the image job VMs are cloned from: the base (`images/*.sh`), GitHub's part (`images/github/*.sh`), and what it has                |

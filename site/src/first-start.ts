@@ -12,7 +12,7 @@ export const FIRST_START = {
   steps: [
     {
       title: 'It asks once',
-      text: 'It lists what it will change, then installs Tart and Softnet, protects the network and keeps the Mac awake.',
+      text: 'It lists what it will change, then installs Tart and Softnet and protects the network. It keeps the Mac awake for its jobs.',
     },
     {
       title: 'It builds the Linux image',
