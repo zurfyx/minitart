@@ -98,53 +98,54 @@ is kept.
 
 ## Parts
 
-| File                                                                         | What it is                                                                                                                      |
-| ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| `src/main.ts`                                                                | The command line: `start`, `doctor`, `upgrade`, `drain`, `resume`, `image build`, `selftest`, `service install` and `uninstall` |
-| `src/manager.ts`                                                             | The loop above, and the state the dashboard shows                                                                               |
-| `src/schedule.ts`                                                            | Which jobs are minitart's, and which VMs to start (pure)                                                                        |
-| `src/tart.ts`                                                                | The `tart` command line, and the flags that isolate a VM                                                                        |
-| `src/github/`                                                                | The REST client, and the GitHub App: its JWT, tokens and manifest; `meter.ts` counts the requests for the GitHub view           |
-| `src/server.ts`                                                              | The dashboard's HTTP server: who may ask, and the files                                                                         |
-| `src/api.ts`                                                                 | What the dashboard's API answers, apart from HTTP, for the server and the demo (D28)                                            |
-| `src/tailnet.ts`                                                             | The tailnet names Tailscale forwards to the dashboard                                                                           |
-| `src/settings.ts`                                                            | Defaults from the machine; validation of what the dashboard saves                                                               |
-| `src/doctor.ts`                                                              | Is this Mac set up the way the security model assumes, and the commands that make it so                                         |
-| `src/first-start.ts`                                                         | `minitart start` typed in a terminal: the setup, one question, and the hand-over to the service (D37)                           |
-| `src/memory.ts`                                                              | What macOS has to spare for a new VM                                                                                            |
-| `src/selftest.ts`                                                            | Boots a VM and checks what it can reach                                                                                         |
-| `src/image.ts`                                                               | Builds the image job VMs are cloned from: the base (`images/*.sh`), GitHub's part (`images/github/*.sh`), and what it has       |
-| `src/registry.ts`                                                            | What a registry has of an image, asked without downloading it: which version a tag stands for, and its size (D11)               |
-| `src/image-updates.ts`                                                       | Asks the registry once a day whether the image each kind's was built from has a newer version (D11)                             |
-| `src/image-builds.ts`                                                        | An image updated from the dashboard: where it is, its turn among the jobs' VMs, and stopping it (D38)                           |
-| `src/runner-store.ts`                                                        | Keeps the newest runner on the Mac, checked, and sends it into VMs whose image is older (D32)                                   |
-| `src/service.ts`                                                             | Installs the LaunchAgent                                                                                                        |
-| `src/upgrade.ts`                                                             | `minitart upgrade`: drain, upgrade (the menu bar app too, when installed), put right, restart                                   |
-| `src/replaced.ts`                                                            | Another version installed under the one that runs: drain, then end for the service to start it (D36)                            |
-| `src/version.ts`                                                             | The version a release wrote, or `0.0.0-dev` for a checkout                                                                      |
-| `src/site.ts`                                                                | The website's address (D15), for the usage text, the App's manifest and the demo's banner                                       |
-| `src/testing/`                                                               | A GitHub and a Tart in memory, for the tests and `--demo`                                                                       |
-| `firewall/`                                                                  | The pf rule that lets a VM reach the Mac for DNS only                                                                           |
-| `src/resources.ts`                                                           | CPU, memory, network, disk (its space, and what the Mac reads and writes, D33) and GPU over the last hour, for the charts       |
-| `src/samples.ts`                                                             | Each minute of the charts, its average and peak, kept in `history.db` (D27)                                                     |
-| `src/history-view.ts`                                                        | The History view's range: steps that fit it, VMs up in each (D27)                                                               |
-| `src/pricing.ts`                                                             | Other providers' list prices, with their sources and the date read                                                              |
-| `src/history.ts`                                                             | The jobs that ran, a year of them, in SQLite                                                                                    |
-| `src/home.ts`                                                                | `~/.minitart`: its files, kept to the owner, and old VM logs pruned                                                             |
-| `src/demo.ts`                                                                | The made-up jobs and VMs of `--demo`                                                                                            |
-| `src/demo-browser.ts`, `src/demo-page.ts`, `scripts/build-demo.mjs`, `demo/` | The demo at demo.minitart.dev: the dashboard and the made-up Mac, run in the browser (D28)                                      |
-| `app/`                                                                       | The menu bar app: a Swift package, built by `scripts/app.sh` (D26)                                                              |
-| `dashboard/`                                                                 | The page: plain HTML, CSS and six scripts (`app.js`, `view.js`, `images.js`, `charts.js`, `cost.js`, `find.js`), no build       |
-| `test/headline-cases.json`                                                   | The headline cases the dashboard and the menu bar app are both held to                                                          |
-| `Formula/`, `Casks/`, `scripts/release*.mjs`, `scripts/update-tap.sh`        | The formula's and the app cask's templates, and the release tooling                                                             |
-| `scripts/pr-checklist.mjs`                                                   | The pr-checklist job ([D13](decisions/D13-a-pull-request-shows-its-work.md))                                                    |
-| `scripts/write-version.mjs`, `.github/workflows/live-site.yml`               | The commit each build is made from, at `/version.txt`; after a push to main, a check that both hosts serve it                   |
-| `.github/workflows/`                                                         | `ci.yml`, `pr.yml`, `release.yml`, `release-app.yml`, `live-site.yml`                                                           |
-| `site/`                                                                      | minitart.dev: the landing page, and README.md and the published docs as its docs, built by Astro (D35)                          |
-| `src/cli.ts`, `scripts/cli-reference.mjs`                                    | The commands and flags, made into `--help` and `docs/commands.md`; `scripts/cli.test.mjs` holds the docs to them                |
-| `.vale/`, `.agents/skills/`, `scripts/docs-*.mjs`                            | The docs' prose rules, the skills an agent reads before docs or CLI work, and `pnpm docs:check`                                 |
-| `cloudflare/`                                                                | The Workers that serve minitart.dev and demo.minitart.dev, their configs and Workers Builds commands (D15, D28)                 |
-| `scripts/cloudflare.test.mjs`, `scripts/analytics.test.mjs`                  | The Workers' redirects and headers; the analytics tag on the site and nowhere else (D34)                                        |
+| File                                                                         | What it is                                                                                                                               |
+| ---------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/main.ts`                                                                | The command line: `start`, `doctor`, `upgrade`, `drain`, `resume`, `image build`, `selftest`, `service install` and `uninstall`          |
+| `src/manager.ts`                                                             | The loop above, and the state the dashboard shows                                                                                        |
+| `src/schedule.ts`                                                            | Which jobs are minitart's, and which VMs to start (pure)                                                                                 |
+| `src/tart.ts`                                                                | The `tart` command line, and the flags that isolate a VM                                                                                 |
+| `src/github/`                                                                | The REST client, and the GitHub App: its JWT, tokens and manifest; `meter.ts` counts the requests for the GitHub view                    |
+| `src/server.ts`                                                              | The dashboard's HTTP server: who may ask, and the files                                                                                  |
+| `src/api.ts`                                                                 | What the dashboard's API answers, apart from HTTP, for the server and the demo (D28)                                                     |
+| `src/tailnet.ts`                                                             | The tailnet names Tailscale forwards to the dashboard                                                                                    |
+| `src/settings.ts`                                                            | Defaults from the machine; validation of what the dashboard saves                                                                        |
+| `src/doctor.ts`                                                              | Is this Mac set up the way the security model assumes, and the commands that make it so                                                  |
+| `src/first-start.ts`                                                         | `minitart start` typed in a terminal: the setup, one question, and the hand-over to the service (D37)                                    |
+| `src/memory.ts`                                                              | What macOS has to spare for a new VM                                                                                                     |
+| `src/selftest.ts`                                                            | Boots a VM and checks what it can reach                                                                                                  |
+| `src/image.ts`                                                               | Builds the image job VMs are cloned from: the base (`images/*.sh`), GitHub's part (`images/github/*.sh`), and what it has                |
+| `src/registry.ts`                                                            | What a registry has of an image, asked without downloading it: which version a tag stands for, and its size (D11)                        |
+| `src/image-updates.ts`                                                       | Asks the registry once a day whether the image each kind's was built from has a newer version (D11)                                      |
+| `src/image-builds.ts`                                                        | An image updated from the dashboard: where it is, its turn among the jobs' VMs, and stopping it (D38)                                    |
+| `src/people.ts`                                                              | Who a login is on GitHub, for the card over a name: asked about once a day, checked, kept in memory (D39)                                |
+| `src/runner-store.ts`                                                        | Keeps the newest runner on the Mac, checked, and sends it into VMs whose image is older (D32)                                            |
+| `src/service.ts`                                                             | Installs the LaunchAgent                                                                                                                 |
+| `src/upgrade.ts`                                                             | `minitart upgrade`: drain, upgrade (the menu bar app too, when installed), put right, restart                                            |
+| `src/replaced.ts`                                                            | Another version installed under the one that runs: drain, then end for the service to start it (D36)                                     |
+| `src/version.ts`                                                             | The version a release wrote, or `0.0.0-dev` for a checkout                                                                               |
+| `src/site.ts`                                                                | The website's address (D15), for the usage text, the App's manifest and the demo's banner                                                |
+| `src/testing/`                                                               | A GitHub and a Tart in memory, for the tests and `--demo`                                                                                |
+| `firewall/`                                                                  | The pf rule that lets a VM reach the Mac for DNS only                                                                                    |
+| `src/resources.ts`                                                           | CPU, memory, network, disk (its space, and what the Mac reads and writes, D33) and GPU over the last hour, for the charts                |
+| `src/samples.ts`                                                             | Each minute of the charts, its average and peak, kept in `history.db` (D27)                                                              |
+| `src/history-view.ts`                                                        | The History view's range: steps that fit it, VMs up in each (D27)                                                                        |
+| `src/pricing.ts`                                                             | Other providers' list prices, with their sources and the date read                                                                       |
+| `src/history.ts`                                                             | The jobs that ran, a year of them, in SQLite                                                                                             |
+| `src/home.ts`                                                                | `~/.minitart`: its files, kept to the owner, and old VM logs pruned                                                                      |
+| `src/demo.ts`, `src/demo-people.ts`                                          | The made-up jobs and VMs of `--demo`                                                                                                     |
+| `src/demo-browser.ts`, `src/demo-page.ts`, `scripts/build-demo.mjs`, `demo/` | The demo at demo.minitart.dev: the dashboard and the made-up Mac, run in the browser (D28)                                               |
+| `app/`                                                                       | The menu bar app: a Swift package, built by `scripts/app.sh` (D26)                                                                       |
+| `dashboard/`                                                                 | The page: plain HTML, CSS and seven scripts (`app.js`, `view.js`, `images.js`, `charts.js`, `cost.js`, `find.js`, `people.js`), no build |
+| `test/headline-cases.json`                                                   | The headline cases the dashboard and the menu bar app are both held to                                                                   |
+| `Formula/`, `Casks/`, `scripts/release*.mjs`, `scripts/update-tap.sh`        | The formula's and the app cask's templates, and the release tooling                                                                      |
+| `scripts/pr-checklist.mjs`                                                   | The pr-checklist job ([D13](decisions/D13-a-pull-request-shows-its-work.md))                                                             |
+| `scripts/write-version.mjs`, `.github/workflows/live-site.yml`               | The commit each build is made from, at `/version.txt`; after a push to main, a check that both hosts serve it                            |
+| `.github/workflows/`                                                         | `ci.yml`, `pr.yml`, `release.yml`, `release-app.yml`, `live-site.yml`                                                                    |
+| `site/`                                                                      | minitart.dev: the landing page, and README.md and the published docs as its docs, built by Astro (D35)                                   |
+| `src/cli.ts`, `scripts/cli-reference.mjs`                                    | The commands and flags, made into `--help` and `docs/commands.md`; `scripts/cli.test.mjs` holds the docs to them                         |
+| `.vale/`, `.agents/skills/`, `scripts/docs-*.mjs`                            | The docs' prose rules, the skills an agent reads before docs or CLI work, and `pnpm docs:check`                                          |
+| `cloudflare/`                                                                | The Workers that serve minitart.dev and demo.minitart.dev, their configs and Workers Builds commands (D15, D28)                          |
+| `scripts/cloudflare.test.mjs`, `scripts/analytics.test.mjs`                  | The Workers' redirects and headers; the analytics tag on the site and nowhere else (D34)                                                 |
 
 minitart has no build step and no runtime dependency: Node runs the TypeScript files as they are
 ([D07](decisions/D07-typescript-run-as-it-is.md)).
@@ -176,6 +177,8 @@ The App subscribes to no events and its webhook is inactive.
 | `DELETE /repos/{repo}/actions/runners/{id}`                | For a VM that got no job                                                                                                                                           |
 | `GET /repos/{repo}/actions/jobs/{id}/logs`                 | When a log is opened                                                                                                                                               |
 | `GET /repos/{repo}/actions/runners/deprecations/{version}` | Once a day per runner version in an image, of one repo: when it stops getting jobs. An hour after a failed read; after a refused runner, at most every ten minutes |
+| `GET /users/{login}`                                       | When a card is opened over a name, about once a day for each: their name, and where their picture is (D39)                                                         |
+| `GET https://avatars.githubusercontent.com/…`              | With that, their picture, asked for without a token                                                                                                                |
 
 ## On disk
 
@@ -216,8 +219,14 @@ Everything else is rebuilt from GitHub and Tart on start.
 - `GET /api/jobs?page=&repo=&result=&days=&q=&per=`: the history, 50 jobs a page (or `per`,
   fewer, without the counts: the search's few), newest first,
   of one repo, one result, the last few days and a search of their names, workflows, repos
-  and who ran them if asked, with how many ended each way
+  and who ran them if asked (`by:mona` is that login's alone), with how many ended each way
   ([D24](decisions/D24-a-year-of-history-in-sqlite.md)).
+- `GET /api/people/{login}?wait=`: the card over a name: who a login is, what they ran in the last
+  seven days and when their last job ended, for who has a job in the history. It answers at once,
+  and says with `asking` that GitHub is being asked; with `wait=1`, it answers after GitHub has, or
+  after three seconds.
+  `GET /api/people/{login}/photo`: their picture
+  ([D39](decisions/D39-a-card-over-a-name.md)).
 - `GET /api/usage?days=`: each day's minutes by kind, and the price list
   ([D25](decisions/D25-usage-and-list-prices.md)).
 - `GET /api/history?days=&end=`: the History view's range: the charts' minutes in steps that

@@ -5,6 +5,7 @@
 
 import { createApi, type Api } from './api.ts';
 import { DEMO_APP, DEMO_IMAGE, demoGitHubUsage, demoSettings, demoWorld } from './demo.ts';
+import { DEMO_PEOPLE } from './demo-people.ts';
 import { MemoryHistory } from './history.ts';
 import { ImageBuilds } from './image-builds.ts';
 import { Manager } from './manager.ts';
@@ -52,6 +53,7 @@ export async function startDemo(machine = DEMO_MAC): Promise<Demo> {
     github: () => demo.github,
     app: () => DEMO_APP,
     githubUsage: demoGitHubUsage,
+    people: DEMO_PEOPLE,
     health: () => [],
     built: demo.images.built,
     builds,
@@ -111,15 +113,11 @@ export function demoFetch(api: Api, page: string, sent: typeof fetch): typeof fe
       return new Response('Something went wrong', { status: 500 });
     }
     if (reply === null) return new Response('Not found', { status: 404 });
-    return 'json' in reply
-      ? new Response(JSON.stringify(reply.json), {
-          status: reply.status,
-          headers: { 'content-type': 'application/json' },
-        })
-      : new Response(reply.text, {
-          status: reply.status,
-          headers: { 'content-type': 'text/plain; charset=utf-8' },
-        });
+    const answer = (body: string | Blob, type: string) =>
+      new Response(body, { status: reply.status, headers: { 'content-type': type } });
+    if ('json' in reply) return answer(JSON.stringify(reply.json), 'application/json');
+    if ('text' in reply) return answer(reply.text, 'text/plain; charset=utf-8');
+    return answer(new Blob([reply.bytes as Uint8Array<ArrayBuffer>]), reply.type);
   };
 }
 

@@ -34,9 +34,15 @@ follow `prefers-color-scheme`; the dark values are chosen, not inverted.
 - **A job is named, then placed**: its name, and under it the repo, the workflow, the kind
   of VM and who it runs for (the login that triggered its run, or re-ran it), linked to them
   on GitHub.
+- **A card opens over that name** when the pointer rests on it or the keyboard reaches it: who it
+  is, and what they ran here ([D39](decisions/D39-a-card-over-a-name.md)). It opens after a third
+  of a second, so crossing a list opens none, under the name or above it when there is no room, and
+  stays while the pointer or the focus is on it, through live updates. Tab goes from the name to its
+  link, and Escape closes it. A picture is round for a person and square for a GitHub App; without one, the first letter of the
+  name stands there. It counts jobs and never says how many failed. There is none on touch.
 - **Text wears text tokens.** Names are `--ink`, the rest `--muted` (the rail's views are
   `--body`, and the one open `--ink`). The accent is not a
-  text colour except on hover.
+  text colour except on hover, and for the one link of the card over a name.
 - **Scrollbars have no track**: a quiet thumb over the page's own colour.
 - **Numbers are tabular**, so a ticking duration does not shift its row.
 - **The headline says what needs the owner**, most important first: no job can start; a
@@ -113,7 +119,8 @@ follow `prefers-color-scheme`; the dark values are chosen, not inverted.
   phone): the repos that match, the newest five jobs from the whole history with a line to
   every one in the Jobs view, then the views. One is picked, in the accent's wash, as the
   rail's view is; the keys move it, Enter opens it (a job opens its log). The Jobs view has
-  the same search, in its address (`#jobs?q=test`).
+  the same search, in its address (`#jobs?q=test`). `by:mona` in either finds the jobs that login
+  ran.
 - **The installed app can hide Chrome's title bar** (Window Controls Overlay), and then uses
   that row as a Mac app's toolbar: the rail runs to the top of the window, the window's
   buttons in it; beside them, back and forward (greyed where there is nowhere to go), and the

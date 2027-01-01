@@ -1147,6 +1147,92 @@ section > p {
   text-decoration: underline;
 }
 
+/* The card over a name: who it is, and what they ran here (people.js places it) */
+
+.person {
+  position: fixed;
+  /* Over the page, under what a phone's bar and menu are. */
+  z-index: 4;
+  width: 268px;
+  padding: 14px;
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--radius);
+  background: var(--bg);
+  font-size: 13px;
+}
+
+.person-who {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+}
+
+.person-who > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.person-who strong,
+.person-who small {
+  display: block;
+  line-height: 1.35;
+}
+
+.person-who strong {
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.person-who small {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+/* Their picture, or the first letter of their name while there is none. */
+.person-photo {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--hover);
+  color: var(--muted);
+  font-size: 16px;
+}
+
+/* An App's picture is a square on GitHub too. */
+.person-who.bot .person-photo {
+  border-radius: var(--radius);
+}
+
+.person dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 14px;
+  margin: 12px 0 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--rule);
+}
+
+.person dt {
+  color: var(--muted);
+}
+
+.person dd {
+  margin: 0;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.person > a {
+  color: var(--accent);
+  font-weight: 500;
+}
+
 .row > .took {
   display: flex;
   flex-direction: column;

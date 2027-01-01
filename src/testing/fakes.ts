@@ -1,7 +1,7 @@
 // A GitHub and a Tart that live in memory. The tests drive them by hand; the demo
 // (demo.ts) drives them on a timer so the dashboard has something to show.
 
-import type { GitHub, Job, Repo } from '../github/types.ts';
+import type { GitHub, Job, Profile, Repo } from '../github/types.ts';
 import type { ExecOptions, Network, Tart, TartVm } from '../tart.ts';
 
 /** The repos the tests' owner has turned on. */
@@ -20,6 +20,10 @@ export class FakeGitHub implements GitHub {
   readonly deprecations = new Map<string, number | null>();
   /** The versions asked about, in order. */
   readonly deprecationsAsked: string[] = [];
+  /** Who each login is. */
+  readonly profiles = new Map<string, Profile>();
+  /** The logins asked about, in order. */
+  readonly profilesAsked: string[] = [];
   readonly #runs = new Map<string, Map<number, Job[]>>();
   #nextId = 1000;
   #clock: () => number;
@@ -140,6 +144,12 @@ export class FakeGitHub implements GitHub {
     this.deprecationsAsked.push(version);
     this.#check();
     return this.deprecations.get(version) ?? null;
+  }
+
+  async profile(_repo: string, login: string): Promise<Profile> {
+    this.profilesAsked.push(login);
+    this.#check();
+    return this.profiles.get(login) ?? { name: null, avatar: null };
   }
 
   #check(): void {

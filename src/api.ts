@@ -12,6 +12,7 @@ import { PRICES_CHECKED, PROVIDERS } from './pricing.ts';
 import type { ImageBuilds, UpdateView } from './image-builds.ts';
 import type { Latest } from './image-updates.ts';
 import type { ImageRecord } from './image.ts';
+import { isLogin, within, type PeopleSource, type Photo } from './people.ts';
 import type { ResourcesView } from './resources.ts';
 import { historyView, rangeFor, stepFor } from './history-view.ts';
 import { mergeSettings, SettingsError, type Machine, type Pool } from './settings.ts';
@@ -29,6 +30,8 @@ export interface ApiDeps {
   resources?: () => ResourcesView | null;
   /** Every job that ran, for the Jobs view (D24). */
   history?: History;
+  /** Who ran the jobs, by their GitHub profile, for the card over a name (D39). */
+  people?: PeopleSource;
   /** A VM's log as written to disk, its last `maxBytes`, or null. The name is a job VM's. */
   vmLogFile?: (name: string, maxBytes: number) => string | null;
   /** The VM logs kept on disk: how many, what they take, and how many are kept at most. */
@@ -68,11 +71,18 @@ export type BuiltView = BuiltNow & {
   update: UpdateView | null;
 };
 
-/** An answer: JSON, or text. */
-export type Reply = { status: number; json: unknown } | { status: number; text: string };
+/** An answer: JSON, text, or a picture. */
+export type Reply =
+  | { status: number; json: unknown }
+  | { status: number; text: string }
+  | ({ status: number } & Photo);
 
 /** Jobs on a page of the Jobs view. */
 export const JOBS_PER_PAGE = 50;
+/** The days of someone's jobs that the card over their name adds up. */
+const CARD_DAYS = 7;
+/** How long a card waits for GitHub: a browser opens few connections, and this holds one. */
+const CARD_WAIT_MS = 3000;
 /** The most days `/api/records` answers for at once: some ten thousand minutes. */
 export const RECORDS_MOST_DAYS = 7;
 const DAY_MS = 24 * 60 * 60_000;
@@ -121,6 +131,8 @@ export function createApi(deps: ApiDeps): Api {
     // Apart from the state: an hour of points is more than every change needs to carry.
     if (path === '/api/resources') return json(200, deps.resources?.() ?? null);
     if (path === '/api/jobs') return jobsPage(query);
+    const person = /^\/api\/people\/([^/]+)(\/photo)?$/.exec(path);
+    if (person?.[1] !== undefined) return personPage(person[1], person[2] !== undefined, query);
     if (path === '/api/usage') {
       // The last `days` days by the Mac's calendar, today included (D25).
       const days = Number(query.get('days') ?? '30');
@@ -306,13 +318,48 @@ export function createApi(deps: ApiDeps): Api {
     });
   }
 
+  /**
+   * The card over a name (D39): who a login is, and what they ran here. It answers at once with
+   * what is known, and says whether GitHub is being asked; with `wait=1`, once it has answered
+   * or a few seconds have passed.
+   * Only for who has a job in the history: the App's token is no way to look anyone up.
+   */
+  async function personPage(asked: string, photo: boolean, query: URLSearchParams): Promise<Reply> {
+    let given: string;
+    try {
+      given = decodeURIComponent(asked);
+    } catch {
+      return text(404, 'No such login');
+    }
+    const ran = isLogin(given) ? (deps.history?.ranBy(given, startOf(CARD_DAYS)) ?? null) : null;
+    if (ran === null) return text(404, 'They ran no job here');
+    const { login } = ran;
+    if (photo) {
+      const kept = deps.people?.photo(login) ?? null;
+      return kept === null ? text(404, 'No picture') : { status: 200, ...kept };
+    }
+    let found = deps.people?.look(login) ?? { person: null, asking: null };
+    if (found.asking !== null && query.get('wait') === '1') {
+      await within(found.asking, CARD_WAIT_MS).catch(() => {});
+      found = { ...(deps.people?.look(login) ?? found), asking: null };
+    }
+    return json(200, {
+      name: found.person?.name ?? null,
+      photo: found.person?.photo ?? false,
+      asking: found.asking !== null,
+      days: CARD_DAYS,
+      ...ran,
+      now: Date.now(),
+    });
+  }
+
   /** A page of the history, newest first; the query is untrusted and checked. */
   function jobsPage(query: URLSearchParams): Reply {
     const page = Number(query.get('page') ?? '1');
     const repo = query.get('repo') || undefined;
     const result = query.get('result') || undefined;
     // What the jobs are searched for; spaces at either end mean nothing.
-    const search = query.get('q')?.trim() || undefined;
+    const q = query.get('q')?.trim() ?? '';
     // A shorter page, for the dashboard's search: its newest few, and how many in all, without
     // the counts of each result the Jobs view's filter shows.
     const per = Number(query.get('per') ?? JOBS_PER_PAGE);
@@ -320,7 +367,7 @@ export function createApi(deps: ApiDeps): Api {
       return text(400, `per must be a whole number from 1 to ${JOBS_PER_PAGE}`);
     }
     const full = per === JOBS_PER_PAGE;
-    if (search !== undefined && search.length > 100) {
+    if (q.length > 100) {
       return text(400, 'q must be at most 100 characters');
     }
     if (!Number.isInteger(page) || page < 1 || page > 1_000_000) {
@@ -339,21 +386,19 @@ export function createApi(deps: ApiDeps): Api {
       return text(400, 'days must be a whole number from 1 to 366');
     }
     let since: number | undefined;
-    if (days !== undefined) {
-      const start = new Date();
-      start.setHours(0, 0, 0, 0);
-      start.setDate(start.getDate() - (days - 1));
-      since = start.getTime();
-    }
+    if (days !== undefined) since = startOf(days);
+    const filter = {
+      ...(repo === undefined ? {} : { repo }),
+      ...(since === undefined ? {} : { since }),
+      ...parseSearch(q),
+    };
     const history = deps.history;
     const found = history
       ? history.page({
           offset: (page - 1) * per,
           limit: per,
-          ...(repo === undefined ? {} : { repo }),
+          ...filter,
           ...(result === undefined ? {} : { conclusion: result }),
-          ...(since === undefined ? {} : { since }),
-          ...(search === undefined ? {} : { text: search }),
         })
       : { total: 0, jobs: [] };
     return json(200, {
@@ -364,17 +409,31 @@ export function createApi(deps: ApiDeps): Api {
       per,
       repos: full ? (history?.repos() ?? []) : [],
       // How many ended each way, of the repo and range asked for: the result filter shows them.
-      results: !full
-        ? {}
-        : (history?.results({
-            ...(repo === undefined ? {} : { repo }),
-            ...(since === undefined ? {} : { since }),
-            ...(search === undefined ? {} : { text: search }),
-          }) ?? {}),
+      results: !full ? {} : (history?.results(filter) ?? {}),
     });
   }
 
   return { state, get, post };
+}
+
+/**
+ * What a search asks for: the words, found as they are typed, and with `by:mona` the jobs of that
+ * login alone. A `by:` with no login after it is words.
+ */
+function parseSearch(q: string): { text?: string; by?: string } {
+  const by = /(?:^|\s)by:(\S+)(?=\s|$)/i.exec(q);
+  const login = by?.[1];
+  if (by === null || login === undefined || !isLogin(login)) return q === '' ? {} : { text: q };
+  const words = `${q.slice(0, by.index).trim()} ${q.slice(by.index + by[0].length).trim()}`.trim();
+  return { by: login, ...(words === '' ? {} : { text: words }) };
+}
+
+/** When the last `days` days began by the Mac's calendar, today included. */
+function startOf(days: number): number {
+  const start = new Date();
+  start.setHours(0, 0, 0, 0);
+  start.setDate(start.getDate() - (days - 1));
+  return start.getTime();
 }
 
 function appView(app: AppCredentials | null): { slug: string; htmlUrl: string } | null {

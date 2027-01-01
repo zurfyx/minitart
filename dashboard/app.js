@@ -15,7 +15,9 @@ import {
   usd,
 } from './cost.js';
 import {
+  ago,
   diskParts,
+  duration,
   GB,
   headline,
   imageView,
@@ -29,6 +31,7 @@ import {
 } from './view.js';
 import { imageParts, imageTiles, otherParts } from './images.js';
 import { findRepos, findViews, marked } from './find.js';
+import { LOGIN, watchPeople } from './people.js';
 
 const $ = (id) => /** @type {HTMLElement} */ (document.getElementById(id));
 
@@ -72,23 +75,6 @@ function status(key, word) {
   );
 }
 
-function duration(ms) {
-  const seconds = Math.max(0, Math.round(ms / 1000));
-  if (seconds < 60) return `${seconds}s`;
-  const minutes = Math.floor(seconds / 60);
-  if (minutes < 60) return `${minutes}m ${String(seconds % 60).padStart(2, '0')}s`;
-  return `${Math.floor(minutes / 60)}h ${String(minutes % 60).padStart(2, '0')}m`;
-}
-
-function ago(ms) {
-  const minutes = Math.round(ms / 60_000);
-  if (minutes < 1) return 'just now';
-  if (minutes < 60) return `${minutes} min ago`;
-  const hours = Math.round(minutes / 60);
-  if (hours < 24) return `${hours} h ago`;
-  return `${Math.round(hours / 24)} d ago`;
-}
-
 /** A time that keeps counting between updates: `tick` rewrites every one each second. */
 function clock(since) {
   return h('time', { class: 'num', 'data-since': String(since) }, duration(Date.now() - since));
@@ -124,7 +110,7 @@ function jobCell(name, repo, workflow, pool, note, actor) {
 
 /** Who a job runs for: a link to them on GitHub, when the name is one GitHub would give. */
 function author(login) {
-  return /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})(?:\[bot\])?$/.test(login)
+  return LOGIN.test(login)
     ? h(
         'a',
         {
@@ -2361,6 +2347,7 @@ function connect() {
     live('fix', 'Reconnecting');
   };
 }
+watchPeople((login) => jobsHash({ page: 1, repo: '', result: '', jobDays: 0, q: `by:${login}` }));
 connect();
 showView();
 void loadResources();

@@ -34,6 +34,13 @@ export interface Job {
   completedAt: string | null;
 }
 
+/** What a GitHub profile says of someone, checked: see `parseProfile` in people.ts. */
+export interface Profile {
+  name: string | null;
+  /** Where their picture is, on GitHub's own host for them. */
+  avatar: string | null;
+}
+
 export interface GitHub {
   /** The repos the App is installed on. Which of them are served is the owner's list (D03). */
   repos(): Promise<Repo[]>;
@@ -54,6 +61,8 @@ export interface GitHub {
    * `null` when GitHub has set no date (runner-deadline.ts).
    */
   runnerDeprecation(repo: string, version: string): Promise<number | null>;
+  /** Who a login is, by their public profile, asked with the token of one repo the App is on. */
+  profile(repo: string, login: string): Promise<Profile>;
 }
 
 export class GitHubError extends Error {

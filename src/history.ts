@@ -42,6 +42,8 @@ export interface JobQuery {
    * the Jobs view's search, and the dashboard's (⌘K).
    */
   text?: string;
+  /** Only the jobs this login ran, whole and in any case: a login is one in any. */
+  by?: string;
 }
 
 /**
@@ -51,6 +53,11 @@ export interface JobQuery {
  */
 function searched(entry: DoneView): string {
   return `${entry.job.name} ${entry.job.workflow} ${entry.repo} ${entry.job.actor ?? ''}`.toLowerCase();
+}
+
+/** Whether a job ran for this login, in any case. */
+function ranIt(entry: DoneView, login: string): boolean {
+  return entry.job.actor?.toLowerCase() === login.toLowerCase();
 }
 
 /**
@@ -66,6 +73,19 @@ export interface MinitartEvent {
 
 /** A minute of why jobs waited: when it began, and the manager's counts over it (D30). */
 export type QueueMinute = { at: number } & MinuteQueue;
+
+/** What the jobs of one login add up to. */
+export interface RanBy {
+  /** As GitHub writes it, in their newest job. */
+  login: string;
+  jobs: number;
+  /** From when a runner took each to its end, as the page says a job took. */
+  ms: number;
+  lastAt: number;
+}
+
+/** Which jobs are counted or listed, apart from how they ended. */
+export type JobFilter = Pick<JobQuery, 'repo' | 'since' | 'text' | 'by'>;
 
 export interface HistoryStats {
   entries: number;
@@ -109,7 +129,7 @@ export interface History {
   usage(since: number): UsageDay[];
   page(query: JobQuery): { total: number; jobs: DoneView[] };
   /** How many jobs kept ended each way, of one repo and since a time if asked. */
-  results(filter?: { repo?: string; since?: number; text?: string }): Record<string, number>;
+  results(filter?: JobFilter): Record<string, number>;
   /** Every repo with a job kept, by name. */
   repos(): string[];
   stats(): HistoryStats;
@@ -118,6 +138,11 @@ export interface History {
   /** What ended at or after `since`. */
   today(since: number): Today;
   repoOfJob(jobId: number): string | null;
+  /**
+   * What one login's jobs since `since` were: how many, and how long they ran; and when their
+   * newest kept ended. Null for a login with no job kept.
+   */
+  ranBy(login: string, since: number): RanBy | null;
   /** Oldest first: every job that ended at or after `from` and before `to`. */
   ended(from: number, to: number): DoneView[];
   /** Keeps a VM that ran no job (D30). */
@@ -312,6 +337,7 @@ export class MemoryHistory implements History {
           (query.repo === undefined || entry.repo === query.repo) &&
           (query.conclusion === undefined || entry.conclusion === query.conclusion) &&
           (query.since === undefined || entry.endedAt >= query.since) &&
+          (query.by === undefined || ranIt(entry, query.by)) &&
           (query.text === undefined || searched(entry).includes(query.text.toLowerCase())),
       );
     return {
@@ -320,11 +346,12 @@ export class MemoryHistory implements History {
     };
   }
 
-  results(filter: { repo?: string; since?: number; text?: string } = {}): Record<string, number> {
+  results(filter: JobFilter = {}): Record<string, number> {
     const counts: Record<string, number> = {};
     for (const entry of this.#entries) {
       if (filter.repo !== undefined && entry.repo !== filter.repo) continue;
       if (filter.since !== undefined && entry.endedAt < filter.since) continue;
+      if (filter.by !== undefined && !ranIt(entry, filter.by)) continue;
       if (filter.text !== undefined && !searched(entry).includes(filter.text.toLowerCase()))
         continue;
       counts[entry.conclusion] = (counts[entry.conclusion] ?? 0) + 1;
@@ -387,6 +414,22 @@ export class MemoryHistory implements History {
 
   repoOfJob(jobId: number): string | null {
     return this.#entries.find((entry) => entry.job.id === jobId)?.repo ?? null;
+  }
+
+  ranBy(login: string, since: number): RanBy | null {
+    const own = this.#entries.filter((entry) => ranIt(entry, login));
+    const last = own.at(-1);
+    if (last?.job.actor === undefined) return null;
+    const recent = own.filter((entry) => entry.endedAt >= since);
+    return {
+      login: last.job.actor,
+      jobs: recent.length,
+      ms: recent.reduce(
+        (sum, entry) => sum + Math.max(0, entry.endedAt - (entry.jobAt ?? entry.startedAt)),
+        0,
+      ),
+      lastAt: last.endedAt,
+    };
   }
 
   prune(before: number): number {
@@ -552,7 +595,7 @@ function fromEventRow(row: { at: number; kind: string; detail: string }): Minita
 }
 
 /** The conditions on a repo, a time and a text, as SQL with its values apart. */
-function filtered(filter: { repo?: string; since?: number; text?: string }): {
+function filtered(filter: JobFilter): {
   where: string[];
   values: (string | number)[];
 } {
@@ -565,6 +608,10 @@ function filtered(filter: { repo?: string; since?: number; text?: string }): {
   if (filter.since !== undefined) {
     where.push('ended_at >= ?');
     values.push(filter.since);
+  }
+  if (filter.by !== undefined) {
+    where.push('actor = ? COLLATE NOCASE');
+    values.push(filter.by);
   }
   if (filter.text !== undefined) {
     // instr, not LIKE: a % or _ typed is a character, never a pattern. Folded as searched().
@@ -680,6 +727,7 @@ export class SqliteHistory implements History {
   readonly #since;
   readonly #newest;
   readonly #byJob;
+  readonly #byActor;
   readonly #prune;
   readonly #pruneUnused;
   readonly #pruneEvents;
@@ -703,6 +751,10 @@ export class SqliteHistory implements History {
     if (!columns.some((column) => column.name === 'actor')) {
       this.#db.exec('ALTER TABLE jobs ADD COLUMN actor TEXT');
     }
+    // Not with the rest of the schema: a history from before has the column only now.
+    this.#db.exec(
+      'CREATE INDEX IF NOT EXISTS jobs_by_actor ON jobs (actor COLLATE NOCASE, ended_at)',
+    );
     // What a job is searched by came in minitart 0.1.34: a history from before gains it.
     if (!columns.some((column) => column.name === 'search')) {
       this.#db.exec('ALTER TABLE jobs ADD COLUMN search TEXT');
@@ -770,6 +822,14 @@ export class SqliteHistory implements History {
     );
     this.#newest = this.#db.prepare('SELECT * FROM jobs ORDER BY ended_at DESC, id DESC LIMIT ?');
     this.#byJob = this.#db.prepare('SELECT repo FROM jobs WHERE job_id = ? LIMIT 1');
+    // Their login from the row of the newest: SQLite takes a bare column from max()'s row.
+    this.#byActor = this.#db.prepare(
+      `SELECT actor, count(*) FILTER (WHERE ended_at >= ?1) AS jobs,
+         coalesce(sum(max(0, ended_at - coalesce(job_at, started_at)))
+           FILTER (WHERE ended_at >= ?1), 0) AS ms,
+         max(ended_at) AS last_at
+       FROM jobs WHERE actor = ?2 COLLATE NOCASE`,
+    );
     this.#prune = this.#db.prepare('DELETE FROM jobs WHERE ended_at < ?');
     this.#pruneUnused = this.#db.prepare('DELETE FROM unused_vms WHERE ended_at < ?');
     this.#pruneEvents = this.#db.prepare('DELETE FROM events WHERE at < ?');
@@ -977,7 +1037,7 @@ export class SqliteHistory implements History {
   }
 
   page(query: JobQuery): { total: number; jobs: DoneView[] } {
-    // Only values reach SQL, as parameters; the shape of the query is one of sixteen.
+    // Only values reach SQL, as parameters; the shape of the query is one of thirty-two.
     const { where, values } = filtered(query);
     if (query.conclusion !== undefined) {
       where.push('conclusion = ?');
@@ -993,8 +1053,8 @@ export class SqliteHistory implements History {
     return { total: Number(count.n), jobs: rows.map(fromRow) };
   }
 
-  results(filter: { repo?: string; since?: number; text?: string } = {}): Record<string, number> {
-    // Only values reach SQL, as parameters; the shape of the query is one of eight.
+  results(filter: JobFilter = {}): Record<string, number> {
+    // Only values reach SQL, as parameters; the shape of the query is one of sixteen.
     const { where, values } = filtered(filter);
     const clause = where.length ? `WHERE ${where.join(' AND ')}` : '';
     const rows = this.#db
@@ -1040,6 +1100,22 @@ export class SqliteHistory implements History {
   repoOfJob(jobId: number): string | null {
     const row = this.#byJob.get(jobId) as { repo: string } | undefined;
     return row?.repo ?? null;
+  }
+
+  ranBy(login: string, since: number): RanBy | null {
+    const row = this.#byActor.get(since, login) as {
+      actor: string;
+      jobs: number;
+      ms: number;
+      last_at: number | null;
+    };
+    if (row.last_at === null) return null;
+    return {
+      login: row.actor,
+      jobs: Number(row.jobs),
+      ms: Number(row.ms),
+      lastAt: Number(row.last_at),
+    };
   }
 
   prune(before: number): number {
