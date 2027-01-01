@@ -96,6 +96,6 @@ test("the link preview's image is on the site, and in site/public/", () => {
 test("the site's footer names the author, and links the author's site", () => {
   assert.match(
     read('site/src/components/Footer.astro'),
-    /© 2026 <a href="https:\/\/rovira\.sh">Gerard Rovira<\/a> · MIT License/,
+    /© \{new Date\(\)\.getFullYear\(\)\}\{' '\}\s+<a href="https:\/\/rovira\.sh">Gerard Rovira<\/a> · MIT License/,
   );
 });
