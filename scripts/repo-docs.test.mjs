@@ -9,6 +9,7 @@ import {
   SITE,
   docsFiles,
   docsNav,
+  markdownCopy,
   markdownLines,
   plain,
   publishedFiles,
@@ -190,4 +191,10 @@ test('a line of three backticks and more backticks is inline code, not a fence',
     markdownLines(['```npx foo```', 'prose'].join('\n')).map(({ code }) => code),
     [false, false],
   );
+});
+
+test('a Markdown copy ends with where the other pages are', () => {
+  const copy = markdownCopy('docs/setup.md');
+  assert.ok(copy.startsWith('# Setup\n'));
+  assert.ok(copy.endsWith(`\nEvery page of these docs: ${SITE}/llms.txt\n`));
 });

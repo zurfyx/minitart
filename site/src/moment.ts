@@ -15,15 +15,15 @@ export const JOBS: Job[] = [
   { name: 'test (iOS 26)', repo: 'octo/app', elapsed: '2m 33s' },
   { name: 'e2e (postgres)', repo: 'octo/api', elapsed: '2m 33s' },
   { name: 'archive and upload', repo: 'octo/app', elapsed: '2m 33s' },
-  { name: 'build image', repo: 'octo/api', elapsed: '1m 08s' },
-  { name: 'test', repo: 'octo/api', elapsed: '57s' },
+  { name: 'build image', repo: 'octo/api', elapsed: '1m 02s' },
+  { name: 'test', repo: 'octo/api', elapsed: '56s' },
   { name: 'e2e (postgres)', repo: 'octo/api', elapsed: '8s' },
 ];
 
 /** The job the page follows: the first of the dashboard's Jobs list. */
 export const FOLLOWED = JOBS[0]!;
 /** The VM it ran in. */
-export const VM = 'minitart-macos-1e1ff9';
+export const VM = 'minitart-macos-118950';
 
 export const WAITING = '2 waiting: every macOS slot is in use (2 of 2)';
 export const HEADLINE = `${JOBS.length} running. ${WAITING}.`;

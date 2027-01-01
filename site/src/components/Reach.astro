@@ -6,7 +6,7 @@ import { FOLLOWED, VM } from '../moment.ts';
 const SIDES = [
   {
     side: 'far',
-    title: 'Beyond it',
+    title: 'Everywhere else',
     places: [
       { name: 'The internet', reached: true },
       { name: 'Your router', reached: false },
@@ -21,9 +21,9 @@ const SIDES = [
     places: [
       { name: 'Your files', reached: false },
       { name: 'Your keychain', reached: false },
-      { name: 'The GitHub App’s key', reached: false },
-      { name: 'Other VMs', reached: false },
-      { name: 'DNS, at its gateway', reached: true },
+      { name: 'Your GitHub App’s key', reached: false },
+      { name: 'Other jobs', reached: false },
+      { name: 'DNS lookups', reached: true },
     ],
   },
 ];
@@ -34,8 +34,7 @@ const SIDES = [
     <small>{VM}</small>
     <b>{FOLLOWED.name}</b>
     <p>
-      In here: the job, the secrets its workflow gives it, and the config of its own runner, good
-      for this job only.
+      In here: your code, this workflow’s secrets, and a runner that works once.
     </p>
   </div>
   {

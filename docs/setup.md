@@ -48,7 +48,9 @@ minitart talks to GitHub as a GitHub App that belongs to you. GitHub creates an 
 from a browser that is logged in as you, so this is two clicks nobody can make for you:
 
 1. On the Mac, open <http://127.0.0.1:4141> and click **Create the GitHub App**. GitHub
-   shows the App's name and permissions, already filled in. Confirm.
+   shows the App's name and permissions, already filled in. Confirm. **Administration** is among
+   them because GitHub has no narrower one for adding a runner to a repo; what the App's key could
+   do with it is in [Security](security.md#the-secrets-on-the-mac).
 2. GitHub then asks where to install it. Choose **Only select repositories**, and pick the
    repos whose jobs this Mac should run.
 
@@ -72,7 +74,8 @@ list. It goes to the App's page on GitHub.
 minitart image build macos     # downloads about 70 GB the first time
 ```
 
-It has macOS 26 and the newest Xcode that Cirrus Labs has put on it. To stay on one Xcode, name its version:
+It has macOS 26 and the newest Xcode that Cirrus Labs has put on it, with its iOS, watchOS, tvOS
+and visionOS simulators. To stay on one Xcode, name its version:
 
 ```bash
 minitart image build macos --from ghcr.io/cirruslabs/macos-tahoe-xcode:27.2
@@ -102,8 +105,8 @@ work), your router and this Mac on every address it has (must not), and the VM's
 gateway, which is also this Mac, on the ports this Mac serves to every network (the
 firewall rule must drop them all).
 
-Check: it ends with `A job reaches the internet and nothing of yours.` **Serve no repo until
-it does.** A `FAIL` line names what a job could reach. A port open at the VM's gateway is a
+Check: it ends with `A job can reach the internet, but not your network or this Mac.` **Serve no
+repo until it does.** A `FAIL` line names what a job could reach. A port open at the VM's gateway is a
 service of this Mac that a job can talk to, with the program's name beside it. An open or
 refused port there means the firewall rule is not installed or not loaded, or that more VMs
 are running than it covers.
@@ -259,7 +262,7 @@ keeps it.
 
 ## Later
 
-- **The runner keeps itself current.** GitHub stops giving a runner jobs 30 days after a
+- **minitart keeps the runner current.** GitHub stops giving a runner jobs some weeks after a
   newer one is out, and at once after a critical release. An image's runner never updates
   itself, so minitart keeps the newest release on the Mac and sends it into each VM whose
   image is older; nothing to do ([D32](decisions/D32-the-newest-runner-is-sent-in.md)).

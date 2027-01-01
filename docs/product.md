@@ -2,8 +2,8 @@
 
 minitart runs your GitHub Actions jobs on a Mac you own. Every job gets a fresh virtual
 machine, cloned from an image in under a second and deleted when the job ends. It is a
-manager and a dashboard, a few thousand lines between them, on top of three things other
-people maintain: Apple's hypervisor, [Tart](https://tart.run) and GitHub's own runner.
+manager and a dashboard, some 20,000 lines between them without the tests, on top of three things
+other people maintain: Apple's hypervisor, [Tart](https://tart.run) and GitHub's own runner.
 
 ## Who it is for
 
@@ -15,7 +15,9 @@ handful of private repos, who wants:
   network;
 - to see what is queued, running and done, and read the logs, on one page; to look back over
   a year of jobs and the minutes they ran; and, if wanted, to see it from the menu bar;
-- something small enough to read in an afternoon.
+- something whose code they can read: no build step, and no runtime dependencies.
+
+[Is minitart for you?](is-it-for-you.md) tells that person when something else fits better.
 
 It is not for a team with a fleet. Nothing in it coordinates several Macs, scales to zero in
 a cloud, or has accounts and roles. Tools that do that exist; minitart stays small on
@@ -25,7 +27,7 @@ purpose.
 
 1. **A job runs in a VM that did not exist before it and does not exist after it.** Nothing
    a job writes, installs or leaves running reaches the next job.
-2. **A job reaches the internet and nothing of yours.** Not this Mac's files, not its
+2. **A job reaches the internet, but not your Mac or your network.** Not this Mac's files, not its
    keychain, not your router, not your NAS, not your tailnet. The network is an allowlist:
    public internet addresses, and nothing else ([security](security.md)).
 3. **A repo is served only when you said so twice.** The GitHub App must be installed on it,

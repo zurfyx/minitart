@@ -1294,7 +1294,7 @@ async function main(): Promise<number> {
     const ok = results.every((result) => result.ok);
     console.log(
       ok
-        ? 'A job reaches the internet and nothing of yours.'
+        ? 'A job can reach the internet, but not your network or this Mac.'
         : 'A job can reach more than the internet. Do not run jobs until this passes.',
     );
     return ok ? 0 : 1;

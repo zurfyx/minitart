@@ -302,6 +302,10 @@ export function resolveLink(target: string, file: string, { markdown = false } =
   return `${REPOSITORY_URL}/blob/main/${resolved}${url.search}${anchor}`;
 }
 
+/** A page's own Markdown copy: the page, and where the others are, for an assistant that began here. */
+export const markdownCopy = (file: string): string =>
+  `${publishedMarkdown(file).trim()}\n\n---\n\nEvery page of these docs: ${SITE}/llms.txt\n`;
+
 /**
  * A page's Markdown as published at its address plus .md: its links made to work from there,
  * inline (`[a](b "title")`, `<b>`), as definitions (`[a]: b`) and as HTML (`src="b"`). Code,

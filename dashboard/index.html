@@ -138,6 +138,10 @@
           minitart talks to GitHub as a GitHub App that only you own. Creating it takes one click
           here and one on GitHub; then you choose the repos it may run jobs for.
         </p>
+        <p>
+          It asks for Administration, because GitHub has no narrower permission for adding a runner
+          to a repo. Its key stays on this Mac, and no job can reach it.
+        </p>
         <form id="create-app" method="post">
           <input type="hidden" name="manifest" />
           <button type="submit" class="primary">Create the GitHub App</button>

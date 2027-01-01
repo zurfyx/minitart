@@ -126,7 +126,14 @@ function page(html) {
     if (!html.includes(from)) throw new Error(`index.html no longer has ${from}`);
     html = html.replace(from, to);
   };
-  replace('<title>minitart</title>', '<title>minitart demo</title>');
+  replace(
+    '<title>minitart</title>',
+    `<title>minitart demo</title>
+    <meta
+      name="description"
+      content="minitart's dashboard with simulated jobs: GitHub Actions on your own Mac, each job in a fresh virtual machine."
+    />`,
+  );
   replace('    <link rel="manifest" href="/manifest.webmanifest" />\n', '');
   replace(
     '<script type="module" src="/app.js"></script>',
