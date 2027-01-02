@@ -47,8 +47,8 @@ promise of that much memory, and the time to check is before it starts.
 
 One size did not fit both kinds. On a Mac whose history was looked at, memory, not slots,
 was what held jobs back, for hours at a time with a slot free. Most Linux jobs stayed well
-under their VM's size, a few used nearly all of it; a macOS VM's resident size was seen above
-its configured size. A size for each kind lets the owner give Linux VMs what Linux jobs use,
+under their VM's size, a few used nearly all of it; a macOS VM holds all of
+its own. A size for each kind lets the owner give Linux VMs what Linux jobs use,
 so more of them fit, and macOS VMs more.
 
 Oldest first, because the other way round a macOS job could wait for good: while Linux jobs
@@ -71,14 +71,12 @@ not what VMs of its kind were seen to use.
   reading. A VM that takes more than its size shows there, and holds the next VM back by
   that much.
 
-Open: a macOS VM's resident size was seen above its configured memory. Part of that may be
-files its disk image cached, which macOS counts as memory to spare and which the check
-already treats so; part may be the Virtualization framework's own memory for the guest
-(its display, its devices), which is not. Which part is which was not measured. If a macOS
-VM proves to take more than its size for good, the check should set aside its size plus
-that overhead. To find out, on a Mac running a macOS job: `footprint` on the VM's
-Virtualization process (its footprint leaves out file pages macOS can drop) against the size
-given, early in the job and near its end.
+A VM's resident size goes well above its configured memory, and that is files macOS can drop.
+Measured every half a minute for 45 minutes of CI, with `ps` beside the footprint `top` gives,
+which leaves such files out: a macOS VM of 8,192 MB was followed through an iOS job of 21 minutes.
+Its resident size reached 14,950 MB and its footprint 8,299 MB. No macOS VM held more than 8,300 MB,
+and no Linux VM of 6,144 MB more than 6,166 MB. So a VM holds its size and about 1% more, and the
+size is what to set aside. The check already counts such files as memory to spare.
 
 ## Consequences
 
