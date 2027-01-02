@@ -2,7 +2,7 @@
 // The command line. `minitart start` is the manager and its dashboard; the other commands
 // set this Mac up and check it.
 
-import { availableParallelism, totalmem } from 'node:os';
+import { availableParallelism, hostname, totalmem } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { spawnSync } from 'node:child_process';
@@ -64,6 +64,7 @@ import {
   runnerReleases,
   type Deadline,
 } from './runner-deadline.ts';
+import { macName } from './mac-name.ts';
 import { Manager, type ImageIdentity, type LogLine, type VmView } from './manager.ts';
 import {
   KEEP_MS,
@@ -535,8 +536,8 @@ interface Host {
   ) => Promise<{ version: string; ok: boolean } | null>;
   /** The minitart Homebrew has in place now, when this one is Homebrew's (D36). */
   installed?: Installed;
-  /** The name the page shows, when not the Mac's own. */
-  machineName?: string;
+  /** The Mac's name, as the page shows it. */
+  machineName: () => string;
   /** Whether this is the demo's Mac, for `minitart start` not to take it for the real one. */
   madeUp?: boolean;
   /** The dashboard listens on this port. */
@@ -608,6 +609,7 @@ function thisMac(options: {
   }
 
   const install = installKind(fileURLToPath(import.meta.url));
+  let name = hostname();
   let health: Check[] = [];
   const updates = new ImageUpdates(tart, published);
   let latestVersion: string | null = null;
@@ -630,6 +632,8 @@ function thisMac(options: {
   };
   // One at a time: each check runs a few commands.
   const check: () => Promise<void> = oneAtATime(async () => {
+    // The Mac can be renamed.
+    name = await macName();
     // The newest minitart is asked for once a day.
     if (Date.now() - newestAt > 24 * 60 * 60_000) {
       latestVersion = await newestMinitart();
@@ -797,6 +801,7 @@ function thisMac(options: {
         console.error(error);
       }
     },
+    machineName: () => name,
     greeting: () =>
       blockedBy(health, network) ?? (app ? null : 'open it on this Mac to create the GitHub App.'),
     // A minute longer than until GitHub is next asked, for the job that follows.
@@ -838,7 +843,7 @@ function demoMac(running: Started): Host {
     logs: () => ({ files: 0, bytes: 0 }),
     ownLogs: () => [],
     pruneLogs: () => {},
-    machineName: 'mac-mini.local',
+    machineName: () => 'Mac mini',
     madeUp: true,
     greeting: () => null,
     stop: () => demo.stop(),
@@ -1010,7 +1015,7 @@ async function start(flags: { port: number; network: Network; demo: boolean }): 
     logs: () => ({ ...host.logs(), kept: KEPT_VM_LOGS }),
     tailnet: () => tailnet,
     machine,
-    ...(host.machineName === undefined ? {} : { machineName: host.machineName }),
+    machineName: host.machineName,
     ...(host.madeUp ? { madeUp: true } : {}),
     port: flags.port,
     dashboardDir: fileURLToPath(new URL('../dashboard/', import.meta.url)),

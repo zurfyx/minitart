@@ -14,13 +14,11 @@ import type { Fetch } from './github/client.ts';
 import { SettingsError } from './settings.ts';
 import type { TailnetName } from './tailnet.ts';
 
-export interface ServerDeps extends Omit<ApiDeps, 'machineName'> {
+export interface ServerDeps extends ApiDeps {
   saveApp: (app: AppCredentials) => void;
   port: number;
   dashboardDir: string;
   fetch?: Fetch;
-  /** The Mac's name as the page shows it: its host name unless given. */
-  machineName?: string;
   /** Whether a connection from this address is from the Mac itself. */
   isLocal?: (address: string | undefined) => boolean;
 }
@@ -82,7 +80,7 @@ export function createDashboardServer(deps: ServerDeps): Server {
   /** The pending "create the GitHub App" round trip: its secret and when it expires. */
   let setup: { state: string; expiresAt: number } | null = null;
   // What each address of the API answers; this server says who may ask.
-  const api = createApi({ ...deps, machineName: () => deps.machineName ?? hostname() });
+  const api = createApi(deps);
 
   async function handle(request: IncomingMessage, response: ServerResponse): Promise<void> {
     const host = (request.headers.host ?? '').toLowerCase();

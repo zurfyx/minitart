@@ -50,3 +50,10 @@ test('the narrow rules start where the page’s content is 860px and 660px wide'
     ),
   );
 });
+
+// A flex item is never narrower than its text unless told so, and then the name ran out of the
+// rail, cut mid-letter, with no ellipsis.
+test('a long name of the Mac ends in an ellipsis inside the rail', () => {
+  assert.match(rule('.brand > span'), /min-width:\s*0;/);
+  assert.match(rule('.brand small'), /text-overflow:\s*ellipsis;/);
+});

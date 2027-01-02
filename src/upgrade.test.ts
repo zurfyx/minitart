@@ -217,6 +217,7 @@ test('an upgrade waits for the running job, through the running minitart', async
     saveApp: () => {},
     health: () => [],
     machine,
+    machineName: () => 'Mac mini',
     port,
     dashboardDir: fileURLToPath(new URL('../dashboard/', import.meta.url)),
   });

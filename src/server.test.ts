@@ -83,6 +83,7 @@ async function setup(
       disk: null,
     }),
     machine,
+    machineName: () => 'Mac mini',
     port,
     dashboardDir: options.dashboardDir ?? fileURLToPath(new URL('../dashboard/', import.meta.url)),
     isLocal: () => options.local ?? true,

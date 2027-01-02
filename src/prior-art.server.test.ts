@@ -45,6 +45,7 @@ async function setup() {
     saveApp: () => {},
     health: () => [],
     machine,
+    machineName: () => 'Mac mini',
     port,
     dashboardDir: fileURLToPath(new URL('../dashboard/', import.meta.url)),
     isLocal: () => true,
