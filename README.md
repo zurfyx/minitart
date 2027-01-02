@@ -4,8 +4,9 @@
 fresh Linux or macOS virtual machine that can't see your files. There's no per-minute bill, and when
 the job ends, the machine is deleted.
 
-minitart is free and open source. It suits one person with private repos and a Mac that stays on. If
-that isn't you, [Is minitart for you?](docs/is-it-for-you.md) says what fits better.
+minitart is free and open source. It needs an Apple silicon Mac that can stay on, and it's made for
+private repos. [Is minitart for you?](docs/is-it-for-you.md) says what you get, and what people ask
+first.
 
 **[Try the demo](https://demo.minitart.dev)**
 
@@ -18,8 +19,11 @@ that isn't you, [Is minitart for you?](docs/is-it-for-you.md) says what fits bet
 
 - **No minutes to count.** GitHub doesn't charge for jobs on your own machine today, so you can test
   every push.
-- **Room for your coding agents.** They open pull requests all day. Your Mac works through them, up
-  to two macOS jobs and a handful of Linux ones at a time.
+- **You stop running the tests yourself.** Push, and get on with something else. The result shows up
+  beside the commit.
+- **Everyone on the repo gets the same check.** Collaborators don't need a Mac, or Xcode, or your setup.
+- **Your coding agents already know how it works.** It's plain GitHub Actions. They can push, read the
+  log and fix what failed, with no script of yours to explain.
 - **Your Mac stays yours.** A job can't read your files or reach your home network, whoever wrote the
   code. [Security](docs/security.md) says exactly what that covers, and `minitart selftest` checks it
   from inside a VM.
@@ -179,7 +183,7 @@ for its sidebar.
 
 | Page                                                              | What it covers                                                         |
 | ----------------------------------------------------------------- | ---------------------------------------------------------------------- |
-| [Is minitart for you?](docs/is-it-for-you.md)                     | When it fits, when something else is better, and what people ask first |
+| [Is minitart for you?](docs/is-it-for-you.md)                     | What you get, what your Mac needs, and when something else is better   |
 | [Setup](docs/setup.md)                                            | Setting a Mac up, step by step                                         |
 | [The dashboard from another device](docs/tailnet.md)              | Opening the dashboard from your phone or laptop, over Tailscale        |
 | [Moving a repo from GitHub's runners](docs/moving-from-github.md) | Naming the runner, the tools a step calls, caches, public repos        |

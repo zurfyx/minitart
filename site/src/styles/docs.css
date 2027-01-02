@@ -17,13 +17,19 @@
   position: sticky;
   top: 24px;
   align-self: start;
-  display: grid;
-  gap: 24px;
   font-size: 15px;
+}
+
+.sidebar summary {
+  display: none;
 }
 
 .sidebar section {
   padding: 0;
+}
+
+.sidebar section + section {
+  margin-top: 24px;
 }
 
 .sidebar h2 {
@@ -253,8 +259,20 @@
 
   .sidebar {
     position: static;
-    grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
-    padding-bottom: 24px;
+    padding-bottom: 20px;
     border-bottom: 1px solid var(--rule);
+  }
+
+  /* Folded, so that a page begins with its own words. */
+  .sidebar summary {
+    display: list-item;
+    padding: 10px 0;
+    color: var(--ink);
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .sidebar details[open] summary {
+    margin-bottom: 14px;
   }
 }

@@ -7,7 +7,7 @@ other people maintain: Apple's hypervisor, [Tart](https://tart.run) and GitHub's
 
 ## Who it is for
 
-One person with a Mac mini (or a Mac Studio, or a laptop that stays plugged in) and a
+One person, or a few, with a Mac mini (or a Mac Studio, or a laptop that stays plugged in) and a
 handful of private repos, who wants:
 
 - macOS and Linux jobs on the same machine, faster and cheaper than hosted runners;
