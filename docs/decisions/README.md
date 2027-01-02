@@ -75,11 +75,12 @@ How expensive is this to get wrong?
 
 ## Tier 3: how the repo is worked on
 
-| ID                                          | Decision                                                                                           | Radius | Status    |
-| ------------------------------------------- | -------------------------------------------------------------------------------------------------- | ------ | --------- |
-| [D12](D12-pr-workflow.md)                   | PR workflow: protected main, required checks, squash merge, no AI trailers                         | MED    | `DECIDED` |
-| [D13](D13-a-pull-request-shows-its-work.md) | A pull request says it was looked at, reviewed and tested at its head commit; CI checks it says so | LOW    | `DECIDED` |
-| [D14](D14-docs-are-rewritten.md)            | Docs are rewritten, never amended                                                                  | LOW    | `DECIDED` |
+| ID                                            | Decision                                                                                           | Radius | Status    |
+| --------------------------------------------- | -------------------------------------------------------------------------------------------------- | ------ | --------- |
+| [D12](D12-pr-workflow.md)                     | PR workflow: protected main, required checks, squash merge, no AI trailers                         | MED    | `DECIDED` |
+| [D13](D13-a-pull-request-shows-its-work.md)   | A pull request says it was looked at, reviewed and tested at its head commit; CI checks it says so | LOW    | `DECIDED` |
+| [D14](D14-docs-are-rewritten.md)              | Docs are rewritten, never amended                                                                  | LOW    | `DECIDED` |
+| [D41](D41-an-agent-looks-over-the-records.md) | An agent looks over the records once a week, adds nothing to minitart, and the owner merges        | LOW    | `DECIDED` |
 
 ## Tier 4: deferred until something forces it
 

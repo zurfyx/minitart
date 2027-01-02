@@ -5,8 +5,9 @@ Status: `DECIDED`
 ## Decision
 
 Besides the jobs (D24) and the charts' minutes (D27), `~/.minitart/history.db` keeps what a
-look back over how minitart is used needs, to find what to improve. Nothing of it leaves the
-Mac: minitart sends it nowhere, and it is read with `sqlite3` or `GET /api/records`.
+look back over how minitart is used needs, to find what to improve. minitart sends
+none of it anywhere: it stays on the Mac, and is read with `sqlite3` or `GET /api/records`. An
+agent the owner asks to read it is [D41](D41-an-agent-looks-over-the-records.md)'s subject.
 
 <!-- vale Minitart.RunOn = NO -->
 <!-- An inventory of columns, each item one long list of what is kept: a list in a sentence. -->

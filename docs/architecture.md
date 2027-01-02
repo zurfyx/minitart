@@ -94,7 +94,7 @@ minitart is improved from how it is used, so `history.db` keeps more than the pa
 The manager records each as it happens: the VM's steps in its lifecycle and in the runner's
 output, the minute's counts on every round, the events where they are decided.
 `GET /api/records` returns them, a week at most at a time. No secret and nothing a job prints
-is kept.
+is kept. [The learning loop](learning-loop.md) is how an agent looks them over.
 
 ## Parts
 

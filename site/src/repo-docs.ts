@@ -40,6 +40,7 @@ export const REPOSITORY_URL: string = (
 export const INTERNAL = [
   'docs/architecture.md',
   'docs/design.md',
+  'docs/learning-loop.md',
   'docs/product.md',
   'docs/release.md',
   'docs/testing.md',

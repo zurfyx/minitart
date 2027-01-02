@@ -25,6 +25,7 @@ request.** The rest, before you touch what it covers:
 | `site/` (its docs are `README.md` and `docs/`)                      | D35                                      |
 | `cloudflare/`, the Workers that serve the site and the demo         | D15, D28                                 |
 | a test, or the fakes                                                | `docs/testing.md`                        |
+| nothing yet: you look for what to improve in how minitart ran       | `docs/learning-loop.md`                  |
 | a choice with consequences                                          | `docs/decisions/README.md`, the register |
 
 `Dnn` is a file in `docs/decisions/`. A `DECIDED` row is not re-litigated without new evidence; a
