@@ -421,6 +421,11 @@ footer {
   margin-top: 4px;
 }
 
+.work .more {
+  margin-top: 28px;
+  text-align: center;
+}
+
 /* One job, down a line from its workflow to its machine's end. */
 
 .story {
@@ -1267,7 +1272,8 @@ dd {
     border-radius: calc(var(--w) * 0.13);
   }
 
-  .work > h2 {
+  .work > h2,
+  .work .more {
     text-align: left;
   }
 
