@@ -124,6 +124,11 @@ code {
   letter-spacing: -0.01em;
 }
 
+/* As narrow as the rail, not as wide as the name, so that a long one ends in an ellipsis. */
+.brand > span {
+  min-width: 0;
+}
+
 .brand small {
   display: block;
   overflow: hidden;

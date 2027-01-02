@@ -114,6 +114,7 @@ is kept.
 | `src/awake.ts`                                                               | Keeps the Mac awake while minitart runs, or only for jobs and image builds (D40)                                                         |
 | `src/one-at-a-time.ts`                                                       | One run of the checks at a time, and one more when they are asked for meanwhile                                                          |
 | `src/memory.ts`                                                              | What macOS has to spare for a new VM                                                                                                     |
+| `src/mac-name.ts`                                                            | The name the Mac's owner gave it, for the dashboard                                                                                      |
 | `src/selftest.ts`                                                            | Boots a VM and checks what it can reach                                                                                                  |
 | `src/image.ts`                                                               | Builds the image job VMs are cloned from: the base (`images/*.sh`), GitHub's part (`images/github/*.sh`), and what it has                |
 | `src/registry.ts`                                                            | What a registry has of an image, asked without downloading it: which version a tag stands for, and its size (D11)                        |

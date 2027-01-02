@@ -61,7 +61,7 @@ export async function startDemo(machine = DEMO_MAC): Promise<Demo> {
     history,
     logs: () => ({ files: 0, bytes: 0, kept: 50 }),
     machine,
-    machineName: () => 'mac-mini.local',
+    machineName: () => 'Mac mini',
   });
 
   // Each minute of points is kept for the History view, as minitart does (D27).
